@@ -1,0 +1,20 @@
+{
+  "name": "partwitness-chrome-proof",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prestart": "node prepare-ocr.mjs",
+    "start": "vite --host localhost --port 5173 --strictPort",
+    "prebuild": "node prepare-ocr.mjs",
+    "build": "vite build",
+    "test": "node --test label-flow.test.js"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "firebase": "12.19.0",
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "vite": "8.3.0"
+  }
+}

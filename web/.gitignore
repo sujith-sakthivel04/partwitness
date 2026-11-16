@@ -1,0 +1,5 @@
+.env.local
+.npm-cache/
+dist/
+node_modules/
+public/ocr/

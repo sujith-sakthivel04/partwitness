@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PartWitness | Chrome Runtime Proof</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>PartWitness</h1>
+        <p>Chrome runtime proof · <code>ONLY_ON_DEVICE</code> · <a href="/capture.html">Read a part label</a></p>
+      </header>
+
+      <div class="workspace">
+        <section aria-labelledby="input-heading">
+          <h2 id="input-heading">Model input</h2>
+          <img id="label" width="800" height="480" alt="Synthetic ACME power supply part label">
+          <h3>Prompt</h3>
+          <p id="prompt" class="prompt"></p>
+        </section>
+
+        <section aria-labelledby="run-heading">
+          <h2 id="run-heading">Run proof</h2>
+          <p class="readiness">Chrome multimodal model <output id="availability">Checking…</output></p>
+          <div class="actions">
+            <button id="check" disabled>Check readiness</button>
+            <button id="prepare" disabled>Prepare model</button>
+            <button id="run" disabled>Run inference</button>
+          </div>
+          <p id="status" role="status">Checking model and loading local inputs…</p>
+          <dl class="metrics">
+            <div><dt>Elapsed</dt><dd id="elapsed">—</dd></div>
+            <div id="source-row" hidden><dt>Inference source (SDK)</dt><dd id="source"></dd></div>
+            <div id="route-row" hidden><dt>Configured route</dt><dd>ONLY_ON_DEVICE</dd></div>
+          </dl>
+          <h3>Result</h3>
+          <pre id="result">—</pre>
+          <div id="error-row" hidden>
+            <h3 id="error-heading">Error</h3>
+            <pre id="error" role="alert" aria-labelledby="error-heading"></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
