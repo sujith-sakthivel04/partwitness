@@ -15,9 +15,9 @@ export async function readLabel(image) {
     return (data.blocks ?? [])
       .flatMap(block => block.paragraphs)
       .flatMap(paragraph => paragraph.lines)
-      .flatMap(line => line.words)
-      .filter(word => word.text.trim())
-      .map(({ text, bbox }) => ({ text, bbox }));
+      .flatMap((line, lineIndex) => line.words
+        .filter(word => word.text.trim())
+        .map(({ text, bbox }) => ({ text, bbox, lineIndex })));
   } finally {
     await worker.terminate();
   }
