@@ -6,8 +6,11 @@ import {
 } from "./label-fields.js";
 
 const tokens = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "S/N:", "SYN4471920"]
-  .map(text => ({ text }));
-const proposal = { manufacturer: [0], partNumber: [2], revision: [4], serialNumber: [] };
+  .map((text, index) => {
+    const lineIndex = Math.ceil(index / 2);
+    return { text, lineIndex, bbox: { x0: 0, x1: 100, y0: lineIndex * 20, y1: lineIndex * 20 + 15 } };
+  });
+const proposal = { manufacturer: [0], partNumber: [2], revision: [4] };
 const validate = (patch = {}) => validateProposal(JSON.stringify({ ...proposal, ...patch }), tokens);
 
 test("reconstructs literal OCR words and preserves citations", () => {
@@ -15,7 +18,6 @@ test("reconstructs literal OCR words and preserves citations", () => {
     manufacturer: { value: "ACME", indices: [0] },
     partNumber: { value: "PSU-0X4F-750", indices: [2] },
     revision: { value: "B", indices: [4] },
-    serialNumber: { value: "", indices: [] },
   });
   assert.deepEqual(validate({ revision: [] }).revision, { value: "", indices: [] });
 });
@@ -26,22 +28,24 @@ test("rejects nonconsecutive indices and prefix tokens", () => {
 });
 
 test("rejects negative zero in raw JSON", () => {
-  const raw = '{"manufacturer":[-0],"partNumber":[2],"revision":[4],"serialNumber":[]}';
+  const raw = '{"manufacturer":[-0],"partNumber":[2],"revision":[4]}';
   assert.throws(() => validateProposal(raw, tokens), /Invalid token index/);
 });
 
 test("rejects the token after an S/N prefix for any field", () => {
   assert.throws(() => validate({ partNumber: [6] }), /Serial token/);
-  assert.throws(() => validate({ serialNumber: [6] }), /Serial token/);
+  assert.throws(() => validate({ serialNumber: [6] }), /exactly three/);
 });
 
 test("consecutive tokens must belong to the same OCR line when positioned", () => {
   const first = { text: "ACME", bbox: { y0: 5, y1: 15 }, lineIndex: 0 };
   const second = { text: "SUPPLY", bbox: { y0: 6, y1: 16 }, lineIndex: 0 };
-  const raw = '{"manufacturer":[0,1],"partNumber":[],"revision":[],"serialNumber":[]}';
+  const raw = '{"manufacturer":[0,1],"partNumber":[],"revision":[]}';
   assert.equal(validateProposal(raw, [first, second]).manufacturer.value, "ACME SUPPLY");
   assert.throws(() => validateProposal(raw, [first, { ...second, lineIndex: 1 }]), /same line/);
   assert.throws(() => validateProposal(raw, [first, { text: "SUPPLY", bbox: { y0: 20, y1: 30 } }]), /same line/);
+  const positioned = tokens.map((token, index) => index === 3 ? { ...token, text: "LABS" } : token);
+  assert.throws(() => validateProposal(raw.replace("[0,1]", "[2,3]"), positioned), /same line/);
 });
 
 test("injection-looking OCR text is accepted as evidence and matches no revision", () => {

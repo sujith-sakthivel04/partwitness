@@ -1,11 +1,12 @@
 import prompt from "../contracts/prompt-v1.json" with { type: "json" };
+import { PREFIX_TOKEN, isSerialToken } from "./privacy/redact.js";
+export { PREFIX_TOKEN };
 
-export const fieldNames = ["manufacturer", "partNumber", "revision", "serialNumber"];
-export const PREFIX_TOKEN = /^(P\/?N|REV|S\/?N)[:.]?$/i;
+export const fieldNames = ["manufacturer", "partNumber", "revision"];
 export const OCR_CONFIDENCE_THRESHOLD = 60;
 export const MAX_PROMPT_TOKENS = 80;
 export const fieldLabels = {
-  manufacturer: "Manufacturer", partNumber: "Part number", revision: "Revision", serialNumber: "Serial number",
+  manufacturer: "Manufacturer", partNumber: "Part number", revision: "Revision",
 };
 
 export const indexSchema = {
@@ -16,9 +17,9 @@ export const indexSchema = {
   required: fieldNames,
 };
 
-export function preparePromptTokens(tokens) {
+export function preparePromptTokens(tokens, allowed = () => true) {
   const entries = tokens.flatMap(({ text, confidence }, index) =>
-    confidence >= OCR_CONFIDENCE_THRESHOLD ? [{ index, text }] : [],
+    confidence >= OCR_CONFIDENCE_THRESHOLD && allowed(index) ? [{ index, text }] : [],
   );
   return entries.length > MAX_PROMPT_TOKENS ? null : entries;
 }
@@ -37,12 +38,12 @@ export function onSameLine(anchor, token) {
   return Math.max(anchor.bbox.y0, token.bbox.y0) < Math.min(anchor.bbox.y1, token.bbox.y1);
 }
 
-export function validateProposal(raw, tokens, allowedIndices) {
+export function validateProposal(raw, tokens, allowedIndices, { redacted = false } = {}) {
   const proposal = JSON.parse(raw);
   if (!proposal || Array.isArray(proposal) || typeof proposal !== "object" ||
       Object.keys(proposal).length !== fieldNames.length ||
       !fieldNames.every(name => Object.hasOwn(proposal, name))) {
-    throw new Error("Expected exactly four field keys with index arrays.");
+    throw new Error("Expected exactly three field keys with index arrays.");
   }
   const used = new Set();
   return Object.fromEntries(fieldNames.map(name => {
@@ -56,9 +57,8 @@ export function validateProposal(raw, tokens, allowedIndices) {
         throw new Error(`Invalid token index for ${name} at position ${position}.`);
       }
       const token = tokens[index];
-      const previous = tokens[index - 1]?.text;
       if (PREFIX_TOKEN.test(token.text)) throw new Error(`Prefix token cannot be selected for ${name}.`);
-      if (previous && PREFIX_TOKEN.test(previous) && previous[0].toUpperCase() === "S") {
+      if (!redacted && isSerialToken(tokens, index)) {
         throw new Error(`Serial token cannot be selected for ${name}.`);
       }
       if (!onSameLine(lineAnchor, token)) throw new Error(`Tokens for ${name} must be on the same line.`);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { interpret } from "./interpret.js";
 import { manualFallback, matchManualEntry } from "./manual-entry.js";
+import { modelStub, payloadFor, response } from "./test/model-stub.js";
 
 const tokens = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "S/N:", "SYN4471920"]
   .map(text => ({ text, confidence: 99 }));
@@ -26,8 +27,8 @@ test("manual edits use catalog rules for unique, ambiguous, and near matches", (
 });
 
 test("a failed interpretation selects the manual form with OCR suggestions", async () => {
-  const model = { generate: () => ({ response: { text: () => "invalid" } }) };
-  const result = await interpret(model, tokens, new Blob(["img"], { type: "image/png" }), { opId: 1 });
+  const model = modelStub(() => response("invalid"));
+  const result = await interpret(model, payloadFor(tokens), { opId: 1 });
   assert.equal(result.state, "failed");
   assert.deepEqual(manualFallback(result.state, tokens), suggestions);
 });

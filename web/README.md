@@ -6,13 +6,13 @@ Use the same Chrome profile and Firebase Web config as the runtime proof below. 
 
 **Manual test.** With the Chrome model already downloaded, disconnect the internet and reload the capture page. Click **Prepare model**, then **Clear fixture** and **Interpret tokens**. Confirm the numbered OCR words, the proposed indices and the reconstructed fields, and expect just Rev C. Repeat with **Worn fixture**. An OCR reading of B or 8 should produce both candidates and leave both unselected. Choose the revision only after comparing the label. Load your own PNG or JPEG crop with the file picker to repeat the flow.
 
-OCR runs in a browser worker from localhost assets. The selected crop, tokens, proposal and candidate choice stay in the page session. Gemini receives the crop and numbered words through Firebase AI Logic's `ONLY_ON_DEVICE` route. The code validates every proposed index before matching reconstructed OCR text. It retries invalid model output once. An unreadable or unmatched field can produce no candidate. The six-second spec target is measured for this batch, and choices are session-only.
+OCR runs in a browser worker from localhost assets. The image, tokens, proposal and candidate choice stay in the page session. Firebase AI Logic's `ONLY_ON_DEVICE` model receives only numbered, allowlisted OCR words. The preview shows a separate reviewer crop. The code validates every proposed index before matching reconstructed OCR text. It retries invalid model output once within the six-second deadline. An unreadable or unmatched field can produce no candidate.
 
 `npm.cmd test` runs the focused validation and catalog tests. `npm.cmd run build` builds both pages and includes the OCR assets for offline use.
 
 ## Chrome runtime proof
 
-This page exercises the offline desktop Chrome part of the runtime gate on spec p. 19. It uses Firebase JS SDK 12.19.0 and the same synthetic PNG and prompt as the Android proof.
+This page exercises the offline desktop Chrome part of the runtime gate on spec p. 19. It uses Firebase JS SDK 12.19.0 and a fixed synthetic PNG with the serial line removed.
 
 ## 1. Get the development project's Firebase Web config
 
@@ -61,4 +61,4 @@ If the page shows `unavailable` or **API unavailable**, check the Chrome version
 1. Keep the PowerShell server running. Enable Windows airplane mode or turn Wi-Fi off. Disconnect Ethernet and any tethering. Use Windows network settings for this test so Chrome can still reach localhost.
 2. Reload **http://localhost:5173/** in the same Chrome profile to clear the online result. Confirm `available`, click **Prepare model**, then click **Run inference**. Repeat **Run inference** once more.
 3. Capture each fresh result, elapsed time and SDK source if present. SDK 12.19.0 reports `on_device` for successful local calls. The page also logs the raw source in the Console. An offline pass is fresh nonblank generated text with no error and, if the SDK exposes a source, `on_device`.
-4. Compare the text with the fixture fields `PSU-0X4F-750`, `B`, and `SYN4471920`. Record any field errors separately from runtime success. Elapsed time covers the Firebase inference call; compare it with the 6 s local budget on spec p. 13.
+4. Compare the text with the fixture fields `PSU-0X4F-750` and `B`. Record any field errors separately from runtime success. Compare the elapsed time with the 6 s local budget on spec p. 13.

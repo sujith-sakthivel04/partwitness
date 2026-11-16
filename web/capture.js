@@ -9,13 +9,15 @@ import { applyInterpretation, startInterpretation } from "./operation.js";
 import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
+import { normalizeTokens } from "./privacy/redact.js";
+import { makeRedactedCrop } from "./privacy/crop.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
 ui["copy-output"].hidden = !debug;
 const registry = createModelRegistry();
 let busy = false;
-let modelBusy = false;
+let staleOpId = null;
 let availability = "checking";
 let downloadProgress;
 let model;
@@ -35,11 +37,14 @@ function readiness() {
 
 function updateButtons() {
   const state = readiness();
+  const modelBusy = staleOpId !== null;
   for (const id of ["clear", "worn", "file", "check"]) ui[id].disabled = busy;
   ui.availability.textContent = state.text;
   ui.prepare.disabled = busy || modelBusy || prepared || !state.canPrepare;
   ui.interpret.disabled = busy || modelBusy || !prepared || !state.available || !tokens.length;
   ui["model-busy"].hidden = !modelBusy;
+  ui["reset-model"].hidden = !modelBusy;
+  ui["reset-model"].disabled = busy;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
 }
 
@@ -117,6 +122,7 @@ function resetSharePreview() {
   ui["share-preview"].hidden = true;
   ui["share-preview-status"].textContent = "";
   ui["share-preview-crop"].hidden = true;
+  ui["reviewer-evidence"].hidden = true;
   ui["share-preview-crop"].removeAttribute("src");
   ui["share-preview-tokens"].replaceChildren();
   ui["share-preview-removed"].hidden = true;
@@ -125,25 +131,27 @@ function resetSharePreview() {
 
 ui["share-preview"].addEventListener("toggle", async () => {
   if (!ui["share-preview"].open || !image || !tokens.length || sharePreviewJob) return;
-  const job = makeShareablePayload(makePrivatePayload(image, tokens), { includeCrop: true });
+  const payload = makeShareablePayload(makePrivatePayload(image, tokens));
+  const job = makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox));
   sharePreviewJob = job;
+  ui["share-preview-tokens"].replaceChildren(...payload.tokens.map(({ text }) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }));
+  const removed = payload.removed.map(({ index, reason }) => `token ${index} (${reason})`);
+  ui["share-preview-removed"].textContent = removed.length
+    ? `Removed from normalized OCR: ${removed.join(", ")}.`
+    : "No tokens removed.";
+  ui["share-preview-removed"].hidden = false;
   ui["share-preview-status"].textContent = "Preparing redacted preview…";
   try {
-    const payload = await job;
+    const crop = await job;
     if (job !== sharePreviewJob) return;
-    shareCropUrl = URL.createObjectURL(payload.crop);
+    shareCropUrl = URL.createObjectURL(crop);
     ui["share-preview-crop"].src = shareCropUrl;
     ui["share-preview-crop"].hidden = false;
-    ui["share-preview-tokens"].replaceChildren(...payload.tokens.map(({ text }) => {
-      const item = document.createElement("li");
-      item.textContent = text;
-      return item;
-    }));
-    const removed = payload.removed.map(({ index, reason }) => `token ${index} (${reason})`);
-    ui["share-preview-removed"].textContent = removed.length
-      ? `Removed from original OCR: ${removed.join(", ")}.`
-      : "No serial tokens detected.";
-    ui["share-preview-removed"].hidden = false;
+    ui["reviewer-evidence"].hidden = false;
     ui["share-preview-status"].textContent = "";
   } catch {
     if (job !== sharePreviewJob) return;
@@ -191,12 +199,17 @@ function loadLabel(getBlob) {
       previewUrl = undefined;
     }
 
-    image = await prepareLabelImage(await getBlob());
-    previewUrl = URL.createObjectURL(image);
-    ui.preview.src = previewUrl;
-    ui.preview.hidden = false;
     const start = performance.now();
-    tokens = await readLabel(image);
+    try {
+      image = await prepareLabelImage(await getBlob());
+      previewUrl = URL.createObjectURL(image);
+      ui.preview.src = previewUrl;
+      ui.preview.hidden = false;
+      tokens = normalizeTokens(await readLabel(image));
+    } catch (error) {
+      showManualEntry("failed");
+      throw error;
+    }
     ui.tokens.replaceChildren(...tokens.map(({ text, bbox }, index) => {
       const item = document.createElement("li");
       item.title = `OCR bounds (${bbox.x0}, ${bbox.y0})–(${bbox.x1}, ${bbox.y1})`;
@@ -316,7 +329,7 @@ ui["copy-raw"].addEventListener("click", async () => {
     ui["copy-status"].textContent = "Clipboard unavailable. Select and copy the raw output.";
   }
 });
-ui.prepare.addEventListener("click", () => perform("Preparing model…", async () => {
+async function prepareModel() {
   try {
     model ??= registry.get("localOnly");
     await model.initializeDeviceModel(progress => {
@@ -327,12 +340,33 @@ ui.prepare.addEventListener("click", () => perform("Preparing model…", async (
     await checkAvailability();
     if (availability !== "available") throw new Error(`Chrome model status is "${availability}".`);
   } catch (error) {
+    try {
+      await checkAvailability();
+    } catch {
+      // Keep the preparation error for the UI.
+    }
     showManualEntry("unavailable");
     throw error;
   }
   prepared = true;
   ui.status.textContent = "Model ready.";
-}));
+}
+
+ui.prepare.addEventListener("click", () => {
+  if (staleOpId !== null) return;
+  return perform("Preparing model…", prepareModel);
+});
+ui["reset-model"].addEventListener("click", () => {
+  if (staleOpId === null) return;
+  return perform("Resetting model session…", async () => {
+    startInterpretation(draft);
+    staleOpId = null;
+    prepared = false;
+    registry.resetLocal();
+    model = undefined;
+    await prepareModel();
+  });
+});
 function renderInterpretation({ state, proposal, rawText, source, ms }) {
   rawModelOutput = debug ? rawText : undefined;
   ui["copy-status"].textContent = "";
@@ -356,18 +390,22 @@ function renderInterpretation({ state, proposal, rawText, source, ms }) {
   ui.status.textContent = `Proposal validated in ${ms} ms.`;
 }
 
-ui.interpret.addEventListener("click", () => perform("Interpreting on device…", async () => {
-  const started = startInterpretation(draft);
-  const result = await interpret(model, tokens, image, { opId: started.opId });
-  const pending = pendingModelCall(model);
-  if (pending) {
-    modelBusy = true;
-    pending.then(() => {
-      modelBusy = false;
-      updateButtons();
-    });
-  }
-  applyInterpretation(draft, started, result, renderInterpretation);
-}));
+ui.interpret.addEventListener("click", () => {
+  if (staleOpId !== null || !prepared || !readiness().available || !tokens.length) return;
+  return perform("Interpreting on device…", async () => {
+    const started = startInterpretation(draft);
+    const result = await interpret(model, makePrivatePayload(image, tokens), { opId: started.opId });
+    const pending = pendingModelCall(model);
+    if (pending) {
+      staleOpId = started.opId;
+      pending.then(() => {
+        if (staleOpId !== started.opId) return;
+        staleOpId = null;
+        updateButtons();
+      });
+    }
+    applyInterpretation(draft, started, result, renderInterpretation);
+  });
+});
 
 check();

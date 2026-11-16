@@ -1,6 +1,5 @@
-import labelUrl from "./synthetic_part_label.png";
 import prompt from "../contracts/prompt-v1.json" with { type: "json" };
-import { createModelRegistry, modalities } from "./model-registry.js";
+import { createModelRegistry, loadProofImage, proofImageUrl, proofModalities } from "./model-registry.js";
 import { makePrivatePayload } from "./privacy/payloads.js";
 
 const PROMPT = prompt.runtimeProof;
@@ -10,7 +9,7 @@ const ui = Object.fromEntries(
   ["label", "prompt", "availability", "check", "prepare", "run", "status", "elapsed",
     "source-row", "source", "route-row", "result", "error-row", "error"].map(id => [id, document.getElementById(id)]),
 );
-ui.label.src = labelUrl;
+ui.label.src = proofImageUrl;
 ui.prompt.textContent = PROMPT;
 
 let availability;
@@ -58,7 +57,7 @@ async function checkAvailability() {
     throw new Error("Chrome did not expose LanguageModel.availability() on this page.");
   }
   try {
-    availability = await globalThis.LanguageModel.availability(modalities);
+    availability = await globalThis.LanguageModel.availability(proofModalities);
   } finally {
     ui.availability.textContent = availability ?? "Check failed";
     if (availability !== "available") prepared = false;
@@ -93,12 +92,6 @@ ui.prepare.addEventListener("click", () => perform("Model preparation", async ()
   ui.status.textContent = "Ready to run.";
 }));
 
-async function labelImage() {
-  const file = await fetch(labelUrl);
-  if (!file.ok) throw new Error(`Synthetic label request failed (HTTP ${file.status}).`);
-  return file.blob();
-}
-
 ui.run.addEventListener("click", () => perform("Inference", async () => {
   ui.status.textContent = "Reading the label on device…";
   ui.result.textContent = "—";
@@ -107,7 +100,7 @@ ui.run.addEventListener("click", () => perform("Inference", async () => {
   ui["source-row"].hidden = true;
   ui["route-row"].hidden = true;
 
-  const payload = makePrivatePayload(await labelImage(), []);
+  const payload = makePrivatePayload(await loadProofImage(), []);
   const start = performance.now();
   try {
     const { response } = await model.generate(payload);

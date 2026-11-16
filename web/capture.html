@@ -27,7 +27,10 @@
           <details id="share-preview" hidden>
             <summary>Preview what would be shared</summary>
             <p id="share-preview-status" role="status"></p>
-            <img id="share-preview-crop" alt="Redacted label crop" hidden>
+            <figure id="reviewer-evidence" hidden>
+              <figcaption>Redacted crop for reviewer evidence only</figcaption>
+              <img id="share-preview-crop" alt="Redacted label crop" hidden>
+            </figure>
             <ol id="share-preview-tokens" start="0" class="tokens" aria-label="Redacted OCR tokens"></ol>
             <p id="share-preview-removed" hidden></p>
           </details>
@@ -39,6 +42,7 @@
             <button id="check">Check readiness</button>
             <button id="prepare" disabled>Prepare model</button>
             <button id="interpret" disabled>Interpret tokens</button>
+            <button id="reset-model" hidden>Reset model session</button>
           </div>
           <p id="status" role="status">Checking model…</p>
           <p id="model-busy" role="status" hidden>Model busy</p>

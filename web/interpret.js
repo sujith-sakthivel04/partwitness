@@ -1,5 +1,6 @@
-import { preparePromptTokens, validateProposal } from "./label-fields.js";
-import { makePrivatePayload } from "./privacy/payloads.js";
+import { validateProposal } from "./label-fields.js";
+import { isModelWrapper, modelEntries } from "./model-registry.js";
+import { ShareablePayload } from "./privacy/payloads.js";
 import { interpret as runAttempts } from "./resilience.js";
 
 const pendingCalls = new WeakMap();
@@ -8,31 +9,24 @@ export function pendingModelCall(model) {
   return pendingCalls.get(model);
 }
 
-export async function interpret(model, tokens, image, { timeoutMs, opId }) {
+export async function interpret(model, payload, { timeoutMs, opId } = {}) {
+  if (!isModelWrapper(model)) throw new TypeError("Interpretation requires a registry wrapper.");
   const start = performance.now();
   let attempts = 0;
   const finish = (state, source, details = {}) => ({
     state, attempts, source, ms: Math.round(performance.now() - start), opId, ...details,
   });
 
-  const entries = preparePromptTokens(tokens);
+  const entries = modelEntries(payload);
   if (entries === null) return finish("capped");
   if (!entries.length) return finish("failed");
   const allowedIndices = new Set(entries.map(({ index }) => index));
-  let payload;
-  try {
-    payload = makePrivatePayload(image, tokens);
-  } catch {
-    return finish("failed");
-  }
-  const { kind, fields, raw, source, settled } = await runAttempts({
-    generateContent: repair => model.generate(payload, { repair }),
-  }, {
+  const { kind, fields, raw, source, settled } = await runAttempts(repair => model.generate(payload, { repair }), {
     request(repair) {
       attempts++;
       return repair;
     },
-    validate: raw => validateProposal(raw, tokens, allowedIndices),
+    validate: raw => validateProposal(raw, payload.tokens, allowedIndices, { redacted: ShareablePayload.has(payload) }),
     timeoutMs,
   });
   if (settled) {

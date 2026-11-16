@@ -17,19 +17,19 @@ export async function withTimeout(promise, ms = 6000, clock = globalThis) {
   }
 }
 
-export async function interpret(model, {
+export async function interpret(generate, {
   request, validate, onRetry = () => {}, timeoutMs = 6000, clock = globalThis,
 }) {
   let active;
   let stopped = false;
-  let raw;
-  let source;
 
   async function attempt(repair) {
     const input = request(repair);
     let response;
+    let raw;
+    let source;
     try {
-      active = Promise.resolve(model.generateContent(input));
+      active = Promise.resolve(generate(input));
       ({ response } = await active);
       if (stopped) return;
       raw = response.text();
@@ -61,7 +61,7 @@ export async function interpret(model, {
     if (error?.name !== "TimeoutError") throw error;
     stopped = true;
     return {
-      kind: "timeout", raw, source,
+      kind: "timeout",
       settled: active?.then(() => {}, () => {}),
     };
   }

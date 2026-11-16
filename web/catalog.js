@@ -1,21 +1,21 @@
 import groups from "../contracts/confusable-map.json" with { type: "json" };
 
-const catalog = [
+export const catalog = Object.freeze([
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B" },
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "8" },
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "C" },
   { manufacturer: "ACME", partNumber: "FAN-24V-120", revision: "A" },
-];
+].map(Object.freeze));
 
 const confusables = new Map(Object.entries(groups).flatMap(([chars, key]) =>
   [...chars].map(char => [char, key]),
 ));
 
-function normalize(value) {
+export function normalize(value) {
   return value.toUpperCase().replace(/\s+/g, "");
 }
 
-function skeleton(value) {
+export function skeleton(value) {
   return [...value].map(char => confusables.get(char) ?? char).join("");
 }
 

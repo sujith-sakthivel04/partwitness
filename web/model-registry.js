@@ -3,12 +3,34 @@ import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "fireb
 import prompt from "../contracts/prompt-v1.json" with { type: "json" };
 import { indexSchema, interpretationPrompt, preparePromptTokens } from "./label-fields.js";
 import { PrivatePayload, ShareablePayload } from "./privacy/payloads.js";
+import { buildShareableTokens } from "./privacy/redact.js";
 
 export const configuredRoute = "ONLY_ON_DEVICE";
 export const modalities = {
-  expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }],
+  expectedInputs: [{ type: "text", languages: ["en"] }],
   expectedOutputs: [{ type: "text", languages: ["en"] }],
 };
+export const proofModalities = {
+  ...modalities,
+  expectedInputs: [...modalities.expectedInputs, { type: "image" }],
+};
+export const proofImageUrl = new URL("./synthetic_part_label.png", import.meta.url).href;
+
+export async function loadProofImage() {
+  const response = await fetch(proofImageUrl);
+  if (!response.ok) throw new Error(`Synthetic label request failed (HTTP ${response.status}).`);
+  return response.blob();
+}
+
+async function proofImagePart() {
+  const image = await loadProofImage();
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return { inlineData: { mimeType: image.type, data: btoa(binary) } };
+}
 
 const modes = {
   localOnly: InferenceMode.ONLY_ON_DEVICE,
@@ -30,27 +52,34 @@ function createSdkModel(options) {
   return getGenerativeModel(ai, options);
 }
 
-async function inlineImage(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  for (let start = 0; start < bytes.length; start += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
-  }
-  return { inlineData: { mimeType: blob.type, data: btoa(binary) } };
+const registryWrappers = new WeakSet();
+
+export function isModelWrapper(value) {
+  return registryWrappers.has(value);
 }
 
-/** @param {{runtimeProof?: boolean}} [options] */
-export function createModelRegistry({ runtimeProof = false } = {}) {
+export function modelEntries(payload) {
+  if (ShareablePayload.has(payload)) return preparePromptTokens(payload.tokens);
+  if (!PrivatePayload.has(payload)) throw new TypeError("A typed payload is required.");
+  const removed = new Set(buildShareableTokens(payload.tokens).removed.map(({ index }) => index));
+  return preparePromptTokens(payload.tokens, index => !removed.has(index));
+}
+
+export function createModelRegistry({ runtimeProof = false, sdkFactory = createSdkModel } = {}) {
   const wrappers = new Map();
   return Object.freeze({
+    resetLocal() {
+      wrappers.delete("localOnly");
+    },
     get(kind) {
       if (!Object.hasOwn(modes, kind)) throw new TypeError("Unknown model kind.");
+      if (runtimeProof && kind !== "localOnly") throw new TypeError("The runtime proof uses the local model.");
       if (wrappers.has(kind)) return wrappers.get(kind);
       let sdk;
-      const instance = () => sdk ??= createSdkModel({
+      const instance = () => sdk ??= sdkFactory({
         mode: modes[kind],
         onDeviceParams: {
-          createOptions: modalities,
+          createOptions: runtimeProof ? proofModalities : modalities,
           ...(runtimeProof ? {} : { promptOptions: { responseConstraint: indexSchema } }),
         },
       });
@@ -64,16 +93,18 @@ export function createModelRegistry({ runtimeProof = false } = {}) {
           if (!ShareablePayload.has(payload) && !(kind === "localOnly" && isPrivate)) {
             throw new TypeError(`${kind} does not accept this payload type.`);
           }
-          const entries = preparePromptTokens(payload.tokens);
-          if (!runtimeProof && entries === null) throw new RangeError("Too many OCR tokens.");
-          const text = runtimeProof ? prompt.runtimeProof : interpretationPrompt(entries, repair);
-          const image = isPrivate ? payload.image : payload.crop;
-          return (async () => {
-            const parts = image ? [text, await inlineImage(image)] : [text];
-            return instance().generateContent(parts);
-          })();
+          if (kind !== "localOnly" && payload.crop !== null) throw new TypeError("Models cannot use reviewer crops.");
+          // The proof uses a fixed serial-free asset. Never read image bytes from an inference payload.
+          if (runtimeProof && isPrivate) {
+            return proofImagePart().then(part => instance().generateContent([prompt.runtimeProof, part]));
+          }
+          const entries = modelEntries(payload);
+          if (entries === null) throw new RangeError("Too many OCR tokens.");
+          const text = interpretationPrompt(entries, repair);
+          return instance().generateContent([text]);
         },
       });
+      registryWrappers.add(wrapper);
       wrappers.set(kind, wrapper);
       return wrapper;
     },

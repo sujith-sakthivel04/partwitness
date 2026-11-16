@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { validateProposal } from "./label-fields.js";
+import { interpret } from "./interpret.js";
+import { modelStub, payloadFor, response } from "./test/model-stub.js";
 
 const directory = new URL("./test/fixtures/real-model/", import.meta.url);
 const names = readdirSync(directory, { withFileTypes: true })
@@ -15,7 +16,7 @@ test("saved real-model replies pass the proposal validator", {
   skip: stems.length === 0 ? "No real model reply/token pairs saved in test/fixtures/real-model/" : false,
 }, async t => {
   for (const stem of stems) {
-    await t.test(stem, () => {
+    await t.test(stem, async () => {
       const replies = [`${stem}.json`, `${stem}.txt`].filter(name => names.includes(name));
       const tokenFile = `${stem}.tokens.json`;
       assert.equal(replies.length, 1, "Save exactly one raw reply as .json or .txt.");
@@ -27,13 +28,12 @@ test("saved real-model replies pass the proposal validator", {
         assert.fail("Token file is not valid JSON.");
       }
       assert.ok(Array.isArray(input), "Token file must contain an array.");
-      const tokens = input.map(token => typeof token === "string" ? { text: token } : token);
-      assert.ok(tokens.every(token => typeof token?.text === "string"), "Each token must have text.");
-      try {
-        validateProposal(read(replies[0]), tokens);
-      } catch (error) {
-        assert.fail(error instanceof SyntaxError ? "Raw reply is not valid JSON." : "Proposal validation rejected the raw reply.");
-      }
+      const tokens = input;
+      assert.ok(tokens.every(token => typeof token?.text === "string" && Number.isFinite(token.confidence)),
+        "Each token must have text and its original OCR confidence.");
+      const raw = read(replies[0]);
+      const result = await interpret(modelStub(() => response(raw)), payloadFor(tokens), { opId: 1 });
+      assert.equal(result.state, "proposed", "Production interpretation rejected the saved reply.");
     });
   }
 });

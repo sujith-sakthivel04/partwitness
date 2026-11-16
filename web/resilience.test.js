@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { validateProposal } from "./label-fields.js";
 import { interpret, TimeoutError, withTimeout } from "./resilience.js";
 
 function fakeClock() {
@@ -29,7 +30,9 @@ function fakeClock() {
 }
 
 const reply = raw => ({ response: { text: () => raw, inferenceSource: "on_device" } });
-const options = clock => ({ clock, request: repair => repair, validate: JSON.parse });
+const tokens = [{ text: "ACME" }];
+const validRaw = '{"manufacturer":[0],"partNumber":[],"revision":[]}';
+const options = clock => ({ clock, request: repair => repair, validate: raw => validateProposal(raw, tokens) });
 
 test("withTimeout rejects at the default deadline with a TimeoutError", async () => {
   const clock = fakeClock();
@@ -39,29 +42,28 @@ test("withTimeout rejects at the default deadline with a TimeoutError", async ()
   await rejected;
 });
 
-test("a hung SDK call releases the work lock at 6 s, keeps the stale lock, and never retries", async () => {
+test("a hung SDK call returns a timeout at 6 s without retrying or waiting for settlement", async () => {
   const clock = fakeClock();
   let calls = 0;
-  let busy = true;
+  let result;
   let releaseCall;
   const model = {
-    generateContent() {
+    generate() {
       calls++;
       return new Promise(resolve => { releaseCall = resolve; });
     },
   };
-  const work = interpret(model, options(clock)).finally(() => { busy = false; });
+  const work = interpret(model.generate.bind(model), options(clock)).then(value => { result = value; });
   await clock.advance(5999);
-  assert.equal(busy, true);
+  assert.equal(result, undefined);
   await clock.advance(1);
-  const result = await work;
-  assert.equal(busy, false);
+  await work;
   assert.equal(result.kind, "timeout");
   let stale = true;
   result.settled.then(() => { stale = false; });
   await clock.advance(1000);
   assert.equal(stale, true);
-  releaseCall(reply("{}"));
+  releaseCall(reply(validRaw));
   await result.settled;
   assert.equal(stale, false);
   assert.equal(calls, 1);
@@ -71,24 +73,24 @@ test("invalid then valid retries after 500 ms on the same instance", async () =>
   const clock = fakeClock();
   const requests = [];
   const model = {
-    generateContent(repair) {
+    generate(repair) {
       assert.equal(this, model);
       requests.push(repair);
-      return reply(repair ? '{"ok":true}' : "invalid");
+      return reply(repair ? validRaw : "invalid");
     },
   };
-  const work = interpret(model, options(clock));
+  const work = interpret(model.generate.bind(model), options(clock));
   await clock.advance(499);
   assert.deepEqual(requests, [false]);
   await clock.advance(1);
   assert.deepEqual(requests, [false, true]);
-  assert.deepEqual(await work, { kind: "success", fields: { ok: true }, raw: '{"ok":true}', source: "on_device" });
+  assert.deepEqual(await work, { kind: "success", fields: validateProposal(validRaw, tokens), raw: validRaw, source: "on_device" });
 });
 
 test("invalid twice returns a failure state and the last raw response", async () => {
   const clock = fakeClock();
   let calls = 0;
-  const work = interpret({ generateContent: () => reply(`invalid ${++calls}`) }, options(clock));
+  const work = interpret(() => reply(`invalid ${++calls}`), options(clock));
   await clock.advance(500);
   const result = await work;
   assert.equal(result.kind, "failed");
@@ -100,12 +102,12 @@ test("invalid twice returns a failure state and the last raw response", async ()
 test("a thrown SDK error gets one retry after 500 ms", async () => {
   const clock = fakeClock();
   let calls = 0;
-  const model = { async generateContent() {
+  const model = { async generate() {
     assert.equal(this, model);
     if (++calls === 1) throw new Error("SDK failure");
-    return reply("{}");
+    return reply(validRaw);
   } };
-  const work = interpret(model, options(clock));
+  const work = interpret(model.generate.bind(model), options(clock));
   await clock.advance(499);
   assert.equal(calls, 1);
   await clock.advance(1);
@@ -116,12 +118,54 @@ test("a thrown SDK error gets one retry after 500 ms", async () => {
 test("the retry shares the first attempt's deadline", async () => {
   const clock = fakeClock();
   let calls = 0;
-  const work = interpret({ generateContent() {
+  const work = interpret(() => {
     return ++calls === 1
       ? new Promise(resolve => clock.setTimeout(() => resolve(reply("invalid")), 5000))
       : new Promise(() => {});
-  } }, options(clock));
+  }, options(clock));
   await clock.advance(6000);
   assert.equal((await work).kind, "timeout");
   assert.equal(calls, 2);
+});
+
+test("response text errors retry and never retain an earlier attempt's output", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const work = interpret(() => ++calls === 1 ? reply("first invalid reply") : {
+    response: { text() { throw new Error("SDK text failed"); } },
+  }, options(clock));
+  await clock.advance(500);
+  const result = await work;
+  assert.equal(result.kind, "failed");
+  assert.equal(result.reason, "sdk");
+  assert.equal(result.raw, undefined);
+  assert.equal(result.source, undefined);
+  assert.equal(calls, 2);
+});
+
+test("a first response text error is retried with the real validator", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const work = interpret(() => ++calls === 1 ? {
+    response: { text() { throw new Error("SDK text failed"); } },
+  } : reply(validRaw), options(clock));
+  await clock.advance(500);
+  assert.deepEqual((await work).fields, validateProposal(validRaw, tokens));
+  assert.equal(calls, 2);
+});
+
+test("a stale SDK rejection settles the timeout lock without another attempt", async () => {
+  const clock = fakeClock();
+  let rejectCall;
+  let calls = 0;
+  const work = interpret(() => {
+    calls++;
+    return new Promise((_, reject) => { rejectCall = reject; });
+  }, options(clock));
+  await clock.advance(6000);
+  const result = await work;
+  assert.equal(result.kind, "timeout");
+  rejectCall(new Error("stale SDK failure"));
+  await result.settled;
+  assert.equal(calls, 1);
 });

@@ -1,5 +1,4 @@
-import { redactTokens } from "./redact.js";
-import { makeRedactedCrop } from "./crop.js";
+import { buildShareableTokens, normalizeTokens } from "./redact.js";
 
 const access = Symbol("payload construction");
 
@@ -19,7 +18,7 @@ export class PrivatePayload {
   constructor(key, image, tokens) {
     if (key !== access) throw new TypeError("Use makePrivatePayload.");
     this.image = image;
-    this.tokens = snapshotTokens(tokens);
+    this.tokens = snapshotTokens(normalizeTokens(tokens));
     Object.freeze(this);
   }
 
@@ -32,10 +31,10 @@ export class ShareablePayload {
   #brand;
 
   /** @private */
-  constructor(key, tokens, crop, removed) {
+  constructor(key, tokens, removed) {
     if (key !== access) throw new TypeError("Use makeShareablePayload.");
     this.tokens = snapshotTokens(tokens);
-    this.crop = crop;
+    this.crop = null;
     this.removed = Object.freeze(removed.map(entry => Object.freeze(entry)));
     Object.freeze(this);
   }
@@ -58,13 +57,10 @@ export function makePrivatePayload(image, tokens) {
 
 /**
  * @param {PrivatePayload} payload
- * @param {{includeCrop?: boolean, serialPattern?: RegExp}} [options]
- * @returns {Promise<ShareablePayload>}
+ * @returns {ShareablePayload}
  */
-export async function makeShareablePayload(payload, { includeCrop = false, serialPattern } = {}) {
+export function makeShareablePayload(payload) {
   if (!PrivatePayload.has(payload)) throw new TypeError("Redaction requires a private payload.");
-  const { tokens, removed } = redactTokens(payload.tokens, serialPattern);
-  const serialBoxes = removed.map(({ index }) => payload.tokens[index].bbox);
-  const crop = includeCrop ? await makeRedactedCrop(payload.image, payload.tokens, serialBoxes) : undefined;
-  return new ShareablePayload(access, tokens, crop, removed);
+  const { tokens, removed } = buildShareableTokens(payload.tokens);
+  return new ShareablePayload(access, tokens, removed);
 }
