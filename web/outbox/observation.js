@@ -6,6 +6,13 @@ const LIMITS = { manufacturer: 60, partNumber: 40, revision: 12 };
 const MATCH_RESULTS = ["UNIQUE", "NEEDS_REVIEW", "AMBIGUOUS", "NONE"];
 const ENGINES = ["barcode", "on_device", "in_cloud", "manual"];
 
+const MODEL_IDS = { on_device: "gemini-nano", manual: "manual" };
+
+export function modelIdFor(engine, env = import.meta.env) {
+  if (engine === "in_cloud") return env?.VITE_CLOUD_MODEL?.trim().slice(0, 60) || "cloud";
+  return MODEL_IDS[engine];
+}
+
 // An observation was recorded against item revision `baseRevision`. If the item has moved on,
 // it is stale: still valid history, but a reviewer should know it predates the current revision.
 export function isStale(observation, item) {

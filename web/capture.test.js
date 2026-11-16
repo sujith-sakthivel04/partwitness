@@ -15,6 +15,8 @@ import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js"
 import { normalizeTokens } from "./privacy/redact.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
+import { chipText, exportJson } from "./outbox/chips.js";
+import { buildObservation, modelIdFor } from "./outbox/observation.js";
 
 const capture = readFileSync(new URL("./capture.js", import.meta.url), "utf8").replace(/^import .*;$/gm, "");
 const html = readFileSync(new URL("./capture.html", import.meta.url), "utf8");
@@ -26,7 +28,8 @@ const opinion = '{"manufacturer":[0],"partNumber":[2],"revision":[]}';
 const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
-  decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true } = {}) {
+  decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
+  uid = "tech", getItem } = {}) {
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
     id, handlers: {}, hidden: true, value: "", textContent: "",
@@ -39,11 +42,23 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   let instances = 0;
   const operations = [];
   const storage = new Map();
+  const enqueued = [];
+  const cached = { itemId: "item-1", revision: 7, catalogVersion: "v1", partId: null };
+  const handle = {
+    uid: () => uid, trigger() {}, syncAvailable: true,
+    outbox: {
+      getItem: getItem ?? (async () => cached),
+      enqueue: async row => { enqueued.push(row); return row; },
+      listItems: async () => [cached], list: async () => [], retryNow: async () => null,
+    },
+  };
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
     normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: async () => image,
+    startOutbox: async () => handle, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
+    Option: function Option(label, value) { return { label, value }; }, Blob,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, sdkFactory: options => {
       const instance = ++instances;
@@ -84,7 +99,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     nodes["share-preview"].open = true;
     return nodes["share-preview"].handlers.toggle();
   };
-  return { nodes, inputs, click, load, type, preview, operations, storage, instances: () => instances };
+  return { nodes, inputs, click, load, type, preview, operations, storage, enqueued, instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -240,4 +255,86 @@ test("draft changes invalidate confirmation and discard a late second opinion", 
   await work;
   assert.equal(app.nodes["second-opinion-result"].hidden, true);
   assert.equal(app.inputs.revision.value, "8");
+});
+
+test("confirm observation is blocked until an item is selected", async () => {
+  const app = await mount();
+  await app.load();
+  app.type("manufacturer", "ACME");
+  app.type("partNumber", "PSU-0X4F-750");
+  app.type("revision", "B");
+  assert.equal(app.nodes["confirm-observation"].disabled, true);
+  await app.click("confirm-observation");
+  assert.equal(app.nodes["confirm-status"].textContent, "Choose an item before saving.");
+  assert.equal(app.enqueued.length, 0);
+});
+
+test("confirm observation writes one PENDING row from the cached item and blocks a second save", async () => {
+  const app = await mount();
+  await app.load();
+  app.type("manufacturer", "ACME");
+  app.type("partNumber", "PSU-0X4F-750");
+  app.type("revision", "B");
+  app.nodes["item-picker"].value = "item-1";
+  await app.nodes["item-picker"].handlers.change();
+  assert.equal(app.nodes["confirm-observation"].disabled, false);
+  await app.click("confirm-observation");
+  await flush();
+  assert.equal(app.enqueued.length, 1);
+  const { observation, itemId, cropBytes, payloadHash } = app.enqueued[0];
+  assert.equal(itemId, "item-1");
+  assert.equal(cropBytes, null);
+  assert.match(payloadHash, /^[0-9a-f]{64}$/);
+  assert.equal(observation.baseRevision, 7);
+  assert.equal(observation.catalogVersion, "v1");
+  assert.equal(observation.engine, "manual");
+  assert.equal(observation.modelId, "manual");
+  assert.equal(observation.matchResult, "AMBIGUOUS");
+  assert.deepEqual(observation.tokenRefs, []);
+  assert.equal(observation.actorUid, "tech");
+  assert.equal(app.nodes["confirm-observation"].disabled, true);
+  await app.click("confirm-observation");
+  assert.equal(app.enqueued.length, 1);
+});
+
+test("the crop is attached only when Share crop with reviewers is on", async () => {
+  const app = await mount();
+  await app.load();
+  app.type("manufacturer", "ACME");
+  app.type("partNumber", "PSU-0X4F-750");
+  app.type("revision", "B");
+  app.nodes["item-picker"].value = "item-1";
+  assert.equal(app.nodes["share-crop"].checked, undefined);
+  app.nodes["share-crop"].checked = true;
+  await app.click("confirm-observation");
+  await flush();
+  assert.ok(ArrayBuffer.isView(app.enqueued[0].cropBytes));
+  assert.ok(app.enqueued[0].cropBytes.length > 0);
+});
+
+test("fields edited while saving cancel the confirmation", async () => {
+  let app;
+  app = await mount({ getItem: async () => {
+    app.type("revision", "C");
+    return { itemId: "item-1", revision: 7, catalogVersion: "v1", partId: null };
+  } });
+  await app.load();
+  app.type("manufacturer", "ACME");
+  app.type("partNumber", "PSU-0X4F-750");
+  app.type("revision", "B");
+  app.nodes["item-picker"].value = "item-1";
+  await app.click("confirm-observation");
+  await flush();
+  assert.equal(app.enqueued.length, 0);
+  assert.equal(app.nodes["confirm-status"].textContent, "The fields changed while saving. Confirm again.");
+});
+
+test("confirm observation refuses to save when not signed in", async () => {
+  const app = await mount({ uid: null });
+  await app.load();
+  app.type("manufacturer", "ACME");
+  app.nodes["item-picker"].value = "item-1";
+  await app.click("confirm-observation");
+  assert.equal(app.enqueued.length, 0);
+  assert.equal(app.nodes["confirm-status"].textContent, "Not signed in yet. Nothing was saved.");
 });

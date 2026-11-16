@@ -59,7 +59,7 @@
     {
       "name": "on-device ambiguous",
       "observation": {
-        "opId": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+        "opId": "op-demo-0001",
         "baseRevision": 7,
         "catalogVersion": "v1",
         "manufacturer": "ACME",
@@ -77,13 +77,13 @@
         "actorUid": "tech-demo",
         "receivedAt": "server time"
       },
-      "canonical": "{\"baseRevision\":7,\"catalogVersion\":\"v1\",\"engine\":\"on_device\",\"manufacturer\":\"ACME\",\"matchResult\":\"AMBIGUOUS\",\"modelId\":\"gemini-nano\",\"opId\":\"6f9619ff-8b86-d011-b42d-00c04fc964ff\",\"partNumber\":\"PSU-0X4F-750\",\"promptVersion\":\"v1\",\"revision\":\"B\",\"tokenRefs\":[0,1,2]}",
-      "payloadHash": "9ef71088d10404c19b67219c970b16f9e362443acf512d58431b6437f0f2c5c3"
+      "canonical": "{\"baseRevision\":7,\"catalogVersion\":\"v1\",\"engine\":\"on_device\",\"manufacturer\":\"ACME\",\"matchResult\":\"AMBIGUOUS\",\"modelId\":\"gemini-nano\",\"opId\":\"op-demo-0001\",\"partNumber\":\"PSU-0X4F-750\",\"promptVersion\":\"v1\",\"revision\":\"B\",\"tokenRefs\":[0,1,2]}",
+      "payloadHash": "97cb61e287cca8731a2e84fb1b2086448d7bcea12337645a7e1ee7c7dd70adc4"
     },
     {
       "name": "excluded keys do not change the hash",
       "observation": {
-        "opId": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+        "opId": "op-demo-0001",
         "baseRevision": 7,
         "catalogVersion": "v1",
         "manufacturer": "ACME",
@@ -102,14 +102,14 @@
         "receivedAt": "later",
         "payloadHash": "0000000000000000000000000000000000000000000000000000000000000000"
       },
-      "canonical": "{\"baseRevision\":7,\"catalogVersion\":\"v1\",\"engine\":\"on_device\",\"manufacturer\":\"ACME\",\"matchResult\":\"AMBIGUOUS\",\"modelId\":\"gemini-nano\",\"opId\":\"6f9619ff-8b86-d011-b42d-00c04fc964ff\",\"partNumber\":\"PSU-0X4F-750\",\"promptVersion\":\"v1\",\"revision\":\"B\",\"tokenRefs\":[0,1,2]}",
-      "payloadHash": "9ef71088d10404c19b67219c970b16f9e362443acf512d58431b6437f0f2c5c3",
+      "canonical": "{\"baseRevision\":7,\"catalogVersion\":\"v1\",\"engine\":\"on_device\",\"manufacturer\":\"ACME\",\"matchResult\":\"AMBIGUOUS\",\"modelId\":\"gemini-nano\",\"opId\":\"op-demo-0001\",\"partNumber\":\"PSU-0X4F-750\",\"promptVersion\":\"v1\",\"revision\":\"B\",\"tokenRefs\":[0,1,2]}",
+      "payloadHash": "97cb61e287cca8731a2e84fb1b2086448d7bcea12337645a7e1ee7c7dd70adc4",
       "sameHashAs": "on-device ambiguous"
     },
     {
       "name": "manual with non-ASCII text",
       "observation": {
-        "opId": "00000000-0000-4000-8000-000000000001",
+        "opId": "op-demo-0002",
         "baseRevision": 0,
         "catalogVersion": "v1",
         "manufacturer": "Zürich Ünit",
@@ -122,8 +122,8 @@
         "modelId": "manual",
         "actorUid": "u"
       },
-      "canonical": "{\"baseRevision\":0,\"catalogVersion\":\"v1\",\"engine\":\"manual\",\"manufacturer\":\"Zürich Ünit\",\"matchResult\":\"NONE\",\"modelId\":\"manual\",\"opId\":\"00000000-0000-4000-8000-000000000001\",\"partNumber\":\"X-1\",\"promptVersion\":\"v1\",\"revision\":\"\",\"tokenRefs\":[]}",
-      "payloadHash": "61d8ca533a9ebaa7d8a7ef99fd58344e9d3768fc80c1bec2afb319928b3ec7f1"
+      "canonical": "{\"baseRevision\":0,\"catalogVersion\":\"v1\",\"engine\":\"manual\",\"manufacturer\":\"Zürich Ünit\",\"matchResult\":\"NONE\",\"modelId\":\"manual\",\"opId\":\"op-demo-0002\",\"partNumber\":\"X-1\",\"promptVersion\":\"v1\",\"revision\":\"\",\"tokenRefs\":[]}",
+      "payloadHash": "ff12ec6168c14d1f3b209025cbe7ab4a18b10fd8c0882701db175bf088f1b108"
     }
   ]
 }

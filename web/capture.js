@@ -15,7 +15,7 @@ import { appCheckRejectionStatus } from "./app-check.js";
 import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { chipText, exportJson } from "./outbox/chips.js";
-import { buildObservation } from "./outbox/observation.js";
+import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
@@ -440,16 +440,9 @@ ui["reset-model"].addEventListener("click", () => {
     await prepareModel();
   });
 });
-const MODEL_IDS = { on_device: "gemini-nano", manual: "manual" };
-
 function engineFrom(source, mode) {
   if (source === "on_device" || source === "in_cloud") return source;
   return mode === "ONLY_ON_DEVICE" ? "on_device" : null;
-}
-
-function modelIdFor(engine) {
-  if (engine === "in_cloud") return import.meta.env.VITE_CLOUD_MODEL?.trim().slice(0, 60) || "cloud";
-  return MODEL_IDS[engine];
 }
 
 function renderInterpretation({ state, proposal, rawText, source, ms, reason }, mode) {
@@ -595,7 +588,7 @@ ui["confirm-observation"].addEventListener("click", async () => {
   const assessment = localAssessment;
   const version = draft.draftVersion;
   const itemId = ui["item-picker"].value;
-  if (!outboxHandle || !assessment || confirming) return;
+  if (!outboxHandle || !assessment || confirming || confirmedVersion === version) return;
   if (!itemId) {
     setConfirmStatus("Choose an item before saving.");
     return;
