@@ -7,7 +7,7 @@
     "start": "vite --host localhost --port 5173 --strictPort",
     "prebuild": "node prepare-ocr.mjs",
     "build": "vite build",
-    "test": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\"",
+    "test": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test && npm --prefix ../functions test\"",
     "test:unit": "node --test --test-skip-pattern=rules",
     "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-partwitness",
     "seed": "node ../scripts/seed-emulator.js"
