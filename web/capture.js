@@ -595,7 +595,7 @@ ui["confirm-observation"].addEventListener("click", async () => {
   }
   const uid = outboxHandle.uid();
   if (!uid) {
-    setConfirmStatus("Not signed in yet. Nothing was saved.");
+    setConfirmStatus(`${outboxHandle.session.describe().text} Nothing was saved.`);
     return;
   }
   if (!assessment.engine) {
@@ -637,6 +637,21 @@ function download(name, text) {
   URL.revokeObjectURL(url);
 }
 
+function renderSession() {
+  const { session } = outboxHandle;
+  const { text, buttons } = session.describe();
+  ui["session-status"].textContent = text;
+  ui["session-buttons"].replaceChildren(...buttons.map(({ label, action, disabled }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.disabled = disabled;
+    button.addEventListener("click", () => (action === "signIn" ? session.signIn() : session.join(action)));
+    return button;
+  }));
+  ui["session-note"].hidden = session.state.kind === "unconfigured";
+}
+
 async function refreshOutbox() {
   if (!outboxHandle) return;
   const { outbox } = outboxHandle;
@@ -672,9 +687,7 @@ async function refreshOutbox() {
     }
     return item;
   }));
-  ui.who.textContent = outboxHandle.syncAvailable
-    ? (outboxHandle.uid() ? `Signed in as ${outboxHandle.uid()} · workspace ${workspaceId}` : "Not signed in. Observations are kept on this device.")
-    : "Sync is not configured. Observations are kept on this device.";
+  renderSession();
   updateButtons();
 }
 

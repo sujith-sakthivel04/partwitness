@@ -98,6 +98,11 @@
       </div>
       <section aria-labelledby="confirm-heading" class="confirm">
         <h2 id="confirm-heading">3. Confirm and save</h2>
+        <div id="session-panel" class="session">
+          <p id="session-status" role="status">Checking sign-in…</p>
+          <div id="session-buttons" class="actions"></div>
+          <p id="session-note" class="small">This demo identity lives in this browser. Clearing site data ends it.</p>
+        </div>
         <label class="file-control">Item
           <select id="item-picker"><option value="">Choose an item…</option></select>
         </label>
@@ -106,7 +111,6 @@
           <button id="confirm-observation" type="button" disabled>Confirm observation</button>
         </div>
         <p id="confirm-status" role="status"></p>
-        <p id="who" class="small"></p>
         <ul id="outbox-list" class="outbox" aria-label="Saved observations"></ul>
       </section>
     </main>

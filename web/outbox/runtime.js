@@ -1,8 +1,12 @@
-// Browser wiring for the outbox: IndexedDB store, Firebase (or the emulators), the sync
-// worker's triggers (enqueue, online event, timer) and the itemsCache snapshot.
+// Browser wiring for the outbox and the demo session: IndexedDB store, one Firebase app per
+// mode (auth, Firestore and Functions all use it), the sync worker's triggers (enqueue, online
+// event, timer) and the session, which owns sign-in, membership and the itemsCache snapshot.
 import { getApps, initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
-import { collection, connectFirestoreEmulator, getFirestore, onSnapshot } from "firebase/firestore";
+import { collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot } from "firebase/firestore";
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
+import { appCheckRejectionStatus, initializePartWitnessAppCheck, isAppCheckRejection } from "../app-check.js";
+import { createSession } from "../session.js";
 import { createFirestoreTransport } from "./firestore-transport.js";
 import { createIdbBackend, createOutbox } from "./store.js";
 import { createSyncWorker } from "./sync.js";
@@ -10,6 +14,7 @@ import { createSyncWorker } from "./sync.js";
 export const workspaceId = import.meta.env.VITE_WORKSPACE_ID?.trim() || "demo";
 const useEmulators = import.meta.env.VITE_USE_EMULATORS === "1";
 const TIMER_MS = 5000;
+const HINT_KEY = "partwitness-member-hint";
 
 function firebaseApp() {
   if (useEmulators) {
@@ -25,12 +30,33 @@ function firebaseApp() {
   return getApps().find(app => app.name === "[DEFAULT]") ?? initializeApp(config);
 }
 
-// Returns { outbox, uid(), trigger(), syncAvailable }. Saving on the device works even when
-// Firebase cannot start; only syncing and the item list refresh need it.
+// The last membership this browser saw for a uid. It only lets a signed-in reload save while
+// offline; the server's member doc stays the authority.
+const hints = {
+  read(uid) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HINT_KEY));
+      return saved?.uid === uid ? saved.member : undefined;
+    } catch { return undefined; }
+  },
+  write(uid, member) {
+    try { localStorage.setItem(HINT_KEY, JSON.stringify({ uid, member })); } catch { /* storage blocked */ }
+  },
+};
+
+const unconfiguredSession = Object.freeze({
+  get state() { return { kind: "unconfigured" }; },
+  describe: () => ({ text: "Sync is not configured. Observations are kept on this device.", buttons: [] }),
+  signIn: async () => {},
+  join: async () => {},
+});
+
+// Returns { outbox, uid(), session, trigger(), syncAvailable }. Saving on the device works even
+// when Firebase cannot start; only signing in, syncing and the item list refresh need it.
 export async function startOutbox({ onChange }) {
   const outbox = createOutbox(await createIdbBackend());
   outbox.onChange(onChange);
-  const handle = { outbox, uid: () => null, trigger() {}, syncAvailable: false };
+  const handle = { outbox, uid: () => null, session: unconfiguredSession, trigger() {}, syncAvailable: false };
 
   let app;
   try {
@@ -40,15 +66,23 @@ export async function startOutbox({ onChange }) {
   }
   const auth = getAuth(app);
   const db = getFirestore(app);
+  const functions = getFunctions(app);
   if (useEmulators) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
+    connectFunctionsEmulator(functions, "127.0.0.1", 5001);
   }
+  initializePartWitnessAppCheck(app); // the callable enforces App Check
+  const joinCallable = httpsCallable(functions, "joinDemoWorkspace");
   const worker = createSyncWorker({ outbox, transport: createFirestoreTransport(db) });
 
+  let session;
   let running = false;
   let again = false;
   async function trigger() {
+    if (!session) return;
+    const kind = session.state.base?.kind ?? session.state.kind;
+    if (kind !== "member" && kind !== "inactive") return; // nothing syncs before the user has joined
     if (running) { again = true; return; }
     running = true;
     try {
@@ -64,23 +98,29 @@ export async function startOutbox({ onChange }) {
     }
   }
 
-  let stopItems = () => {};
-  onAuthStateChanged(auth, user => {
-    stopItems();
-    stopItems = () => {};
-    if (!user) return;
-    stopItems = onSnapshot(collection(db, `workspaces/${workspaceId}/items`), snapshot => {
+  session = createSession({
+    wid: workspaceId,
+    signIn: () => signInAnonymously(auth),
+    onAuthStateChanged: callback => onAuthStateChanged(auth, callback),
+    watchMember: (uid, onData, onError) => onSnapshot(doc(db, `workspaces/${workspaceId}/members/${uid}`),
+      snapshot => onData({ exists: snapshot.exists(), data: snapshot.data(), fromCache: snapshot.metadata.fromCache }),
+      onError),
+    watchItems: () => onSnapshot(collection(db, `workspaces/${workspaceId}/items`), snapshot => {
       if (snapshot.metadata.fromCache) return; // only server data refreshes the cache
       outbox.replaceItems(snapshot.docs.map(item => {
         const { revision, catalogVersion, partId } = item.data();
         return { itemId: item.id, revision, catalogVersion, partId };
       }));
-    }, () => {});
-    trigger();
+    }, () => {}),
+    joinCall: args => joinCallable(args),
+    trigger,
+    isAppCheckRejection,
+    appCheckMessage: appCheckRejectionStatus,
+    hints,
+    onChange: () => onChange(),
   });
-  if (useEmulators && !auth.currentUser) signInAnonymously(auth).catch(() => {});
 
   addEventListener("online", trigger);
   setInterval(trigger, TIMER_MS);
-  return { ...handle, uid: () => auth.currentUser?.uid ?? null, trigger, syncAvailable: true };
+  return { ...handle, uid: () => auth.currentUser?.uid ?? null, session, trigger, syncAvailable: true };
 }

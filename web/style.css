@@ -57,3 +57,5 @@ fieldset label { display: block; margin: 0.5rem 0; }
 .outbox { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.5rem; }
 .outbox li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem; background: #f6f8f6; border-radius: 5px; }
 .outbox .chip.rejected { color: #842a23; background: #fff2ef; }
+.session { margin-bottom: 1rem; padding: 0.75rem; background: #f6f8f6; border-radius: 5px; }
+.session p { margin: 0 0 0.5rem; }

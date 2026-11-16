@@ -17,6 +17,7 @@ import { interpret, pendingModelCall } from "./interpret.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
+import { describeState } from "./session.js";
 
 const capture = readFileSync(new URL("./capture.js", import.meta.url), "utf8").replace(/^import .*;$/gm, "");
 const html = readFileSync(new URL("./capture.html", import.meta.url), "utf8");
@@ -29,12 +30,12 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" } } = {}) {
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
     id, handlers: {}, hidden: true, value: "", textContent: "",
     addEventListener(name, handler) { this.handlers[name] = handler; },
-    replaceChildren() {}, removeAttribute() {}, append() {},
+    replaceChildren(...children) { this.children = children; }, removeAttribute() {}, append() {},
   });
   const nodes = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, node(id)]));
   nodes["manual-form"].elements = { namedItem: name => inputs[name] };
@@ -44,8 +45,15 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   const storage = new Map();
   const enqueued = [];
   const cached = { itemId: "item-1", revision: 7, catalogVersion: "v1", partId: null };
+  const sessionCalls = [];
   const handle = {
     uid: () => uid, trigger() {}, syncAvailable: true,
+    session: {
+      get state() { return sessionState; },
+      describe: () => describeState(sessionState, "demo"),
+      signIn: async () => { sessionCalls.push("signIn"); },
+      join: async role => { sessionCalls.push(role); },
+    },
     outbox: {
       getItem: getItem ?? (async () => cached),
       enqueue: async row => { enqueued.push(row); return row; },
@@ -99,7 +107,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     nodes["share-preview"].open = true;
     return nodes["share-preview"].handlers.toggle();
   };
-  return { nodes, inputs, click, load, type, preview, operations, storage, enqueued, instances: () => instances };
+  return { nodes, inputs, click, load, type, preview, operations, storage, enqueued, sessionCalls, instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -329,12 +337,57 @@ test("fields edited while saving cancel the confirmation", async () => {
   assert.equal(app.nodes["confirm-status"].textContent, "The fields changed while saving. Confirm again.");
 });
 
-test("confirm observation refuses to save when not signed in", async () => {
-  const app = await mount({ uid: null });
+test("confirm observation refuses to save when not signed in, and says why", async () => {
+  const app = await mount({ uid: null, sessionState: { kind: "signedOut" } });
   await app.load();
   app.type("manufacturer", "ACME");
   app.nodes["item-picker"].value = "item-1";
   await app.click("confirm-observation");
   assert.equal(app.enqueued.length, 0);
-  assert.equal(app.nodes["confirm-status"].textContent, "Not signed in yet. Nothing was saved.");
+  assert.equal(app.nodes["confirm-status"].textContent, "Not signed in. Nothing was saved.");
+});
+
+const panelStates = [
+  [{ kind: "loading" }, "Checking sign-in…", []],
+  [{ kind: "signedOut" }, "Not signed in.", [["Try the demo", false]]],
+  [{ kind: "signingIn" }, "Signing in…", [["Try the demo", true]]],
+  [{ kind: "noMembership" }, "Signed in. Choose a role to join the demo workspace.", [["Join as technician", false], ["Join as reviewer", false]]],
+  [{ kind: "joining" }, "Joining…", [["Join as technician", true], ["Join as reviewer", true]]],
+  [{ kind: "member", role: "technician" }, "Demo session · technician · workspace demo", [["Switch to reviewer", false]]],
+  [{ kind: "member", role: "reviewer" }, "Demo session · reviewer · workspace demo", [["Switch to technician", false]]],
+  [{ kind: "inactive", role: "technician" }, "Access removed for this session.", []],
+  [{ kind: "error", message: "Too many join attempts. Try again in an hour.", base: { kind: "noMembership" } },
+    "Too many join attempts. Try again in an hour.", [["Join as technician", false], ["Join as reviewer", false]]],
+];
+for (const [state, text, buttons] of panelStates) {
+  test(`session panel renders ${state.kind}${state.role ? " " + state.role : ""}`, async () => {
+    const app = await mount({ sessionState: state });
+    await flush();
+    assert.equal(app.nodes["session-status"].textContent, text);
+    assert.deepEqual(app.nodes["session-buttons"].children.map(button => [button.textContent, button.disabled]), buttons);
+    assert.equal(app.nodes["session-note"].hidden, false);
+  });
+}
+
+test("session panel buttons call sign-in and join", async () => {
+  const signedOut = await mount({ sessionState: { kind: "signedOut" } });
+  await flush();
+  signedOut.nodes["session-buttons"].children[0].handlers.click();
+  assert.deepEqual(signedOut.sessionCalls, ["signIn"]);
+  const joining = await mount({ sessionState: { kind: "noMembership" } });
+  await flush();
+  joining.nodes["session-buttons"].children[1].handlers.click();
+  assert.deepEqual(joining.sessionCalls, ["reviewer"]);
+});
+
+test("confirm explains the session state when nobody is signed in", async () => {
+  for (const [state, text] of [[{ kind: "loading" }, "Checking sign-in…"], [{ kind: "noMembership" }, "Signed in. Choose a role to join the demo workspace."]]) {
+    const app = await mount({ uid: null, sessionState: state });
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    assert.equal(app.nodes["confirm-status"].textContent, `${text} Nothing was saved.`);
+    assert.equal(app.enqueued.length, 0);
+  }
 });
