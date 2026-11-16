@@ -5,6 +5,7 @@ import { fieldNames, fieldLabels, indexSchema } from "./label-fields.js";
 import { configuredRoute, createLocalModel } from "./local-model.js";
 import { readLabel } from "./ocr.js";
 import { interpret, pendingModelCall } from "./interpret.js";
+import { applyInterpretation, startInterpretation } from "./operation.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -22,6 +23,7 @@ let tokens = [];
 let image;
 let previewUrl;
 let rawModelOutput;
+const draft = { opId: 0, draftVersion: 0 };
 
 function updateButtons() {
   for (const id of ["clear", "worn", "file", "check"]) ui[id].disabled = busy;
@@ -107,6 +109,7 @@ async function prepareLabelImage(blob) {
 
 function loadLabel(getBlob) {
   perform("Reading label with local OCR…", async () => {
+    draft.draftVersion++;
     resetProposal();
     tokens = [];
     image = undefined;
@@ -173,6 +176,7 @@ function renderMatch({ kind, candidates, read, catalogRow }) {
     input.type = "radio";
     input.name = "candidate";
     input.addEventListener("change", () => {
+      draft.draftVersion++;
       ui.selection.textContent = `Selected for this session: ${entryText(row)}`;
     });
     label.append(input, document.createTextNode(` ${entryText(row)}`));
@@ -244,7 +248,8 @@ function renderInterpretation({ state, proposal, rawText, source, ms }) {
 
 ui.interpret.addEventListener("click", () => perform("Interpreting on device…", async () => {
   resetProposal();
-  const result = await interpret(model, tokens, image, {});
+  const started = startInterpretation(draft);
+  const result = await interpret(model, tokens, image, { opId: started.opId });
   const pending = pendingModelCall(model);
   if (pending) {
     modelBusy = true;
@@ -253,7 +258,7 @@ ui.interpret.addEventListener("click", () => perform("Interpreting on device…"
       updateButtons();
     });
   }
-  renderInterpretation(result);
+  applyInterpretation(draft, started, result, renderInterpretation);
 }));
 
 check();
