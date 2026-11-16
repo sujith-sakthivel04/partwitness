@@ -9,6 +9,8 @@ import { readLabel } from "./ocr.js";
 import { interpret } from "./resilience.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
+const debug = new URLSearchParams(location.search).get("debug") === "1";
+ui["copy-output"].hidden = !debug;
 const modalities = {
   expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }],
   expectedOutputs: [{ type: "text", languages: ["en"] }],
@@ -21,6 +23,7 @@ let prepared = false;
 let tokens = [];
 let image;
 let previewUrl;
+let rawModelOutput;
 
 function updateButtons() {
   for (const id of ["clear", "worn", "file", "check"]) ui[id].disabled = busy;
@@ -28,6 +31,7 @@ function updateButtons() {
     !["available", "downloadable", "downloading"].includes(availability);
   ui.interpret.disabled = busy || modelBusy || !prepared || availability !== "available" || !tokens.length;
   ui["model-busy"].hidden = !modelBusy;
+  ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
 }
 
 async function perform(message, work) {
@@ -43,7 +47,6 @@ async function perform(message, work) {
     ui.error.textContent = `${error.name}${code}: ${error.message}`;
     ui.error.hidden = false;
     ui.status.textContent = "Action failed.";
-    console.error(error);
   } finally {
     busy = false;
     updateButtons();
@@ -72,6 +75,8 @@ function check() {
 }
 
 function resetProposal() {
+  rawModelOutput = undefined;
+  ui["copy-status"].textContent = "";
   ui.proposal.textContent = "—";
   ui.fields.replaceChildren();
   ui.match.textContent = "—";
@@ -199,6 +204,15 @@ ui.file.addEventListener("change", () => {
   if (file) loadLabel(() => file);
 });
 ui.check.addEventListener("click", check);
+ui["copy-raw"].addEventListener("click", async () => {
+  if (!debug || rawModelOutput === undefined) return;
+  try {
+    await navigator.clipboard.writeText(rawModelOutput);
+    ui["copy-status"].textContent = "Copied.";
+  } catch {
+    ui["copy-status"].textContent = "Clipboard unavailable. Select and copy the raw output.";
+  }
+});
 ui.prepare.addEventListener("click", () => perform("Preparing model…", async () => {
   model ??= createLocalModel({ createOptions: modalities, promptOptions: { responseConstraint: indexSchema } });
   await model.initializeDeviceModel(progress => {
@@ -229,6 +243,7 @@ ui.interpret.addEventListener("click", () => perform("Interpreting on device…"
     onRetry: () => { ui.status.textContent = "Retrying on device…"; },
   });
   if (raw !== undefined) {
+    if (debug) rawModelOutput = raw;
     ui.route.textContent = source ? `Inference source (SDK) · ${source}` : `Configured route · ${configuredRoute}`;
     ui.route.hidden = false;
     ui.proposal.textContent = raw;

@@ -52,7 +52,6 @@ async function perform(action, work) {
     ui.status.textContent = `${action} failed.`;
     ui.error.textContent = formatError(error);
     ui["error-row"].hidden = false;
-    console.error(`PartWitness: ${action}`, error);
   } finally {
     busy = false;
     updateActions();
