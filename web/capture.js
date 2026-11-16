@@ -1,7 +1,9 @@
 import clearUrl from "./fixtures/clear.png";
 import wornUrl from "./fixtures/worn.png";
 import { matchCatalog } from "./catalog.js";
-import { fieldNames, fieldLabels, indexSchema, interpretationPrompt, validateProposal } from "./label-fields.js";
+import {
+  fieldNames, fieldLabels, indexSchema, interpretationPrompt, preparePromptTokens, validateProposal,
+} from "./label-fields.js";
 import { configuredRoute, createLocalModel, inlineImage } from "./local-model.js";
 import { readLabel } from "./ocr.js";
 import { interpret } from "./resilience.js";
@@ -209,11 +211,21 @@ ui.prepare.addEventListener("click", () => perform("Preparing model…", async (
 }));
 ui.interpret.addEventListener("click", () => perform("Interpreting on device…", async () => {
   resetProposal();
+  const entries = preparePromptTokens(tokens);
+  if (entries === null) {
+    ui.status.textContent = "Too many OCR tokens. Enter fields manually.";
+    return;
+  }
+  if (!entries.length) {
+    ui.status.textContent = "No confident OCR tokens. Enter fields manually.";
+    return;
+  }
+  const allowedIndices = new Set(entries.map(({ index }) => index));
   const part = await inlineImage(image);
   const start = performance.now();
   const { kind, fields, raw, source, error, settled } = await interpret(model, {
-    request: repair => [interpretationPrompt(tokens, repair), part],
-    validate: raw => validateProposal(raw, tokens),
+    request: repair => [interpretationPrompt(entries, repair), part],
+    validate: raw => validateProposal(raw, tokens, allowedIndices),
     onRetry: () => { ui.status.textContent = "Retrying on device…"; },
   });
   if (raw !== undefined) {

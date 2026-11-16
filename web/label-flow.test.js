@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCatalogMatcher, matchCatalog } from "./catalog.js";
-import { validateProposal } from "./label-fields.js";
+import {
+  MAX_PROMPT_TOKENS, OCR_CONFIDENCE_THRESHOLD, interpretationPrompt, preparePromptTokens, validateProposal,
+} from "./label-fields.js";
 
 const tokens = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "S/N:", "SYN4471920"]
   .map(text => ({ text }));
@@ -62,6 +64,25 @@ test("rejects malformed JSON, missing and extra keys, literals, invalid or reuse
   ]) {
     assert.throws(() => validate(patch));
   }
+});
+
+test("300 confident OCR words exceed the prompt cap and exactly 80 fit", () => {
+  const input = Array.from({ length: 300 }, (_, i) => ({ text: `word${i}`, confidence: 90 }));
+  assert.equal(preparePromptTokens(input), null);
+  assert.equal(preparePromptTokens(input.slice(0, MAX_PROMPT_TOKENS)).length, 80);
+});
+
+test("confidence filtering preserves OCR indices and keeps dropped words out of proposals", () => {
+  const input = Array.from({ length: 300 }, (_, index) => ({
+    text: index === 4 ? "B" : "discarded", confidence: OCR_CONFIDENCE_THRESHOLD - (index === 4 ? 0 : 1),
+  }));
+  const entries = preparePromptTokens(input);
+  assert.deepEqual(entries, [{ index: 4, text: "B" }]);
+  assert.doesNotMatch(interpretationPrompt(entries), /discarded/);
+  const allowedIndices = new Set(entries.map(({ index }) => index));
+  const raw = JSON.stringify({ ...proposal, manufacturer: [], partNumber: [] });
+  assert.equal(validateProposal(raw, input, allowedIndices).revision.value, "B");
+  assert.throws(() => validateProposal(JSON.stringify(proposal), input, allowedIndices), /Invalid token index/);
 });
 
 const part = { manufacturer: "ACME", partNumber: "PSU-0X4F-750" };
