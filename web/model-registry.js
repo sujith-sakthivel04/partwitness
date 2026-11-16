@@ -75,6 +75,7 @@ export function createModelRegistry({
   runtimeProof = false,
   sdkFactory = createSdkModel,
   refreshAttestation = () => refreshAppCheckToken(firebaseApp()),
+  cloudModel,
 } = {}) {
   const wrappers = new Map();
   return Object.freeze({
@@ -86,13 +87,31 @@ export function createModelRegistry({
       if (runtimeProof && kind !== "localOnly") throw new TypeError("The runtime proof uses the local model.");
       if (wrappers.has(kind)) return wrappers.get(kind);
       let sdk;
-      const instance = () => sdk ??= sdkFactory({
-        mode: modes[kind],
-        onDeviceParams: {
-          createOptions: runtimeProof ? proofModalities : modalities,
-          ...(runtimeProof ? {} : { promptOptions: { responseConstraint: indexSchema } }),
-        },
-      });
+      const instance = () => {
+        if (sdk) return sdk;
+        const options = {
+          mode: modes[kind],
+          onDeviceParams: {
+            createOptions: runtimeProof ? proofModalities : modalities,
+            ...(runtimeProof ? {} : { promptOptions: { responseConstraint: indexSchema } }),
+          },
+        };
+        if (kind !== "localOnly") {
+          const model = (cloudModel ?? import.meta.env.VITE_CLOUD_MODEL)?.trim();
+          if (!model) throw new Error("Set VITE_CLOUD_MODEL to an explicit model name.");
+          options.inCloudParams = {
+            model,
+            generationConfig: {
+              maxOutputTokens: 200,
+              temperature: 0.1,
+              responseMimeType: "application/json",
+              responseJsonSchema: indexSchema,
+            },
+          };
+        }
+        sdk = sdkFactory(options);
+        return sdk;
+      };
       const wrapper = Object.freeze({
         refreshAppCheck: refreshAttestation,
         ...(kind === "localOnly" && {
@@ -101,10 +120,10 @@ export function createModelRegistry({
         /** @param {PrivatePayload | ShareablePayload} payload */
         generate(payload, { repair = false } = {}) {
           const isPrivate = PrivatePayload.has(payload);
+          if (kind !== "localOnly" && payload?.crop != null) throw new TypeError("Models cannot use reviewer crops.");
           if (!ShareablePayload.has(payload) && !(kind === "localOnly" && isPrivate)) {
             throw new TypeError(`${kind} does not accept this payload type.`);
           }
-          if (kind !== "localOnly" && payload.crop !== null) throw new TypeError("Models cannot use reviewer crops.");
           // The proof uses a fixed serial-free asset. Never read image bytes from an inference payload.
           if (runtimeProof && isPrivate) {
             return proofImagePart().then(part => instance().generateContent([prompt.runtimeProof, part]));

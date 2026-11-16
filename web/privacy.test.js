@@ -55,7 +55,7 @@ test("routing covers private readiness and shareable second-opinion branches", a
 
 test("registered models receive text only and exclude serial tokens", () => {
   const requests = [];
-  const registry = createModelRegistry({ sdkFactory: () => ({
+  const registry = createModelRegistry({ cloudModel: "test-model", sdkFactory: () => ({
     [sdkMethod]: parts => requests.push(parts),
   }) });
   const privatePayload = makePrivatePayload(image, ["ACME", "REV:", "C", "SERIAL=8", "S/N:SYN4471920"]
