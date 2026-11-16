@@ -1,0 +1,196 @@
+// Demo session: anonymous sign-in, membership via the joinDemoWorkspace callable, and the
+// member-doc and items listeners that depend on it. Firebase functions are injected, so
+// everything here runs against fakes in tests. runtime.js wires in the real SDK.
+
+export const ROLES = Object.freeze(["technician", "reviewer"]);
+
+export const MESSAGES = Object.freeze({
+  exhausted: "Too many join attempts. Try again in an hour.",
+  unauthenticated: "Sign-in expired. Click Try the demo again.",
+  joinOffline: "Joining needs a connection. Saved observations stay on this device.",
+  notEnabled: "Demo sign-in is not enabled for this project.",
+  signInOffline: "Signing in needs a connection.",
+});
+
+export function describeError(error, { online = true, appCheckMessage, isAppCheckRejection = () => false } = {}) {
+  const code = error?.code;
+  if (code === "functions/resource-exhausted") return MESSAGES.exhausted;
+  if (code === "functions/unauthenticated") return MESSAGES.unauthenticated;
+  if (code === "functions/failed-precondition" || isAppCheckRejection(error)) return appCheckMessage;
+  if (code === "auth/operation-not-allowed") return MESSAGES.notEnabled;
+  if (code === "auth/network-request-failed") return MESSAGES.signInOffline;
+  if (code === "functions/unavailable" || code === "functions/deadline-exceeded" || online === false) {
+    return MESSAGES.joinOffline;
+  }
+  return `Could not join: ${typeof code === "string" ? code : "unknown"}`;
+}
+
+// What the panel shows for a state: text, buttons (action is "signIn" or a role to join) and the note.
+export function describeState(state, wid) {
+  const base = state.kind === "error" ? state.base : state;
+  const other = base.role === "reviewer" ? "technician" : "reviewer";
+  const joinButtons = disabled => ROLES.map(role => ({ label: `Join as ${role}`, action: role, disabled }));
+  let text;
+  let buttons = [];
+  switch (base.kind) {
+    case "loading": text = "Checking sign-in…"; break;
+    case "signedOut": text = "Not signed in."; buttons = [{ label: "Try the demo", action: "signIn", disabled: false }]; break;
+    case "signingIn": text = "Signing in…"; buttons = [{ label: "Try the demo", action: "signIn", disabled: true }]; break;
+    case "noMembership": text = "Signed in. Choose a role to join the demo workspace."; buttons = joinButtons(false); break;
+    case "joining":
+      text = "Joining…";
+      buttons = base.role
+        ? [{ label: `Switch to ${other}`, action: other, disabled: true }]
+        : joinButtons(true);
+      break;
+    case "member":
+      text = `Demo session · ${base.role} · workspace ${wid}`;
+      buttons = [{ label: `Switch to ${other}`, action: other, disabled: false }];
+      break;
+    case "inactive": text = "Access removed for this session."; break;
+    default: throw new TypeError("Unknown session state.");
+  }
+  if (state.kind === "error") text = state.message;
+  return { text, buttons };
+}
+
+export function createSession({
+  wid,
+  signIn,                 // () => Promise, signs in anonymously
+  onAuthStateChanged,     // (callback(user | null)) => unsubscribe
+  watchMember,            // (uid, onSnapshot({ exists, data, fromCache }), onError) => unsubscribe
+  watchItems,             // () => unsubscribe; called only while a member
+  joinCall,               // ({ workspaceId, role }) => Promise
+  trigger = () => {},
+  isOnline = () => globalThis.navigator?.onLine !== false,
+  isAppCheckRejection = () => false,
+  appCheckMessage = "",
+  hints = { read: () => undefined, write: () => {} },
+  onChange = () => {},
+}) {
+  let phase = "loading";
+  let uid = null;
+  let member; // undefined: not known yet. null: no member doc. object: { active, role }
+  let busy = null;
+  let error = null;
+  let expectRole = null; // set after a successful join, until the member doc shows that role
+  let stopMember = () => {};
+  let stopItems = null;
+  let wasMember = false;
+  let lastJson = "";
+
+  const fail = caught => describeError(caught, { online: isOnline(), appCheckMessage, isAppCheckRejection });
+
+  function underlying() {
+    if (phase === "loading") return { kind: "loading" };
+    if (phase === "signedOut") return { kind: busy === "signingIn" ? "signingIn" : "signedOut" };
+    if (member === undefined) return { kind: "loading" };
+    if (busy === "joining" || (expectRole && member?.role !== expectRole)) return { kind: "joining", role: member?.role };
+    if (member === null) return { kind: "noMembership" };
+    return member.active ? { kind: "member", role: member.role } : { kind: "inactive", role: member.role };
+  }
+
+  function state() {
+    const base = underlying();
+    return error && !busy ? { kind: "error", message: error, base } : base;
+  }
+
+  function refresh() {
+    const base = underlying();
+    const isMember = base.kind === "member";
+    if (isMember && !stopItems) stopItems = watchItems();
+    if (!isMember && stopItems) { stopItems(); stopItems = null; }
+    if (isMember && !wasMember) trigger();
+    wasMember = isMember;
+    const next = state();
+    const json = JSON.stringify(next);
+    if (json !== lastJson) {
+      lastJson = json;
+      onChange(next);
+    }
+  }
+
+  function teardown() {
+    stopMember();
+    stopMember = () => {};
+    if (stopItems) { stopItems(); stopItems = null; }
+    wasMember = false;
+  }
+
+  const stopAuth = onAuthStateChanged(user => {
+    if (!user) {
+      teardown();
+      uid = null;
+      member = undefined;
+      phase = "signedOut";
+      refresh();
+      return;
+    }
+    if (user.uid !== uid) {
+      teardown();
+      expectRole = null;
+      const own = user.uid;
+      uid = own;
+      member = hints.read(own) ?? undefined;
+      stopMember = watchMember(own, ({ exists, data, fromCache }) => {
+        if (uid !== own) return;
+        if (!exists) {
+          if (fromCache) return; // offline: the cache knows nothing, which proves nothing
+          member = null;
+        } else {
+          member = { active: data?.active === true, role: data?.role };
+          hints.write(own, member);
+          if (member.role === expectRole) expectRole = null;
+        }
+        refresh();
+      }, caught => {
+        if (uid !== own) return;
+        error = fail(caught);
+        refresh();
+      });
+    }
+    phase = "signedIn";
+    refresh();
+  });
+
+  async function run(kind, work) {
+    busy = kind;
+    error = null;
+    refresh();
+    try {
+      await work();
+    } catch (caught) {
+      error = fail(caught);
+    } finally {
+      busy = null;
+      refresh();
+    }
+  }
+
+  return {
+    get state() { return state(); },
+    describe: () => describeState(state(), wid),
+    async signIn() {
+      if (busy || phase !== "signedOut") return;
+      await run("signingIn", signIn);
+    },
+    async join(role) {
+      if (busy || phase !== "signedIn" || !ROLES.includes(role)) return;
+      if (!isOnline()) {
+        error = MESSAGES.joinOffline;
+        refresh();
+        return;
+      }
+      expectRole = null;
+      await run("joining", async () => {
+        await joinCall({ workspaceId: wid, role });
+        expectRole = role;
+      });
+      if (error) expectRole = null;
+    },
+    dispose() {
+      stopAuth();
+      teardown();
+    },
+  };
+}
