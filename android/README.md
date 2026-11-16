@@ -31,16 +31,19 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 .\gradlew.bat assembleDebug
 ```
 
-Needs `android/local.properties` with `sdk.dir=C:/Users/sujit/android-tools/sdk` (git-ignored).
+Set `sdk.dir` in `android/local.properties` to your Android SDK directory, for example `sdk.dir=C:/Android/Sdk`. Git ignores this file.
 APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## 3. Install on the phone
 
 Phone: enable Developer options → USB debugging, connect, accept the RSA prompt.
+Run these commands from the `android` directory and set `$SdkDir` to the same SDK directory you used for `sdk.dir`.
 
 ```powershell
-C:\Users\sujit\android-tools\sdk\platform-tools\adb.exe devices
-C:\Users\sujit\android-tools\sdk\platform-tools\adb.exe install -r android\app\build\outputs\apk\debug\app-debug.apk
+$SdkDir = 'C:/Android/Sdk'
+$adb = Join-Path $SdkDir 'platform-tools\adb.exe'
+& $adb devices
+& $adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 ```
 
 ## 4. Prepare the model (Wi-Fi on)
@@ -61,8 +64,8 @@ AICore Developer Preview (see the Android Developers blog post
 2. In the app: **Check** (expect `AVAILABLE`), then **Run**. Repeat 2–3 times (first call is cold).
 3. Pass = a result on screen with no SDK error. Elapsed should be near the 6 s local budget in SPEC p.13.
 
-Optional log capture on USB (re-enable USB debugging over cable; airplane mode keeps USB adb):
+For optional USB log capture, reuse `$adb` from the install step. USB debugging works over cable in airplane mode.
 
 ```powershell
-C:\Users\sujit\android-tools\sdk\platform-tools\adb.exe logcat -s AICore:* FirebaseAI:* AndroidRuntime:E
+& $adb logcat -s AICore:* FirebaseAI:* AndroidRuntime:E
 ```

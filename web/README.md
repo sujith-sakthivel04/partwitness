@@ -30,10 +30,10 @@ VITE_FIREBASE_APP_ID=<appId>
 
 ## 2. Start the page on Windows
 
-Use Node.js 22.12 or later on the 22.x line, or Node.js 24 LTS. In PowerShell, change to the `web` directory. Skip the copy step if you already have `.env.local`.
+Use Node.js 22.12 or later on the 22.x line, or Node.js 24 LTS. Run these commands in PowerShell from the repository root. Skip the copy step if you already have `.env.local`.
 
 ```powershell
-Set-Location 'C:\Users\sujit\Documents\PartWitness\web'
+Set-Location .\web
 Copy-Item .env.example .env.local
 notepad.exe .env.local
 ```
