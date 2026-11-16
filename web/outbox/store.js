@@ -157,9 +157,12 @@ export function createOutbox(backend, { now = () => Date.now() } = {}) {
     // SYNCED is final. Other results only apply to a row that is still SYNCING or PENDING.
     markSynced: opId => transition(opId, row => row.state !== "SYNCED",
       () => ({ state: "SYNCED", reason: null, leaseUntil: null })),
-    markRejected: (opId, reason) => transition(opId, row => row.state === "SYNCING" || row.state === "PENDING",
+    // With a lease token, the change applies only while that exact lease is still held.
+    markRejected: (opId, reason, lease) => transition(opId,
+      row => (row.state === "SYNCING" || row.state === "PENDING") && (lease === undefined || row.leaseUntil === lease),
       () => ({ state: "REJECTED", reason, leaseUntil: null })),
-    markRetry: (opId, nextAttemptAt) => transition(opId, row => row.state === "SYNCING",
+    markRetry: (opId, nextAttemptAt, lease) => transition(opId,
+      row => row.state === "SYNCING" && (lease === undefined || row.leaseUntil === lease),
       row => ({ state: "PENDING", attempts: row.attempts + 1, nextAttemptAt, leaseUntil: null })),
     retryNow: opId => transition(opId, row => row.state === "REJECTED",
       () => ({ state: "PENDING", reason: null, attempts: 0, nextAttemptAt: 0, leaseUntil: null })),
