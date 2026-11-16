@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { interpret, pendingModelCall } from "./interpret.js";
+import { PrivatePayload } from "./privacy/payloads.js";
 
 const tokens = [{ text: "ACME", confidence: 99 }];
 const image = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
 const rawText = '{"manufacturer":[0],"partNumber":[],"revision":[],"serialNumber":[]}';
 
 test("interpret returns the validated proposal and operation metadata", async () => {
-  const model = { async generateContent([text, part]) {
-    assert.match(text, /"index":0,"text":"ACME"/);
-    assert.deepEqual(part, { inlineData: { mimeType: "image/png", data: "AQID" } });
+  const model = { async generate(payload) {
+    assert.equal(PrivatePayload.has(payload), true);
+    assert.equal(payload.image, image);
+    assert.equal(payload.tokens[0].text, "ACME");
     return { response: { text: () => rawText, inferenceSource: "on_device" } };
   } };
   const result = await interpret(model, tokens, image, { opId: 9 });
@@ -24,7 +26,7 @@ test("interpret returns the validated proposal and operation metadata", async ()
 
 test("interpret caps oversized input before calling the model", async () => {
   let calls = 0;
-  const model = { generateContent() { calls++; } };
+  const model = { generate() { calls++; } };
   const result = await interpret(model, Array(81).fill(tokens[0]), image, { opId: 10 });
   assert.equal(result.state, "capped");
   assert.equal(result.opId, 10);
@@ -34,7 +36,7 @@ test("interpret caps oversized input before calling the model", async () => {
 
 test("interpret exposes a timed-out call until it settles", async () => {
   let release;
-  const model = { generateContent: () => new Promise(resolve => { release = resolve; }) };
+  const model = { generate: () => new Promise(resolve => { release = resolve; }) };
   const result = await interpret(model, tokens, image, { timeoutMs: 5, opId: 11 });
   assert.equal(result.state, "timeout");
   assert.equal(result.attempts, 1);

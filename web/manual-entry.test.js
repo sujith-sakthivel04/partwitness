@@ -26,7 +26,7 @@ test("manual edits use catalog rules for unique, ambiguous, and near matches", (
 });
 
 test("a failed interpretation selects the manual form with OCR suggestions", async () => {
-  const model = { generateContent: () => ({ response: { text: () => "invalid" } }) };
+  const model = { generate: () => ({ response: { text: () => "invalid" } }) };
   const result = await interpret(model, tokens, new Blob(["img"], { type: "image/png" }), { opId: 1 });
   assert.equal(result.state, "failed");
   assert.deepEqual(manualFallback(result.state, tokens), suggestions);

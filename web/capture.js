@@ -1,8 +1,8 @@
 import clearUrl from "./fixtures/clear.png";
 import wornUrl from "./fixtures/worn.png";
 import { matchCatalog } from "./catalog.js";
-import { fieldNames, fieldLabels, indexSchema } from "./label-fields.js";
-import { configuredRoute, createLocalModel } from "./local-model.js";
+import { fieldNames, fieldLabels } from "./label-fields.js";
+import { configuredRoute, createModelRegistry, modalities } from "./model-registry.js";
 import { readLabel } from "./ocr.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
@@ -12,10 +12,7 @@ import { modelReadiness } from "./readiness.js";
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
 ui["copy-output"].hidden = !debug;
-const modalities = {
-  expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }],
-  expectedOutputs: [{ type: "text", languages: ["en"] }],
-};
+const registry = createModelRegistry();
 let busy = false;
 let modelBusy = false;
 let availability = "checking";
@@ -273,7 +270,7 @@ ui["copy-raw"].addEventListener("click", async () => {
 });
 ui.prepare.addEventListener("click", () => perform("Preparing model…", async () => {
   try {
-    model ??= createLocalModel({ createOptions: modalities, promptOptions: { responseConstraint: indexSchema } });
+    model ??= registry.get("localOnly");
     await model.initializeDeviceModel(progress => {
       availability = "downloading";
       downloadProgress = progress;

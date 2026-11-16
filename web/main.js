@@ -1,18 +1,10 @@
-import { initializeApp } from "firebase/app";
-import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
 import labelUrl from "./synthetic_part_label.png";
 import prompt from "../contracts/prompt-v1.json" with { type: "json" };
+import { createModelRegistry, modalities } from "./model-registry.js";
+import { makePrivatePayload } from "./privacy/payloads.js";
 
 const PROMPT = prompt.runtimeProof;
-const modalities = {
-  expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }],
-  expectedOutputs: [{ type: "text", languages: ["en"] }],
-};
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-};
+const registry = createModelRegistry({ runtimeProof: true });
 
 const ui = Object.fromEntries(
   ["label", "prompt", "availability", "check", "prepare", "run", "status", "elapsed",
@@ -85,21 +77,10 @@ function check() {
   });
 }
 
-function createModel() {
-  if (Object.values(firebaseConfig).some(value => !value?.trim())) {
-    throw new Error("Set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID and VITE_FIREBASE_APP_ID in web/.env.local, then restart the server.");
-  }
-  const ai = getAI(initializeApp(firebaseConfig), { backend: new GoogleAIBackend() });
-  return getGenerativeModel(ai, {
-    mode: InferenceMode.ONLY_ON_DEVICE,
-    onDeviceParams: { createOptions: modalities },
-  });
-}
-
 ui.check.addEventListener("click", check);
 ui.prepare.addEventListener("click", () => perform("Model preparation", async () => {
   ui.status.textContent = "Preparing model…";
-  model ??= createModel();
+  model ??= registry.get("localOnly");
   // Start within this click so Chrome can authorize the first download.
   await model.initializeDeviceModel(progress => {
     ui.status.textContent = `Downloading model… ${(progress * 100).toFixed(1)}%`;
@@ -112,17 +93,10 @@ ui.prepare.addEventListener("click", () => perform("Model preparation", async ()
   ui.status.textContent = "Ready to run.";
 }));
 
-async function labelPart() {
+async function labelImage() {
   const file = await fetch(labelUrl);
   if (!file.ok) throw new Error(`Synthetic label request failed (HTTP ${file.status}).`);
-  const blob = await file.blob();
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-  return { inlineData: { mimeType: "image/png", data: dataUrl.split(",")[1] } };
+  return file.blob();
 }
 
 ui.run.addEventListener("click", () => perform("Inference", async () => {
@@ -133,10 +107,10 @@ ui.run.addEventListener("click", () => perform("Inference", async () => {
   ui["source-row"].hidden = true;
   ui["route-row"].hidden = true;
 
-  const image = await labelPart();
+  const payload = makePrivatePayload(await labelImage(), []);
   const start = performance.now();
   try {
-    const { response } = await model.generateContent([PROMPT, image]);
+    const { response } = await model.generate(payload);
     if (typeof response.inferenceSource === "string" && response.inferenceSource) {
       ui.source.textContent = response.inferenceSource;
       ui["source-row"].hidden = false;

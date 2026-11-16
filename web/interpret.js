@@ -1,5 +1,5 @@
-import { interpretationPrompt, preparePromptTokens, validateProposal } from "./label-fields.js";
-import { inlineImage } from "./local-model.js";
+import { preparePromptTokens, validateProposal } from "./label-fields.js";
+import { makePrivatePayload } from "./privacy/payloads.js";
 import { interpret as runAttempts } from "./resilience.js";
 
 const pendingCalls = new WeakMap();
@@ -19,16 +19,18 @@ export async function interpret(model, tokens, image, { timeoutMs, opId }) {
   if (entries === null) return finish("capped");
   if (!entries.length) return finish("failed");
   const allowedIndices = new Set(entries.map(({ index }) => index));
-  let part;
+  let payload;
   try {
-    part = await inlineImage(image);
+    payload = makePrivatePayload(image, tokens);
   } catch {
     return finish("failed");
   }
-  const { kind, fields, raw, source, settled } = await runAttempts(model, {
+  const { kind, fields, raw, source, settled } = await runAttempts({
+    generateContent: repair => model.generate(payload, { repair }),
+  }, {
     request(repair) {
       attempts++;
-      return [interpretationPrompt(entries, repair), part];
+      return repair;
     },
     validate: raw => validateProposal(raw, tokens, allowedIndices),
     timeoutMs,
