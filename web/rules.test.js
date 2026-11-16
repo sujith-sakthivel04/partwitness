@@ -2,9 +2,10 @@
 // Firestore emulator (firebase emulators:exec). Running `node --test` alone
 // fails here because no emulator is listening.
 import { after, afterEach, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { Bytes, Timestamp, deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { Bytes, Timestamp, deleteDoc, doc, getDoc, getDocs, collection, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
 const WID = "demo";
 const OTHER = "other";
@@ -107,6 +108,24 @@ describe("reads", () => {
     await assertSucceeds(getDoc(doc(as("tech"), `workspaces/${WID}/members/tech`)));
     await assertFails(getDoc(doc(as("tech"), `workspaces/${WID}/members/rev`)));
     await assertFails(getDocs(collection(as("tech"), `workspaces/${WID}/members`)));
+  });
+
+  test("a joined member can listen to and get their own joinDemoWorkspace-shaped doc, but cannot list members", async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), `workspaces/${WID}/members/joined`),
+      { active: true, role: "reviewer", source: "joinDemoWorkspace" }));
+    const db = as("joined");
+    const own = doc(db, `workspaces/${WID}/members/joined`);
+    assert.deepEqual((await assertSucceeds(getDoc(own))).data(), { active: true, role: "reviewer", source: "joinDemoWorkspace" });
+    const seen = await assertSucceeds(new Promise((resolve, reject) => {
+      const stop = onSnapshot(own, snapshot => { stop(); resolve(snapshot.data()); }, reject);
+    }));
+    assert.equal(seen.role, "reviewer");
+    await assertFails(new Promise((resolve, reject) => {
+      const stop = onSnapshot(collection(db, `workspaces/${WID}/members`), snapshot => { if (snapshot.metadata.fromCache) return; stop(); resolve(); }, reject); // a cache-only first snapshot proves nothing
+    }));
+    await assertFails(getDocs(collection(db, `workspaces/${WID}/members`)));
+    await assertFails(getDoc(doc(db, `workspaces/${WID}/members/tech`)));
   });
 
   test("receipts have no client access", async () => {
