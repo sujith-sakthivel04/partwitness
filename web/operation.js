@@ -8,7 +8,7 @@ export function applyInterpretation(draft, started, result, render, log = consol
     log("PartWitness dropped interpretation: operation superseded.");
     return false;
   }
-  if (started.draftVersion !== draft.draftVersion) {
+  if (result.draftVersion !== started.draftVersion || result.draftVersion !== draft.draftVersion) {
     log("PartWitness dropped interpretation: draft edited.");
     return false;
   }

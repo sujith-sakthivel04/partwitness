@@ -79,8 +79,8 @@ export function createModelRegistry({
 } = {}) {
   const wrappers = new Map();
   return Object.freeze({
-    resetLocal() {
-      wrappers.delete("localOnly");
+    reset(kind) {
+      wrappers.delete(kind);
     },
     get(kind) {
       if (!Object.hasOwn(modes, kind)) throw new TypeError("Unknown model kind.");
@@ -114,9 +114,8 @@ export function createModelRegistry({
       };
       const wrapper = Object.freeze({
         refreshAppCheck: refreshAttestation,
-        ...(kind === "localOnly" && {
-          initializeDeviceModel: progress => instance().initializeDeviceModel(progress),
-        }),
+        configuredRoute: modes[kind].toUpperCase(),
+        initializeDeviceModel: progress => instance().initializeDeviceModel(progress),
         /** @param {PrivatePayload | ShareablePayload} payload */
         generate(payload, { repair = false } = {}) {
           const isPrivate = PrivatePayload.has(payload);

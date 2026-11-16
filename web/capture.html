@@ -33,6 +33,10 @@
             </figure>
             <ol id="share-preview-tokens" start="0" class="tokens" aria-label="Redacted OCR tokens"></ol>
             <p id="share-preview-removed" hidden></p>
+            <div id="second-opinion-confirmation" hidden>
+              <p>Only the numbered tokens above may be sent to the configured cloud model.</p>
+              <button id="confirm-second-opinion" type="button">Confirm second opinion</button>
+            </div>
           </details>
         </section>
         <section aria-labelledby="interpret-heading">
@@ -70,6 +74,21 @@
           <p id="match">—</p>
           <fieldset id="choices" hidden></fieldset>
           <p id="selection" role="status"></p>
+          <button id="second-opinion" type="button" hidden>Get cloud second opinion</button>
+          <div id="second-opinion-result" hidden>
+            <h3 id="second-opinion-heading"></h3>
+            <p><span id="second-opinion-engine" class="chip"></span></p>
+            <div class="workspace">
+              <div id="second-opinion-reference" hidden>
+                <h4>Local proposal</h4>
+                <pre id="second-opinion-local"></pre>
+              </div>
+              <div>
+                <h4>Second opinion</h4>
+                <pre id="second-opinion-cloud"></pre>
+              </div>
+            </div>
+          </div>
         </section>
       </div>
     </main>

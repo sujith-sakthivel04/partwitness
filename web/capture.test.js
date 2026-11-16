@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { matchCatalog } from "./catalog.js";
-import { configuredRoute, createModelRegistry, modalities } from "./model-registry.js";
+import { configuredRoute, createModelRegistry, modalities, modelEntries } from "./model-registry.js";
+import { route } from "./router.js";
+import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
@@ -36,7 +38,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall,
+    normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel,
     createModelRegistry: () => createModelRegistry({ sdkFactory: () => {
       const instance = ++instances;
       return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: parts => generate(parts, instance) };

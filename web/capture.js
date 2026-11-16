@@ -2,7 +2,7 @@ import clearUrl from "./fixtures/clear.png";
 import wornUrl from "./fixtures/worn.png";
 import { matchCatalog } from "./catalog.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
-import { configuredRoute, createModelRegistry, modalities } from "./model-registry.js";
+import { configuredRoute, createModelRegistry, modalities, modelEntries } from "./model-registry.js";
 import { readLabel } from "./ocr.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
@@ -12,6 +12,8 @@ import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js"
 import { normalizeTokens } from "./privacy/redact.js";
 import { makeRedactedCrop } from "./privacy/crop.js";
 import { appCheckRejectionStatus } from "./app-check.js";
+import { route } from "./router.js";
+import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -19,6 +21,7 @@ ui["copy-output"].hidden = !debug;
 const registry = createModelRegistry();
 let busy = false;
 let staleOpId = null;
+let staleModelKind;
 let availability = "checking";
 let downloadProgress;
 let model;
@@ -28,6 +31,9 @@ let image;
 let previewUrl;
 let shareCropUrl;
 let sharePreviewJob;
+let sharePreviewPayload;
+let localAssessment;
+let approval;
 let rawModelOutput;
 let manualSeeded = false;
 const draft = { opId: 0, draftVersion: 0 };
@@ -48,6 +54,10 @@ function updateButtons() {
   ui["reset-model"].hidden = !modelBusy;
   ui["reset-model"].disabled = busy;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
+  ui["second-opinion"].hidden = !localAssessment || !sharePreviewPayload;
+  ui["second-opinion"].disabled = busy || modelBusy;
+  ui["second-opinion-confirmation"].hidden = !approval;
+  ui["confirm-second-opinion"].disabled = busy || modelBusy;
 }
 
 async function perform(message, work) {
@@ -100,12 +110,19 @@ function networkChanged() {
 }
 
 function resetProposal() {
+  localAssessment = undefined;
+  resetSecondOpinion();
   rawModelOutput = undefined;
   ui["copy-status"].textContent = "";
   ui.proposal.textContent = "—";
   ui.fields.replaceChildren();
   ui.route.hidden = true;
   resetMatch();
+}
+
+function resetSecondOpinion() {
+  approval = undefined;
+  ui["second-opinion-result"].hidden = true;
 }
 
 function resetMatch() {
@@ -120,6 +137,7 @@ function resetSharePreview() {
   if (shareCropUrl) URL.revokeObjectURL(shareCropUrl);
   shareCropUrl = undefined;
   sharePreviewJob = undefined;
+  sharePreviewPayload = undefined;
   ui["share-preview"].open = false;
   ui["share-preview"].hidden = true;
   ui["share-preview-status"].textContent = "";
@@ -134,11 +152,15 @@ function resetSharePreview() {
 ui["share-preview"].addEventListener("toggle", async () => {
   if (!ui["share-preview"].open || !image || !tokens.length || sharePreviewJob) return;
   const payload = makeShareablePayload(makePrivatePayload(image, tokens));
+  const entries = modelEntries(payload);
+  sharePreviewPayload = entries?.length ? payload : undefined;
   const job = makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox));
   sharePreviewJob = job;
-  ui["share-preview-tokens"].replaceChildren(...payload.tokens.map(({ text }) => {
+  ui["share-preview-tokens"].replaceChildren(...(entries ?? []).map(({ text, index }) => {
     const item = document.createElement("li");
-    item.textContent = text;
+    const number = document.createElement("code");
+    number.textContent = `${index} `;
+    item.append(number, document.createTextNode(text));
     return item;
   }));
   const removed = payload.removed.map(({ index, reason }) => `token ${index} (${reason})`);
@@ -146,6 +168,7 @@ ui["share-preview"].addEventListener("toggle", async () => {
     ? `Removed from normalized OCR: ${removed.join(", ")}.`
     : "No tokens removed.";
   ui["share-preview-removed"].hidden = false;
+  updateButtons();
   ui["share-preview-status"].textContent = "Preparing redacted preview…";
   try {
     const crop = await job;
@@ -157,7 +180,6 @@ ui["share-preview"].addEventListener("toggle", async () => {
     ui["share-preview-status"].textContent = "";
   } catch {
     if (job !== sharePreviewJob) return;
-    sharePreviewJob = undefined;
     ui["share-preview-status"].textContent = "Could not create a redacted crop for this label.";
   }
 });
@@ -266,6 +288,8 @@ function renderMatch({ kind, candidates, read, catalogRow }) {
     input.name = "candidate";
     input.addEventListener("change", () => {
       draft.draftVersion++;
+      approval = undefined;
+      updateButtons();
       ui.selection.textContent = `Selected for this session: ${entryText(row)}`;
     });
     label.append(input, document.createTextNode(` ${entryText(row)}`));
@@ -330,10 +354,13 @@ ui["manual-form"].addEventListener("input", event => {
   draft.draftVersion++;
   const values = manualValues();
   const { engine, match } = matchManualEntry(values);
+  localAssessment = { values, match };
+  resetSecondOpinion();
   ui.route.textContent = engine;
   ui.route.hidden = false;
   ui.status.textContent = "Manual fields updated.";
   renderMatch(match);
+  updateButtons();
 });
 
 ui.clear.addEventListener("click", () => loadFixture(clearUrl));
@@ -387,8 +414,14 @@ ui["reset-model"].addEventListener("click", () => {
   return perform("Resetting model session…", async () => {
     startInterpretation(draft);
     staleOpId = null;
+    const kind = staleModelKind;
+    staleModelKind = undefined;
+    registry.reset(kind);
+    if (kind !== "localOnly") {
+      ui.status.textContent = "Second-opinion model reset. Confirm again to retry.";
+      return;
+    }
     prepared = false;
-    registry.resetLocal();
     model = undefined;
     await prepareModel();
   });
@@ -416,26 +449,92 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }) 
   ui.route.hidden = false;
   renderFields(proposal);
   const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
-  renderMatch(matchCatalog(values));
+  localAssessment = { values, match: matchCatalog(values) };
+  renderMatch(localAssessment.match);
   ui.status.textContent = `Proposal validated in ${ms} ms.`;
 }
 
-ui.interpret.addEventListener("click", () => {
-  if (staleOpId !== null || !prepared || !readiness().available || !tokens.length) return;
-  return perform("Interpreting on device…", async () => {
-    const started = startInterpretation(draft);
-    const result = await interpret(model, makePrivatePayload(image, tokens), { opId: started.opId });
-    const pending = pendingModelCall(model);
-    if (pending) {
-      staleOpId = started.opId;
-      pending.then(() => {
-        if (staleOpId !== started.opId) return;
-        staleOpId = null;
-        updateButtons();
-      });
-    }
-    applyInterpretation(draft, started, result, renderInterpretation);
+async function runInterpretation(kind, payload, render) {
+  const started = startInterpretation(draft);
+  const active = registry.get(kind);
+  if (kind === "hybridLocalFirst" && readiness().available) await active.initializeDeviceModel();
+  if (draft.draftVersion !== started.draftVersion) return;
+  const result = await interpret(active, payload, {
+    ...started, ...(kind === "cloudFirst" && { timeoutMs: 8000 }),
   });
+  const pending = pendingModelCall(active);
+  if (pending) {
+    staleOpId = started.opId;
+    staleModelKind = kind;
+    pending.then(() => {
+      if (staleOpId !== started.opId) return;
+      staleOpId = null;
+      staleModelKind = undefined;
+      updateButtons();
+    });
+  }
+  applyInterpretation(draft, started, result, response => render(response, active.configuredRoute));
+}
+
+function assessmentText({ values, match }) {
+  const rows = match.candidates ?? (match.catalogRow ? [match.catalogRow] : []);
+  return [entryText(values), match.kind, ...rows.map(entryText)].join("\n");
+}
+
+function renderSecondOpinion(reference, result, mode) {
+  if (result.reason === "app-check") {
+    showAppCheckFailure();
+    return;
+  }
+  if (result.state !== "proposed") {
+    ui.status.textContent = result.state === "timeout"
+      ? "Second opinion timed out. The local assessment is still available."
+      : "Second opinion failed. The local assessment is still available.";
+    return;
+  }
+  const values = Object.fromEntries(fieldNames.map(name => [name, result.proposal[name].value]));
+  const second = { values, match: matchCatalog(values) };
+  const disagrees = catalogDisagrees(reference.match, second.match);
+  ui["second-opinion-heading"].textContent = disagrees ? "Engine disagreement · Needs review" : "Second opinion";
+  ui["second-opinion-engine"].textContent = engineLabel(result.source, mode);
+  ui["second-opinion-local"].textContent = assessmentText(reference);
+  ui["second-opinion-reference"].hidden = !disagrees;
+  ui["second-opinion-cloud"].textContent = assessmentText(second);
+  ui["second-opinion-result"].hidden = false;
+  ui.status.textContent = disagrees ? "Review both proposals." : "Second opinion received.";
+}
+
+ui.interpret.addEventListener("click", () => {
+  if (staleOpId !== null || !image || !tokens.length) return;
+  return perform("Interpreting on device…", async () => {
+    resetSecondOpinion();
+    const payload = makePrivatePayload(image, tokens);
+    const kind = route(payload, { nanoReady: prepared && readiness().available });
+    if (kind === "MANUAL") {
+      ui.status.textContent = "Enter fields manually while the model is unavailable.";
+      showManualEntry("unavailable");
+      return;
+    }
+    await runInterpretation(kind, payload, renderInterpretation);
+  });
+});
+
+ui["second-opinion"].addEventListener("click", () => {
+  if (busy || staleOpId !== null || !sharePreviewPayload || !localAssessment) return;
+  approval = { payload: sharePreviewPayload, draftVersion: draft.draftVersion, reference: localAssessment };
+  ui["share-preview"].open = true;
+  updateButtons();
+});
+
+ui["confirm-second-opinion"].addEventListener("click", () => {
+  if (busy || staleOpId !== null || !approval || !ui["share-preview"].open ||
+      approval.draftVersion !== draft.draftVersion || approval.payload !== sharePreviewPayload) return;
+  const { payload, reference } = approval;
+  resetSecondOpinion();
+  const kind = route(payload, { nanoReady: prepared && readiness().available, online: navigator.onLine,
+    reviewerAskedSecondOpinion: true });
+  return perform("Getting second opinion…", () => runInterpretation(kind, payload,
+    (result, mode) => renderSecondOpinion(reference, result, mode)));
 });
 
 restoreManualDraft();

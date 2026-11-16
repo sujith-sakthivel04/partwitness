@@ -9,12 +9,12 @@ export function pendingModelCall(model) {
   return pendingCalls.get(model);
 }
 
-export async function interpret(model, payload, { timeoutMs, opId } = {}) {
+export async function interpret(model, payload, { timeoutMs, opId, draftVersion } = {}) {
   if (!isModelWrapper(model)) throw new TypeError("Interpretation requires a registry wrapper.");
   const start = performance.now();
   let attempts = 0;
   const finish = (state, source, details = {}) => ({
-    state, attempts, source, ms: Math.round(performance.now() - start), opId, ...details,
+    state, attempts, source, ms: Math.round(performance.now() - start), opId, draftVersion, ...details,
   });
 
   const entries = modelEntries(payload);

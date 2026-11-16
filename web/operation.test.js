@@ -9,7 +9,7 @@ test("drops a late result after a draft edit", () => {
   const started = startInterpretation(draft);
   draft.draftVersion++;
   const logs = [];
-  assert.equal(applyInterpretation(draft, started, { opId: started.opId }, shouldNotRender, line => logs.push(line)), false);
+  assert.equal(applyInterpretation(draft, started, started, shouldNotRender, line => logs.push(line)), false);
   assert.deepEqual(logs, ["PartWitness dropped interpretation: draft edited."]);
 });
 
@@ -18,14 +18,14 @@ test("drops a late result after a newer operation starts", () => {
   const previous = startInterpretation(draft);
   startInterpretation(draft);
   const logs = [];
-  assert.equal(applyInterpretation(draft, previous, { opId: previous.opId }, shouldNotRender, line => logs.push(line)), false);
+  assert.equal(applyInterpretation(draft, previous, previous, shouldNotRender, line => logs.push(line)), false);
   assert.deepEqual(logs, ["PartWitness dropped interpretation: operation superseded."]);
 });
 
 test("applies a result whose operation and draft version still match", () => {
   const draft = { opId: 0, draftVersion: 0 };
   const started = startInterpretation(draft);
-  const result = { state: "proposed", opId: started.opId };
+  const result = { state: "proposed", ...started };
   let applied;
   assert.equal(applyInterpretation(draft, started, result, value => { applied = value; }), true);
   assert.equal(applied, result);
