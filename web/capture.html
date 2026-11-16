@@ -96,6 +96,19 @@
           </div>
         </section>
       </div>
+      <section aria-labelledby="confirm-heading" class="confirm">
+        <h2 id="confirm-heading">3. Confirm and save</h2>
+        <label class="file-control">Item
+          <select id="item-picker"><option value="">Choose an item…</option></select>
+        </label>
+        <label class="check"><input id="share-crop" type="checkbox"> Share crop with reviewers</label>
+        <div class="actions">
+          <button id="confirm-observation" type="button" disabled>Confirm observation</button>
+        </div>
+        <p id="confirm-status" role="status"></p>
+        <p id="who" class="small"></p>
+        <ul id="outbox-list" class="outbox" aria-label="Saved observations"></ul>
+      </section>
     </main>
   </body>
 </html>

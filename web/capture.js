@@ -14,6 +14,9 @@ import { makeRedactedCrop } from "./privacy/crop.js";
 import { appCheckRejectionStatus } from "./app-check.js";
 import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
+import { chipText, exportJson } from "./outbox/chips.js";
+import { buildObservation } from "./outbox/observation.js";
+import { startOutbox, workspaceId } from "./outbox/runtime.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -37,6 +40,9 @@ let approval;
 let cloudFixture;
 let rawModelOutput;
 let manualSeeded = false;
+let outboxHandle;
+let confirmedVersion = -1;
+let confirming = false;
 const draft = { opId: 0, draftVersion: 0 };
 const draftStorageKey = "partwitness-manual-draft";
 
@@ -62,6 +68,8 @@ function updateButtons() {
   ui["cloud-copy-tools"].hidden = !debug || !cloudFixture;
   ui["copy-cloud-raw"].disabled = busy;
   ui["copy-cloud-tokens"].disabled = busy;
+  ui["confirm-observation"].disabled = busy || confirming || !outboxHandle || !localAssessment ||
+    !ui["item-picker"].value || confirmedVersion === draft.draftVersion;
 }
 
 async function perform(message, work) {
@@ -360,7 +368,7 @@ ui["manual-form"].addEventListener("input", event => {
   draft.draftVersion++;
   const values = manualValues();
   const { engine, match } = matchManualEntry(values);
-  localAssessment = { values, match };
+  localAssessment = { values, match, tokenRefs: [], engine: "manual" };
   resetSecondOpinion();
   ui.route.textContent = engine;
   ui.route.hidden = false;
@@ -432,7 +440,19 @@ ui["reset-model"].addEventListener("click", () => {
     await prepareModel();
   });
 });
-function renderInterpretation({ state, proposal, rawText, source, ms, reason }) {
+const MODEL_IDS = { on_device: "gemini-nano", manual: "manual" };
+
+function engineFrom(source, mode) {
+  if (source === "on_device" || source === "in_cloud") return source;
+  return mode === "ONLY_ON_DEVICE" ? "on_device" : null;
+}
+
+function modelIdFor(engine) {
+  if (engine === "in_cloud") return import.meta.env.VITE_CLOUD_MODEL?.trim().slice(0, 60) || "cloud";
+  return MODEL_IDS[engine];
+}
+
+function renderInterpretation({ state, proposal, rawText, source, ms, reason }, mode) {
   rawModelOutput = debug ? rawText : undefined;
   ui["copy-status"].textContent = "";
   ui.proposal.textContent = rawText ?? "—";
@@ -455,7 +475,8 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }) 
   ui.route.hidden = false;
   renderFields(proposal);
   const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
-  localAssessment = { values, match: matchCatalog(values) };
+  const tokenRefs = [...new Set(fieldNames.flatMap(name => proposal[name].indices))].sort((a, b) => a - b);
+  localAssessment = { values, match: matchCatalog(values), tokenRefs, engine: engineFrom(source, mode) };
   renderMatch(localAssessment.match);
   ui.status.textContent = `Proposal validated in ${ms} ms.`;
 }
@@ -558,6 +579,118 @@ async function copyCloudFixture(field) {
 
 ui["copy-cloud-raw"].addEventListener("click", () => copyCloudFixture("raw"));
 ui["copy-cloud-tokens"].addEventListener("click", () => copyCloudFixture("tokens"));
+
+function setConfirmStatus(text) {
+  ui["confirm-status"].textContent = text;
+}
+
+async function redactedCropBytes() {
+  if (!image || !tokens.length) throw new Error("A crop needs the OCR bounds of a loaded label.");
+  const payload = makeShareablePayload(makePrivatePayload(image, tokens));
+  const crop = await makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox));
+  return new Uint8Array(await crop.arrayBuffer());
+}
+
+ui["confirm-observation"].addEventListener("click", async () => {
+  const assessment = localAssessment;
+  const version = draft.draftVersion;
+  const itemId = ui["item-picker"].value;
+  if (!outboxHandle || !assessment || confirming) return;
+  if (!itemId) {
+    setConfirmStatus("Choose an item before saving.");
+    return;
+  }
+  const uid = outboxHandle.uid();
+  if (!uid) {
+    setConfirmStatus("Not signed in yet. Nothing was saved.");
+    return;
+  }
+  if (!assessment.engine) {
+    setConfirmStatus("The reading engine is unknown. Enter the fields manually to save.");
+    return;
+  }
+  confirming = true;
+  updateButtons();
+  try {
+    const item = await outboxHandle.outbox.getItem(itemId);
+    const cropBytes = ui["share-crop"].checked ? await redactedCropBytes() : null;
+    const row = await buildObservation({
+      item, actorUid: uid, wid: workspaceId, fields: assessment.values, tokenRefs: assessment.tokenRefs,
+      matchResult: assessment.match.kind, engine: assessment.engine, modelId: modelIdFor(assessment.engine),
+    });
+    if (draft.draftVersion !== version) {
+      setConfirmStatus("The fields changed while saving. Confirm again.");
+      return;
+    }
+    await outboxHandle.outbox.enqueue({ ...row, cropBytes });
+    confirmedVersion = version;
+    setConfirmStatus("Saved on this device.");
+    outboxHandle.trigger();
+  } catch (error) {
+    setConfirmStatus(`Nothing was saved: ${error.message}`);
+  } finally {
+    confirming = false;
+    updateButtons();
+  }
+});
+ui["item-picker"].addEventListener("change", updateButtons);
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function refreshOutbox() {
+  if (!outboxHandle) return;
+  const { outbox } = outboxHandle;
+  const selected = ui["item-picker"].value;
+  const items = await outbox.listItems();
+  ui["item-picker"].replaceChildren(
+    new Option("Choose an item…", ""),
+    ...items.map(({ itemId, revision }) => new Option(`${itemId} · revision ${revision}`, itemId)),
+  );
+  ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
+  const rows = (await outbox.list()).reverse().slice(0, 10);
+  ui["outbox-list"].replaceChildren(...rows.map(row => {
+    const item = document.createElement("li");
+    const label = document.createElement("code");
+    label.textContent = `${row.itemId} · ${row.opId.slice(0, 8)}`;
+    const chip = document.createElement("span");
+    chip.className = row.state === "REJECTED" ? "chip rejected" : "chip";
+    chip.textContent = chipText(row);
+    item.append(label, chip);
+    if (row.state === "REJECTED") {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", async () => {
+        await outbox.retryNow(row.opId);
+        outboxHandle.trigger();
+      });
+      const exporter = document.createElement("button");
+      exporter.type = "button";
+      exporter.textContent = "Export JSON";
+      exporter.addEventListener("click", () => download(`observation-${row.opId}.json`, exportJson(row)));
+      item.append(retry, exporter);
+    }
+    return item;
+  }));
+  ui.who.textContent = outboxHandle.syncAvailable
+    ? (outboxHandle.uid() ? `Signed in as ${outboxHandle.uid()} · workspace ${workspaceId}` : "Not signed in. Observations are kept on this device.")
+    : "Sync is not configured. Observations are kept on this device.";
+  updateButtons();
+}
+
+startOutbox({ onChange: refreshOutbox }).then(handle => {
+  outboxHandle = handle;
+  return refreshOutbox();
+}).catch(() => {
+  setConfirmStatus("This browser cannot save on this device, so observations cannot be confirmed.");
+});
 
 restoreManualDraft();
 check();
