@@ -46,6 +46,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   const enqueued = [];
   const cached = { itemId: "item-1", revision: 7, catalogVersion: "v1", partId: null };
   const sessionCalls = [];
+  let refresh;
   const handle = {
     uid: () => uid, trigger() {}, syncAvailable: true,
     session: {
@@ -65,7 +66,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
     normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: async () => image,
-    startOutbox: async () => handle, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
+    startOutbox: async options => { refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
     Option: function Option(label, value) { return { label, value }; }, Blob,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, sdkFactory: options => {
@@ -107,7 +108,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     nodes["share-preview"].open = true;
     return nodes["share-preview"].handlers.toggle();
   };
-  return { nodes, inputs, click, load, type, preview, operations, storage, enqueued, sessionCalls, instances: () => instances };
+  return { nodes, inputs, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -390,4 +391,13 @@ test("confirm explains the session state when nobody is signed in", async () => 
     assert.equal(app.nodes["confirm-status"].textContent, `${text} Nothing was saved.`);
     assert.equal(app.enqueued.length, 0);
   }
+});
+
+test("an unchanged session state does not re-render the buttons", async () => {
+  const app = await mount({ sessionState: { kind: "noMembership" } });
+  await flush();
+  const before = app.nodes["session-buttons"].children;
+  await app.refresh();
+  await flush();
+  assert.equal(app.nodes["session-buttons"].children, before);
 });
