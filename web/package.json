@@ -7,7 +7,9 @@
     "start": "vite --host localhost --port 5173 --strictPort",
     "prebuild": "node prepare-ocr.mjs",
     "build": "vite build",
-    "test": "node --test"
+    "test": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\"",
+    "test:unit": "node --test --test-skip-pattern=rules",
+    "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-partwitness"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",
@@ -16,7 +18,7 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.0",
-    "firebase-tools": "15.36.0",
+    "firebase-tools": "14.27.0",
     "vite": "8.3.8"
   }
 }
