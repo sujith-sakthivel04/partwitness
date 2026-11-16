@@ -1,3 +1,5 @@
+import groups from "../contracts/confusable-map.json" with { type: "json" };
+
 const catalog = [
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B" },
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "8" },
@@ -47,5 +49,3 @@ export function createCatalogMatcher(rows) {
 }
 
 export const matchCatalog = createCatalogMatcher(catalog);
-import groups from "../contracts/confusable-map.json" with { type: "json" };
-

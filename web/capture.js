@@ -8,6 +8,7 @@ import { interpret, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { modelReadiness } from "./readiness.js";
+import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -22,6 +23,8 @@ let prepared = false;
 let tokens = [];
 let image;
 let previewUrl;
+let shareCropUrl;
+let sharePreviewJob;
 let rawModelOutput;
 let manualSeeded = false;
 const draft = { opId: 0, draftVersion: 0 };
@@ -106,6 +109,49 @@ function resetMatch() {
   ui.selection.textContent = "";
 }
 
+function resetSharePreview() {
+  if (shareCropUrl) URL.revokeObjectURL(shareCropUrl);
+  shareCropUrl = undefined;
+  sharePreviewJob = undefined;
+  ui["share-preview"].open = false;
+  ui["share-preview"].hidden = true;
+  ui["share-preview-status"].textContent = "";
+  ui["share-preview-crop"].hidden = true;
+  ui["share-preview-crop"].removeAttribute("src");
+  ui["share-preview-tokens"].replaceChildren();
+  ui["share-preview-removed"].hidden = true;
+  ui["share-preview-removed"].textContent = "";
+}
+
+ui["share-preview"].addEventListener("toggle", async () => {
+  if (!ui["share-preview"].open || !image || !tokens.length || sharePreviewJob) return;
+  const job = makeShareablePayload(makePrivatePayload(image, tokens), { includeCrop: true });
+  sharePreviewJob = job;
+  ui["share-preview-status"].textContent = "Preparing redacted preview…";
+  try {
+    const payload = await job;
+    if (job !== sharePreviewJob) return;
+    shareCropUrl = URL.createObjectURL(payload.crop);
+    ui["share-preview-crop"].src = shareCropUrl;
+    ui["share-preview-crop"].hidden = false;
+    ui["share-preview-tokens"].replaceChildren(...payload.tokens.map(({ text }) => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      return item;
+    }));
+    const removed = payload.removed.map(({ index, reason }) => `token ${index} (${reason})`);
+    ui["share-preview-removed"].textContent = removed.length
+      ? `Removed from original OCR: ${removed.join(", ")}.`
+      : "No serial tokens detected.";
+    ui["share-preview-removed"].hidden = false;
+    ui["share-preview-status"].textContent = "";
+  } catch {
+    if (job !== sharePreviewJob) return;
+    sharePreviewJob = undefined;
+    ui["share-preview-status"].textContent = "Could not create a redacted crop for this label.";
+  }
+});
+
 async function prepareLabelImage(blob) {
   if (!["image/png", "image/jpeg"].includes(blob.type)) throw new Error("Choose a PNG or JPEG label.");
   const bitmap = await createImageBitmap(blob);
@@ -131,6 +177,7 @@ function loadLabel(getBlob) {
   perform("Reading label with local OCR…", async () => {
     draft.draftVersion++;
     resetProposal();
+    resetSharePreview();
     manualSeeded = false;
     ui["manual-form"].reset();
     ui["manual-form"].hidden = true;
@@ -161,6 +208,7 @@ function loadLabel(getBlob) {
     ui.status.textContent = tokens.length
       ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
       : "OCR found no tokens. Try a clearer crop.";
+    ui["share-preview"].hidden = !tokens.length;
     if (readiness().manual) showManualEntry("unavailable");
   });
 }

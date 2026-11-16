@@ -1,3 +1,5 @@
+import prompt from "../contracts/prompt-v1.json" with { type: "json" };
+
 export const fieldNames = ["manufacturer", "partNumber", "revision", "serialNumber"];
 export const PREFIX_TOKEN = /^(P\/?N|REV|S\/?N)[:.]?$/i;
 export const OCR_CONFIDENCE_THRESHOLD = 60;
@@ -67,5 +69,3 @@ export function validateProposal(raw, tokens, allowedIndices) {
     return [name, { indices, value: words.join(" ") }];
   }));
 }
-import prompt from "../contracts/prompt-v1.json" with { type: "json" };
-
