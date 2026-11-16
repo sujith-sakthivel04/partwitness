@@ -23,7 +23,7 @@ h3 { font-size: 0.9rem; margin: 1.2rem 0 0.45rem; }
 img { display: block; width: 100%; height: auto; border: 1px solid #cdd8d1; border-radius: 5px; }
 .prompt { margin: 0; line-height: 1.55; color: #435752; }
 .readiness { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
-output { color: #145748; background: #e7f2eb; padding: 0.2rem 0.4rem; border-radius: 4px; }
+output, .chip { color: #145748; background: #e7f2eb; padding: 0.2rem 0.4rem; border-radius: 4px; }
 .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 button { font: inherit; font-size: 0.9rem; padding: 0.55rem 0.7rem; border: 1px solid #79968a; border-radius: 5px; background: white; color: #175444; cursor: pointer; }
 button:hover:not(:disabled) { background: #e7f2eb; }

@@ -7,6 +7,7 @@ import { readLabel } from "./ocr.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
+import { modelReadiness } from "./readiness.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -17,7 +18,8 @@ const modalities = {
 };
 let busy = false;
 let modelBusy = false;
-let availability;
+let availability = "checking";
+let downloadProgress;
 let model;
 let prepared = false;
 let tokens = [];
@@ -27,11 +29,16 @@ let rawModelOutput;
 let manualSeeded = false;
 const draft = { opId: 0, draftVersion: 0 };
 
+function readiness() {
+  return modelReadiness(availability, { online: navigator.onLine, progress: downloadProgress });
+}
+
 function updateButtons() {
+  const state = readiness();
   for (const id of ["clear", "worn", "file", "check"]) ui[id].disabled = busy;
-  ui.prepare.disabled = busy || modelBusy || prepared ||
-    !["available", "downloadable", "downloading"].includes(availability);
-  ui.interpret.disabled = busy || modelBusy || !prepared || availability !== "available" || !tokens.length;
+  ui.availability.textContent = state.text;
+  ui.prepare.disabled = busy || modelBusy || prepared || !state.canPrepare;
+  ui.interpret.disabled = busy || modelBusy || !prepared || !state.available || !tokens.length;
   ui["model-busy"].hidden = !modelBusy;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
 }
@@ -56,27 +63,33 @@ async function perform(message, work) {
 }
 
 async function checkAvailability() {
-  availability = undefined;
-  ui.availability.textContent = "Checking…";
+  availability = "checking";
+  downloadProgress = undefined;
+  updateButtons();
   try {
     availability = await globalThis.LanguageModel?.availability(modalities) ?? "unavailable";
   } catch (error) {
     availability = "unavailable";
     throw error;
   } finally {
-    ui.availability.textContent = availability;
     if (availability !== "available") prepared = false;
-    if (availability === "unavailable") showManualEntry("unavailable");
+    if (readiness().manual) showManualEntry("unavailable");
+    updateButtons();
   }
 }
 
 function check() {
   perform("Checking model…", async () => {
     await checkAvailability();
-    ui.status.textContent = availability === "unavailable"
-      ? "Chrome cannot run image-and-text inference on this profile."
+    ui.status.textContent = readiness().manual
+      ? "Enter fields manually while the model is unavailable."
       : prepared ? "Model ready." : "Click Prepare model before interpreting tokens.";
   });
+}
+
+function networkChanged() {
+  updateButtons();
+  if (!busy && readiness().manual) showManualEntry("unavailable");
 }
 
 function resetProposal() {
@@ -90,6 +103,7 @@ function resetProposal() {
 
 function resetMatch() {
   ui.match.textContent = "—";
+  ui["near-match"].hidden = true;
   ui.choices.replaceChildren();
   ui.choices.hidden = true;
   ui.selection.textContent = "";
@@ -150,7 +164,7 @@ function loadLabel(getBlob) {
     ui.status.textContent = tokens.length
       ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
       : "OCR found no tokens. Try a clearer crop.";
-    if (availability === "unavailable") showManualEntry("unavailable");
+    if (readiness().manual) showManualEntry("unavailable");
   });
 }
 
@@ -177,7 +191,8 @@ function renderMatch({ kind, candidates, read, catalogRow }) {
     return;
   }
   if (kind === "NEEDS_REVIEW") {
-    ui.match.textContent = `Near match: confirm the characters. Read value ${entryText(read)}. Catalog entry ${entryText(catalogRow)}.`;
+    ui["near-match"].hidden = false;
+    ui.match.textContent = `Read value ${entryText(read)}. Catalog entry ${entryText(catalogRow)}.`;
     return;
   }
   ui.match.textContent = `Needs review: ${candidates.length} candidates`;
@@ -245,6 +260,8 @@ ui.file.addEventListener("change", () => {
   if (file) loadLabel(() => file);
 });
 ui.check.addEventListener("click", check);
+window.addEventListener("online", networkChanged);
+window.addEventListener("offline", networkChanged);
 ui["copy-raw"].addEventListener("click", async () => {
   if (!debug || rawModelOutput === undefined) return;
   try {
@@ -255,12 +272,19 @@ ui["copy-raw"].addEventListener("click", async () => {
   }
 });
 ui.prepare.addEventListener("click", () => perform("Preparing model…", async () => {
-  model ??= createLocalModel({ createOptions: modalities, promptOptions: { responseConstraint: indexSchema } });
-  await model.initializeDeviceModel(progress => {
-    ui.status.textContent = `Downloading model… ${Math.round(progress * 100)}%`;
-  });
-  await checkAvailability();
-  if (availability !== "available") throw new Error(`Chrome model status is "${availability}".`);
+  try {
+    model ??= createLocalModel({ createOptions: modalities, promptOptions: { responseConstraint: indexSchema } });
+    await model.initializeDeviceModel(progress => {
+      availability = "downloading";
+      downloadProgress = progress;
+      updateButtons();
+    });
+    await checkAvailability();
+    if (availability !== "available") throw new Error(`Chrome model status is "${availability}".`);
+  } catch (error) {
+    showManualEntry("unavailable");
+    throw error;
+  }
   prepared = true;
   ui.status.textContent = "Model ready.";
 }));
@@ -279,7 +303,7 @@ function renderInterpretation({ state, proposal, rawText, source, ms }) {
     return;
   }
   ui["manual-form"].hidden = true;
-  ui.route.textContent = source ? `Inference source (SDK) · ${source}` : `Configured route · ${configuredRoute}`;
+  ui.route.textContent = source ? `Read on device (source: ${source})` : `Configured route · ${configuredRoute}`;
   ui.route.hidden = false;
   renderFields(proposal);
   const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
