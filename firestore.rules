@@ -32,10 +32,10 @@ service cloud.firestore {
       let d = request.resource.data;
       return d.keys().hasOnly(['actorUid', 'opId', 'receivedAt', 'baseRevision',
                 'catalogVersion', 'manufacturer', 'partNumber', 'revision',
-                'tokenRefs', 'matchResult', 'engine'])
+                'tokenRefs', 'matchResult', 'engine', 'payloadHash', 'promptVersion', 'modelId'])
         && d.keys().hasAll(['actorUid', 'opId', 'receivedAt', 'baseRevision',
                 'catalogVersion', 'manufacturer', 'partNumber', 'revision',
-                'tokenRefs', 'matchResult', 'engine'])
+                'tokenRefs', 'matchResult', 'engine', 'payloadHash', 'promptVersion', 'modelId'])
         && d.actorUid == request.auth.uid
         && d.opId == opId
         && d.receivedAt == request.time
@@ -51,7 +51,13 @@ service cloud.firestore {
         && d.tokenRefs is list
         && d.tokenRefs.size() <= 80
         && d.matchResult in ['UNIQUE', 'NEEDS_REVIEW', 'AMBIGUOUS', 'NONE']
-        && d.engine in ['barcode', 'on_device', 'in_cloud', 'manual'];
+        && d.engine in ['barcode', 'on_device', 'in_cloud', 'manual']
+        // The hash is bound to the content by clients and checked on retry;
+        // rules can only check its shape (64 lowercase hex characters).
+        && d.payloadHash is string
+        && d.payloadHash.matches('^[0-9a-f]{64}$')
+        && isStr(d.promptVersion, 20)
+        && isStr(d.modelId, 60);
     }
 
     match /workspaces/{wid} {
@@ -90,6 +96,10 @@ service cloud.firestore {
           // get-family calls: member get (1) + exists(parent) (1)
           // + getAfter(parent) (1) = 3. Total stays well under the 10 limit.
           match /evidence/{cropId} {
+            // Active members may get the crop (no list: cropId is a single
+            // fixed document). get() calls: 1.
+            allow get: if active(wid);
+
             allow create: if cropId == 'crop'
               && active(wid)
               && request.resource.data.keys().hasOnly(['jpeg', 'actorUid', 'redacted'])

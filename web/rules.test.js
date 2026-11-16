@@ -56,6 +56,9 @@ function observation(opId, over = {}) {
     tokenRefs: [0, 1, 2],
     matchResult: "UNIQUE",
     engine: "on_device",
+    payloadHash: "a".repeat(64),
+    promptVersion: "v1",
+    modelId: "gemini-nano",
     ...over,
   };
 }
@@ -169,6 +172,36 @@ describe("observation create", () => {
     await assertFails(setDoc(doc(as("tech"), obsPath("o1")), observation("o1", { catalogVersion: "v0" })));
   });
 
+  test("payloadHash must be 64 lowercase hex characters", async () => {
+    await seed();
+    const db = as("tech");
+    await assertSucceeds(setDoc(doc(db, obsPath("ok")), observation("ok", { payloadHash: "0123456789abcdef".repeat(4) })));
+    await assertFails(setDoc(doc(db, obsPath("a")), observation("a", { payloadHash: "A".repeat(64) })));
+    await assertFails(setDoc(doc(db, obsPath("b")), observation("b", { payloadHash: "a".repeat(63) })));
+    await assertFails(setDoc(doc(db, obsPath("c")), observation("c", { payloadHash: "a".repeat(65) })));
+    await assertFails(setDoc(doc(db, obsPath("d")), observation("d", { payloadHash: "g".repeat(64) })));
+    await assertFails(setDoc(doc(db, obsPath("e")), observation("e", { payloadHash: 12 })));
+  });
+
+  test("missing payloadHash, promptVersion or modelId denied", async () => {
+    await seed();
+    const db = as("tech");
+    for (const key of ["payloadHash", "promptVersion", "modelId"]) {
+      const { [key]: _omitted, ...rest } = observation(key);
+      await assertFails(setDoc(doc(db, obsPath(key)), rest));
+    }
+  });
+
+  test("promptVersion over 20 and modelId over 60 denied; manual modelId allowed", async () => {
+    await seed();
+    const db = as("tech");
+    await assertSucceeds(setDoc(doc(db, obsPath("m")), observation("m", { engine: "manual", modelId: "manual" })));
+    await assertSucceeds(setDoc(doc(db, obsPath("edge")), observation("edge", { promptVersion: "p".repeat(20), modelId: "m".repeat(60) })));
+    await assertFails(setDoc(doc(db, obsPath("a")), observation("a", { promptVersion: "p".repeat(21) })));
+    await assertFails(setDoc(doc(db, obsPath("b")), observation("b", { modelId: "m".repeat(61) })));
+    await assertFails(setDoc(doc(db, obsPath("c")), observation("c", { modelId: 7 })));
+  });
+
   test("oversized fields denied", async () => {
     await seed();
     const db = as("tech");
@@ -268,12 +301,28 @@ describe("evidence crop", () => {
     await assertFails(batch.commit());
   });
 
-  test("crop cannot be read, updated or deleted", async () => {
+  test("active member can get the crop but cannot list evidence", async () => {
+    await seed();
+    await assertSucceeds(batchWrite(as("tech"), "o1", crop()));
+    await assertSucceeds(getDoc(doc(as("rev"), cropPath("o1"))));
+    await assertFails(getDocs(collection(as("rev"), `${obsPath("o1")}/evidence`)));
+  });
+
+  test("crop get denied for non-member, inactive member and other workspace", async () => {
+    await seed();
+    await assertSucceeds(batchWrite(as("tech"), "o1", crop()));
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), `workspaces/${OTHER}/members/solo`), { active: true, role: "technician" }));
+    await assertFails(getDoc(doc(as("stranger"), cropPath("o1"))));
+    await assertFails(getDoc(doc(as("gone"), cropPath("o1"))));
+    await assertFails(getDoc(doc(as("solo"), cropPath("o1"))));
+  });
+
+  test("crop cannot be updated or deleted", async () => {
     await seed();
     const db = as("tech");
     await assertSucceeds(batchWrite(db, "o1", crop()));
-    await assertFails(getDoc(doc(db, cropPath("o1"))));
     await assertFails(updateDoc(doc(db, cropPath("o1")), { redacted: true }));
+    await assertFails(setDoc(doc(db, cropPath("o1")), crop()));
     await assertFails(deleteDoc(doc(db, cropPath("o1"))));
   });
 });
