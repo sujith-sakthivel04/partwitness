@@ -169,3 +169,17 @@ test("a stale SDK rejection settles the timeout lock without another attempt", a
   await result.settled;
   assert.equal(calls, 1);
 });
+
+test("the first attestation rejection still gets one recovery if it follows a normal retry", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  let refreshes = 0;
+  const work = interpret(() => {
+    if (++calls === 1) return reply("invalid");
+    throw Object.assign(new Error("App Check verification failed."), { code: "app-check/rejected" });
+  }, { ...options(clock), refreshAppCheck: async () => { refreshes++; } });
+  await clock.advance(500);
+  assert.equal((await work).reason, "app-check");
+  assert.equal(refreshes, 1);
+  assert.equal(calls, 3);
+});

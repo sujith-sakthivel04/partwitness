@@ -6,6 +6,7 @@ import { matchCatalog } from "./catalog.js";
 import { configuredRoute, createModelRegistry, modalities, modelEntries } from "./model-registry.js";
 import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
+import { appCheckRejectionStatus } from "./app-check.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
@@ -21,10 +22,11 @@ const sample = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "SERIAL=SYN4471920"
   text, confidence: 99, bbox: { x0: index * 5, x1: index * 5 + 4, y0: 0, y1: 5 },
 }));
 const valid = '{"manufacturer":[0],"partNumber":[2],"revision":[4]}';
+const opinion = '{"manufacturer":[0],"partNumber":[2],"revision":[]}';
 const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
-  decodeError = false, ocrError = false, timeoutMs = 5 } = {}) {
+  decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true } = {}) {
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
     id, handlers: {}, hidden: true, value: "", textContent: "",
@@ -35,15 +37,22 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   nodes["manual-form"].elements = { namedItem: name => inputs[name] };
   nodes["manual-form"].reset = () => Object.values(inputs).forEach(input => { input.value = ""; });
   let instances = 0;
+  const operations = [];
+  const storage = new Map();
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel,
-    createModelRegistry: () => createModelRegistry({ sdkFactory: () => {
+    normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    makeRedactedCrop: async () => image,
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, sdkFactory: options => {
       const instance = ++instances;
-      return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: parts => generate(parts, instance) };
+      return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: parts => generate(parts, instance, options) };
     } }),
-    interpret: (model, payload, info) => interpret(model, payload, { ...info, timeoutMs }),
+    interpret: (model, payload, info) => {
+      operations.push({ ...info, mode: model.configuredRoute });
+      return interpret(model, payload, { ...info, timeoutMs });
+    },
     document: {
       querySelectorAll: () => Object.values(nodes), createTextNode: text => text,
       createElement: tag => tag === "canvas" ? {
@@ -60,7 +69,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     },
     fetch: async () => ({ ok: true, blob: async () => image }),
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
-    location: { search: "" }, URLSearchParams, navigator: { onLine: true },
+    location: { search: "" }, URLSearchParams, navigator: { onLine: online },
     window: { addEventListener() {} }, LanguageModel: { availability: async () => available() },
     clearUrl: "clear", wornUrl: "worn", performance,
   });
@@ -71,7 +80,11 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     inputs[name].value = value;
     nodes["manual-form"].handlers.input({ target: inputs[name] });
   };
-  return { nodes, inputs, click, load, type, instances: () => instances };
+  const preview = () => {
+    nodes["share-preview"].open = true;
+    return nodes["share-preview"].handlers.toggle();
+  };
+  return { nodes, inputs, click, load, type, preview, operations, storage, instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -137,4 +150,94 @@ test("actual proposal panel omits an earlier reply when the last attempt cannot 
   assert.equal(calls, 2);
   assert.equal(app.nodes.proposal.textContent, "—");
   assert.equal(app.nodes["manual-form"].hidden, false);
+});
+
+async function openOpinion(app) {
+  await app.load();
+  await app.click("prepare");
+  await app.click("interpret");
+  await app.preview();
+}
+
+test("actual second-opinion handler cannot generate before explicit confirmation", async () => {
+  const calls = [];
+  const app = await mount({ generate(parts, _, options) {
+    calls.push({ parts, options });
+    return response(valid);
+  } });
+  await openOpinion(app);
+  await app.click("confirm-second-opinion");
+  assert.equal(calls.length, 1);
+  await app.click("second-opinion");
+  assert.equal(app.nodes["second-opinion-confirmation"].hidden, false);
+  assert.equal(calls.length, 1);
+  await app.click("confirm-second-opinion");
+  assert.equal(calls.length, 2);
+  assert.equal(app.operations.at(-1).mode, "PREFER" + "_IN_CLOUD");
+  assert.ok(calls[1].options.inCloudParams);
+  assert.doesNotMatch(calls[1].parts[0], /SYN4471920/);
+  await app.click("confirm-second-opinion");
+  assert.equal(calls.length, 2);
+});
+
+test("an App Check rejection refreshes once, retries one operation, and saves manual fields", async () => {
+  let refreshes = 0;
+  const cloudInstances = [];
+  const app = await mount({
+    refreshAttestation: async () => { refreshes++; },
+    generate(_parts, instance, options) {
+      if (!options.inCloudParams) return response(valid);
+      cloudInstances.push(instance);
+      throw Object.assign(new Error("[403 Forbidden] PERMISSION_DENIED"), { customErrorData: { status: 403 } });
+    },
+  });
+  await openOpinion(app);
+  await app.click("second-opinion");
+  await app.click("confirm-second-opinion");
+  assert.equal(refreshes, 1);
+  assert.deepEqual(cloudInstances, [2, 2]);
+  assert.deepEqual(app.operations.map(({ opId, draftVersion }) => [opId, draftVersion]), [[1, 1], [2, 1]]);
+  assert.equal(app.nodes.status.textContent, appCheckRejectionStatus);
+  assert.equal(app.nodes["manual-form"].hidden, false);
+  assert.equal(JSON.parse([...app.storage.values()][0]).revision, "B");
+  app.type("revision", "8");
+  assert.match(app.nodes.match.textContent, /2 candidates/);
+});
+
+test("catalog disagreement renders both proposals without replacing the local match", async () => {
+  const app = await mount({ generate(_parts, _, options) {
+    return options.inCloudParams
+      ? { response: { text: () => opinion, inferenceSource: "in_cloud" } }
+      : response(valid);
+  } });
+  await openOpinion(app);
+  await app.click("second-opinion");
+  await app.click("confirm-second-opinion");
+  assert.equal(app.nodes["second-opinion-result"].hidden, false);
+  assert.equal(app.nodes["second-opinion-reference"].hidden, false);
+  assert.match(app.nodes["second-opinion-heading"].textContent, /Engine disagreement/);
+  assert.match(app.nodes["second-opinion-local"].textContent, /AMBIGUOUS/);
+  assert.match(app.nodes["second-opinion-cloud"].textContent, /NONE/);
+  assert.match(app.nodes["second-opinion-engine"].textContent, /Read in cloud \(redacted\)/);
+  assert.match(app.nodes.match.textContent, /2 candidates/);
+});
+
+test("draft changes invalidate confirmation and discard a late second opinion", async () => {
+  let release;
+  const app = await mount({ timeoutMs: 2000, generate(_parts, _, options) {
+    if (!options.inCloudParams) return response(valid);
+    return new Promise(resolve => { release = resolve; });
+  } });
+  await openOpinion(app);
+  await app.click("second-opinion");
+  app.type("revision", "C");
+  await app.click("confirm-second-opinion");
+  assert.equal(app.operations.length, 1);
+  await app.click("second-opinion");
+  const work = app.click("confirm-second-opinion");
+  app.type("revision", "8");
+  release(response(opinion));
+  await work;
+  assert.equal(app.nodes["second-opinion-result"].hidden, true);
+  assert.equal(app.inputs.revision.value, "8");
 });

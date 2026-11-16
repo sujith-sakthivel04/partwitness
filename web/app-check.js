@@ -31,7 +31,8 @@ export function refreshAppCheckToken(app) {
 
 export function isAppCheckRejection(error) {
   const details = error?.customErrorData ?? error?.customData;
-  if (error?.code === "AI/api-not-enabled" || details?.errorDetails?.some?.(item => item.reason === "SERVICE_DISABLED")) {
+  if (/(^|\/)api-not-enabled$/i.test(error?.code ?? "") ||
+      details?.errorDetails?.some?.(item => item?.reason === "SERVICE_DISABLED")) {
     return false;
   }
   return /^app-check\//i.test(error?.code ?? "") ||

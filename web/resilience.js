@@ -51,24 +51,27 @@ export async function interpret(generate, {
   }
 
   async function run() {
-    const result = await attempt(false);
+    let repair = false;
+    let result = await attempt(repair);
     if (stopped || result.kind === "success") return result;
-    onRetry();
-    if (result.reason === "app-check") {
-      if (!refreshAppCheck) return result;
-      refreshing = true;
-      try {
-        await refreshAppCheck();
-      } catch {
-        return result;
-      } finally {
-        refreshing = false;
-      }
-      if (!stopped) return attempt(false);
-      return;
+    if (result.reason !== "app-check") {
+      onRetry();
+      await new Promise(resolve => clock.setTimeout(resolve, 500));
+      if (stopped) return;
+      repair = result.reason === "invalid-output";
+      result = await attempt(repair);
     }
-    await new Promise(resolve => clock.setTimeout(resolve, 500));
-    if (!stopped) return attempt(result.reason === "invalid-output");
+    if (stopped || result.reason !== "app-check" || !refreshAppCheck) return result;
+    onRetry();
+    refreshing = true;
+    try {
+      await refreshAppCheck();
+    } catch {
+      return result;
+    } finally {
+      refreshing = false;
+    }
+    if (!stopped) return attempt(repair);
   }
 
   try {
