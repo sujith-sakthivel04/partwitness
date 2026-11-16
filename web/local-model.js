@@ -18,11 +18,10 @@ export function createLocalModel(onDeviceParams) {
 }
 
 export async function inlineImage(blob) {
-  const data = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result.split(",")[1]);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-  return { inlineData: { mimeType: blob.type, data } };
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
+  }
+  return { inlineData: { mimeType: blob.type, data: btoa(binary) } };
 }

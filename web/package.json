@@ -7,7 +7,7 @@
     "start": "vite --host localhost --port 5173 --strictPort",
     "prebuild": "node prepare-ocr.mjs",
     "build": "vite build",
-    "test": "node --test label-flow.test.js resilience.test.js"
+    "test": "node --test"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",

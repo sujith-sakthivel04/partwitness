@@ -1,12 +1,10 @@
 import clearUrl from "./fixtures/clear.png";
 import wornUrl from "./fixtures/worn.png";
 import { matchCatalog } from "./catalog.js";
-import {
-  fieldNames, fieldLabels, indexSchema, interpretationPrompt, preparePromptTokens, validateProposal,
-} from "./label-fields.js";
-import { configuredRoute, createLocalModel, inlineImage } from "./local-model.js";
+import { fieldNames, fieldLabels, indexSchema } from "./label-fields.js";
+import { configuredRoute, createLocalModel } from "./local-model.js";
 import { readLabel } from "./ocr.js";
-import { interpret } from "./resilience.js";
+import { interpret, pendingModelCall } from "./interpret.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -223,47 +221,39 @@ ui.prepare.addEventListener("click", () => perform("Preparing model…", async (
   prepared = true;
   ui.status.textContent = "Model ready.";
 }));
-ui.interpret.addEventListener("click", () => perform("Interpreting on device…", async () => {
-  resetProposal();
-  const entries = preparePromptTokens(tokens);
-  if (entries === null) {
-    ui.status.textContent = "Too many OCR tokens. Enter fields manually.";
-    return;
-  }
-  if (!entries.length) {
-    ui.status.textContent = "No confident OCR tokens. Enter fields manually.";
-    return;
-  }
-  const allowedIndices = new Set(entries.map(({ index }) => index));
-  const part = await inlineImage(image);
-  const start = performance.now();
-  const { kind, fields, raw, source, error, settled } = await interpret(model, {
-    request: repair => [interpretationPrompt(entries, repair), part],
-    validate: raw => validateProposal(raw, tokens, allowedIndices),
-    onRetry: () => { ui.status.textContent = "Retrying on device…"; },
-  });
-  if (raw !== undefined) {
-    if (debug) rawModelOutput = raw;
+function renderInterpretation({ state, proposal, rawText, source, ms }) {
+  if (rawText !== undefined) {
+    if (debug) rawModelOutput = rawText;
     ui.route.textContent = source ? `Inference source (SDK) · ${source}` : `Configured route · ${configuredRoute}`;
     ui.route.hidden = false;
-    ui.proposal.textContent = raw;
+    ui.proposal.textContent = rawText;
   }
-  if (kind === "timeout") {
-    ui.status.textContent = "Model timed out. Enter fields manually.";
-    if (settled) {
-      modelBusy = true;
-      settled.then(() => {
-        modelBusy = false;
-        updateButtons();
-      });
-    }
+  if (state !== "proposed") {
+    ui.status.textContent = {
+      timeout: "Model timed out. Enter fields manually.",
+      capped: "Too many OCR tokens. Enter fields manually.",
+      failed: "Interpretation failed. Enter fields manually.",
+    }[state];
     return;
   }
-  if (kind === "failed") throw error;
-  renderFields(fields);
-  const values = Object.fromEntries(fieldNames.map(name => [name, fields[name].value]));
+  renderFields(proposal);
+  const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
   renderMatch(matchCatalog(values));
-  ui.status.textContent = `Proposal validated in ${Math.round(performance.now() - start)} ms.`;
+  ui.status.textContent = `Proposal validated in ${ms} ms.`;
+}
+
+ui.interpret.addEventListener("click", () => perform("Interpreting on device…", async () => {
+  resetProposal();
+  const result = await interpret(model, tokens, image, {});
+  const pending = pendingModelCall(model);
+  if (pending) {
+    modelBusy = true;
+    pending.then(() => {
+      modelBusy = false;
+      updateButtons();
+    });
+  }
+  renderInterpretation(result);
 }));
 
 check();
