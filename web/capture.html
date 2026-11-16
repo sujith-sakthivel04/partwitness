@@ -45,6 +45,13 @@
           </div>
           <h3>Fields reconstructed from OCR</h3>
           <dl id="fields" class="metrics"></dl>
+          <form id="manual-form" hidden>
+            <h3>Enter fields manually</h3>
+            <p>Check the OCR suggestions against the label before editing.</p>
+            <label class="file-control">Manufacturer <input name="manufacturer" autocomplete="off"></label>
+            <label class="file-control">Part number <input name="partNumber" autocomplete="off"></label>
+            <label class="file-control">Revision <input name="revision" autocomplete="off"></label>
+          </form>
           <h3>Catalog match</h3>
           <p id="match">—</p>
           <fieldset id="choices" hidden></fieldset>

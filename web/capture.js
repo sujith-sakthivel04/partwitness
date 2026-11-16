@@ -6,6 +6,7 @@ import { configuredRoute, createLocalModel } from "./local-model.js";
 import { readLabel } from "./ocr.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
+import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -23,6 +24,7 @@ let tokens = [];
 let image;
 let previewUrl;
 let rawModelOutput;
+let manualSeeded = false;
 const draft = { opId: 0, draftVersion: 0 };
 
 function updateButtons() {
@@ -57,11 +59,14 @@ async function checkAvailability() {
   availability = undefined;
   ui.availability.textContent = "Checking…";
   try {
-    availability = await globalThis.LanguageModel?.availability(modalities);
-    if (availability === undefined) throw new Error("Chrome's LanguageModel API is unavailable.");
+    availability = await globalThis.LanguageModel?.availability(modalities) ?? "unavailable";
+  } catch (error) {
+    availability = "unavailable";
+    throw error;
   } finally {
-    ui.availability.textContent = availability ?? "API unavailable";
+    ui.availability.textContent = availability;
     if (availability !== "available") prepared = false;
+    if (availability === "unavailable") showManualEntry("unavailable");
   }
 }
 
@@ -79,8 +84,12 @@ function resetProposal() {
   ui["copy-status"].textContent = "";
   ui.proposal.textContent = "—";
   ui.fields.replaceChildren();
-  ui.match.textContent = "—";
   ui.route.hidden = true;
+  resetMatch();
+}
+
+function resetMatch() {
+  ui.match.textContent = "—";
   ui.choices.replaceChildren();
   ui.choices.hidden = true;
   ui.selection.textContent = "";
@@ -111,6 +120,9 @@ function loadLabel(getBlob) {
   perform("Reading label with local OCR…", async () => {
     draft.draftVersion++;
     resetProposal();
+    manualSeeded = false;
+    ui["manual-form"].reset();
+    ui["manual-form"].hidden = true;
     tokens = [];
     image = undefined;
     ui.tokens.replaceChildren();
@@ -138,6 +150,7 @@ function loadLabel(getBlob) {
     ui.status.textContent = tokens.length
       ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
       : "OCR found no tokens. Try a clearer crop.";
+    if (availability === "unavailable") showManualEntry("unavailable");
   });
 }
 
@@ -154,6 +167,7 @@ function entryText(row) {
 }
 
 function renderMatch({ kind, candidates, read, catalogRow }) {
+  resetMatch();
   if (kind === "NONE") {
     ui.match.textContent = "No catalog match for these fields.";
     return;
@@ -163,7 +177,7 @@ function renderMatch({ kind, candidates, read, catalogRow }) {
     return;
   }
   if (kind === "NEEDS_REVIEW") {
-    ui.match.textContent = `Near match: confirm the characters. OCR read ${entryText(read)}. Catalog entry ${entryText(catalogRow)}.`;
+    ui.match.textContent = `Near match: confirm the characters. Read value ${entryText(read)}. Catalog entry ${entryText(catalogRow)}.`;
     return;
   }
   ui.match.textContent = `Needs review: ${candidates.length} candidates`;
@@ -198,6 +212,31 @@ function renderFields(fields) {
   }
 }
 
+function showManualEntry(state) {
+  const suggestions = manualFallback(state, tokens);
+  if (!suggestions) return;
+  const form = ui["manual-form"];
+  if (!manualSeeded) {
+    for (const name of manualFields) form.elements.namedItem(name).value = suggestions[name];
+    manualSeeded = true;
+  }
+  form.hidden = false;
+}
+
+ui["manual-form"].addEventListener("submit", event => event.preventDefault());
+ui["manual-form"].addEventListener("input", event => {
+  if (!manualFields.includes(event.target.name)) return;
+  draft.draftVersion++;
+  const values = Object.fromEntries(manualFields.map(name => [
+    name, ui["manual-form"].elements.namedItem(name).value,
+  ]));
+  const { engine, match } = matchManualEntry(values);
+  ui.route.textContent = engine;
+  ui.route.hidden = false;
+  ui.status.textContent = "Manual fields updated.";
+  renderMatch(match);
+});
+
 ui.clear.addEventListener("click", () => loadFixture(clearUrl));
 ui.worn.addEventListener("click", () => loadFixture(wornUrl));
 ui.file.addEventListener("change", () => {
@@ -226,20 +265,22 @@ ui.prepare.addEventListener("click", () => perform("Preparing model…", async (
   ui.status.textContent = "Model ready.";
 }));
 function renderInterpretation({ state, proposal, rawText, source, ms }) {
-  if (rawText !== undefined) {
-    if (debug) rawModelOutput = rawText;
-    ui.route.textContent = source ? `Inference source (SDK) · ${source}` : `Configured route · ${configuredRoute}`;
-    ui.route.hidden = false;
-    ui.proposal.textContent = rawText;
-  }
+  rawModelOutput = debug ? rawText : undefined;
+  ui["copy-status"].textContent = "";
+  ui.proposal.textContent = rawText ?? "—";
+  ui.fields.replaceChildren();
   if (state !== "proposed") {
     ui.status.textContent = {
       timeout: "Model timed out. Enter fields manually.",
       capped: "Too many OCR tokens. Enter fields manually.",
       failed: "Interpretation failed. Enter fields manually.",
     }[state];
+    showManualEntry(state);
     return;
   }
+  ui["manual-form"].hidden = true;
+  ui.route.textContent = source ? `Inference source (SDK) · ${source}` : `Configured route · ${configuredRoute}`;
+  ui.route.hidden = false;
   renderFields(proposal);
   const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
   renderMatch(matchCatalog(values));
@@ -247,7 +288,6 @@ function renderInterpretation({ state, proposal, rawText, source, ms }) {
 }
 
 ui.interpret.addEventListener("click", () => perform("Interpreting on device…", async () => {
-  resetProposal();
   const started = startInterpretation(draft);
   const result = await interpret(model, tokens, image, { opId: started.opId });
   const pending = pendingModelCall(model);

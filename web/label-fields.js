@@ -34,7 +34,7 @@ export function interpretationPrompt(entries, retry = false) {
   ].filter(Boolean).join("\n");
 }
 
-function onSameLine(anchor, token) {
+export function onSameLine(anchor, token) {
   if (!anchor?.bbox || !token.bbox) return true;
   if (anchor.lineIndex != null && token.lineIndex != null) return anchor.lineIndex === token.lineIndex;
   return Math.max(anchor.bbox.y0, token.bbox.y0) < Math.min(anchor.bbox.y1, token.bbox.y1);
