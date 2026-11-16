@@ -37,6 +37,12 @@ export const CATALOG_ROWS = [...seeded, ...confusablePairs.flat()].map(([manufac
 
 export const ITEMS = ["item-1", "item-2", "item-3"];
 
+// Document shapes shared with scripts/seed-project.js.
+export const workspaceDoc = () => ({ name: "Demo workspace" });
+export const catalogDoc = () => ({ createdBy: "seed" });
+export const partDocId = index => `p${String(index + 1).padStart(2, "0")}`;
+export const itemDoc = () => ({ revision: ITEM_REVISION, catalogVersion: CATALOG_VERSION, state: "OPEN" });
+
 export function requireEmulator(env = process.env) {
   if (!env.FIRESTORE_EMULATOR_HOST || !env.FIREBASE_AUTH_EMULATOR_HOST) {
     throw new Error("Set FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST. This script only seeds emulators.");
@@ -56,14 +62,14 @@ export async function seed() {
   }
 
   const batch = db.batch();
-  batch.set(ws, { name: "Demo workspace" });
+  batch.set(ws, workspaceDoc());
   for (const { uid, role } of USERS) batch.set(ws.collection("members").doc(uid), { active: true, role });
   CATALOG_ROWS.forEach((row, index) => {
-    batch.set(ws.collection("catalogVersions").doc(CATALOG_VERSION).collection("parts").doc(`p${String(index + 1).padStart(2, "0")}`), row);
+    batch.set(ws.collection("catalogVersions").doc(CATALOG_VERSION).collection("parts").doc(partDocId(index)), row);
   });
-  batch.set(ws.collection("catalogVersions").doc(CATALOG_VERSION), { createdBy: "seed" });
+  batch.set(ws.collection("catalogVersions").doc(CATALOG_VERSION), catalogDoc());
   for (const id of ITEMS) {
-    batch.set(ws.collection("items").doc(id), { revision: ITEM_REVISION, catalogVersion: CATALOG_VERSION, state: "OPEN" });
+    batch.set(ws.collection("items").doc(id), itemDoc());
   }
   await batch.commit();
   return { users: USERS.length, parts: CATALOG_ROWS.length, items: ITEMS.length };

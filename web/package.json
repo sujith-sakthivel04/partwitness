@@ -10,7 +10,8 @@
     "test": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test && npm --prefix ../functions test\"",
     "test:unit": "node --test --test-skip-pattern=rules",
     "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-partwitness",
-    "seed": "node ../scripts/seed-emulator.js"
+    "seed": "node ../scripts/seed-emulator.js",
+    "seed:project": "node ../scripts/seed-project.js"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",
