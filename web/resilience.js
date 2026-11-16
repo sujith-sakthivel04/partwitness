@@ -1,3 +1,5 @@
+import { isAppCheckRejection } from "./app-check.js";
+
 export class TimeoutError extends Error {
   constructor(ms) {
     super(`Model timed out after ${ms} ms.`);
@@ -18,10 +20,11 @@ export async function withTimeout(promise, ms = 6000, clock = globalThis) {
 }
 
 export async function interpret(generate, {
-  request, validate, onRetry = () => {}, timeoutMs = 6000, clock = globalThis,
+  request, validate, refreshAppCheck, onRetry = () => {}, timeoutMs = 6000, clock = globalThis,
 }) {
   let active;
   let stopped = false;
+  let refreshing = false;
 
   async function attempt(repair) {
     const input = request(repair);
@@ -36,7 +39,7 @@ export async function interpret(generate, {
       source = response.inferenceSource;
     } catch (error) {
       if (error?.name === "TimeoutError") throw error;
-      return { kind: "failed", reason: "sdk", error, raw, source };
+      return { kind: "failed", reason: isAppCheckRejection(error) ? "app-check" : "sdk", error, raw, source };
     } finally {
       active = undefined;
     }
@@ -51,6 +54,19 @@ export async function interpret(generate, {
     const result = await attempt(false);
     if (stopped || result.kind === "success") return result;
     onRetry();
+    if (result.reason === "app-check") {
+      if (!refreshAppCheck) return result;
+      refreshing = true;
+      try {
+        await refreshAppCheck();
+      } catch {
+        return result;
+      } finally {
+        refreshing = false;
+      }
+      if (!stopped) return attempt(false);
+      return;
+    }
     await new Promise(resolve => clock.setTimeout(resolve, 500));
     if (!stopped) return attempt(result.reason === "invalid-output");
   }
@@ -61,7 +77,8 @@ export async function interpret(generate, {
     if (error?.name !== "TimeoutError") throw error;
     stopped = true;
     return {
-      kind: "timeout",
+      kind: refreshing ? "failed" : "timeout",
+      ...(refreshing && { reason: "app-check" }),
       settled: active?.then(() => {}, () => {}),
     };
   }

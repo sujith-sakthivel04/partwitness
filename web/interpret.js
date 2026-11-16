@@ -21,12 +21,13 @@ export async function interpret(model, payload, { timeoutMs, opId } = {}) {
   if (entries === null) return finish("capped");
   if (!entries.length) return finish("failed");
   const allowedIndices = new Set(entries.map(({ index }) => index));
-  const { kind, fields, raw, source, settled } = await runAttempts(repair => model.generate(payload, { repair }), {
+  const { kind, fields, raw, source, settled, reason } = await runAttempts(repair => model.generate(payload, { repair }), {
     request(repair) {
       attempts++;
       return repair;
     },
     validate: raw => validateProposal(raw, payload.tokens, allowedIndices, { redacted: ShareablePayload.has(payload) }),
+    refreshAppCheck: model.refreshAppCheck,
     timeoutMs,
   });
   if (settled) {
@@ -37,5 +38,5 @@ export async function interpret(model, payload, { timeoutMs, opId } = {}) {
   }
   const details = raw === undefined ? {} : { rawText: raw };
   if (kind === "success") return finish("proposed", source, { ...details, proposal: fields });
-  return finish(kind, source, details);
+  return finish(kind, source, { ...details, ...(reason === "app-check" && { reason }) });
 }

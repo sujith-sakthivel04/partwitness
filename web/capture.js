@@ -11,6 +11,7 @@ import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
 import { makeRedactedCrop } from "./privacy/crop.js";
+import { appCheckRejectionStatus } from "./app-check.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const debug = new URLSearchParams(location.search).get("debug") === "1";
@@ -30,6 +31,7 @@ let sharePreviewJob;
 let rawModelOutput;
 let manualSeeded = false;
 const draft = { opId: 0, draftVersion: 0 };
+const draftStorageKey = "partwitness-manual-draft";
 
 function readiness() {
   return modelReadiness(availability, { online: navigator.onLine, progress: downloadProgress });
@@ -296,13 +298,37 @@ function showManualEntry(state) {
   form.hidden = false;
 }
 
+function manualValues() {
+  const form = ui["manual-form"];
+  return Object.fromEntries(manualFields.map(name => [name, form.elements.namedItem(name).value]));
+}
+
+function restoreManualDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftStorageKey));
+    if (!saved || !manualFields.every(name => typeof saved[name] === "string")) return;
+    showManualEntry("failed");
+    for (const name of manualFields) ui["manual-form"].elements.namedItem(name).value = saved[name];
+  } catch {
+    // Manual entry remains available when browser storage is blocked.
+  }
+}
+
+function showAppCheckFailure() {
+  showManualEntry("failed");
+  try {
+    localStorage.setItem(draftStorageKey, JSON.stringify(manualValues()));
+    ui.status.textContent = appCheckRejectionStatus;
+  } catch {
+    ui.status.textContent = "This device couldn't verify. Draft remains open on this device.";
+  }
+}
+
 ui["manual-form"].addEventListener("submit", event => event.preventDefault());
 ui["manual-form"].addEventListener("input", event => {
   if (!manualFields.includes(event.target.name)) return;
   draft.draftVersion++;
-  const values = Object.fromEntries(manualFields.map(name => [
-    name, ui["manual-form"].elements.namedItem(name).value,
-  ]));
+  const values = manualValues();
   const { engine, match } = matchManualEntry(values);
   ui.route.textContent = engine;
   ui.route.hidden = false;
@@ -367,11 +393,15 @@ ui["reset-model"].addEventListener("click", () => {
     await prepareModel();
   });
 });
-function renderInterpretation({ state, proposal, rawText, source, ms }) {
+function renderInterpretation({ state, proposal, rawText, source, ms, reason }) {
   rawModelOutput = debug ? rawText : undefined;
   ui["copy-status"].textContent = "";
   ui.proposal.textContent = rawText ?? "—";
   ui.fields.replaceChildren();
+  if (reason === "app-check") {
+    showAppCheckFailure();
+    return;
+  }
   if (state !== "proposed") {
     ui.status.textContent = {
       timeout: "Model timed out. Enter fields manually.",
@@ -408,4 +438,5 @@ ui.interpret.addEventListener("click", () => {
   });
 });
 
+restoreManualDraft();
 check();

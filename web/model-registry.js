@@ -4,6 +4,7 @@ import prompt from "../contracts/prompt-v1.json" with { type: "json" };
 import { indexSchema, interpretationPrompt, preparePromptTokens } from "./label-fields.js";
 import { PrivatePayload, ShareablePayload } from "./privacy/payloads.js";
 import { buildShareableTokens } from "./privacy/redact.js";
+import { initializePartWitnessAppCheck, refreshAppCheckToken } from "./app-check.js";
 
 export const configuredRoute = "ONLY_ON_DEVICE";
 export const modalities = {
@@ -38,7 +39,7 @@ const modes = {
   cloudFirst: InferenceMode.PREFER_IN_CLOUD,
 };
 
-function createSdkModel(options) {
+function firebaseApp() {
   const config = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -47,7 +48,12 @@ function createSdkModel(options) {
   if (Object.values(config).some(value => !value?.trim())) {
     throw new Error("Set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID and VITE_FIREBASE_APP_ID in web/.env.local, then restart the server.");
   }
-  const app = getApps().find(app => app.name === "[DEFAULT]") ?? initializeApp(config);
+  return getApps().find(app => app.name === "[DEFAULT]") ?? initializeApp(config);
+}
+
+function createSdkModel(options) {
+  const app = firebaseApp();
+  initializePartWitnessAppCheck(app);
   const ai = getAI(app, { backend: new GoogleAIBackend() });
   return getGenerativeModel(ai, options);
 }
@@ -65,7 +71,11 @@ export function modelEntries(payload) {
   return preparePromptTokens(payload.tokens, index => !removed.has(index));
 }
 
-export function createModelRegistry({ runtimeProof = false, sdkFactory = createSdkModel } = {}) {
+export function createModelRegistry({
+  runtimeProof = false,
+  sdkFactory = createSdkModel,
+  refreshAttestation = () => refreshAppCheckToken(firebaseApp()),
+} = {}) {
   const wrappers = new Map();
   return Object.freeze({
     resetLocal() {
@@ -84,6 +94,7 @@ export function createModelRegistry({ runtimeProof = false, sdkFactory = createS
         },
       });
       const wrapper = Object.freeze({
+        refreshAppCheck: refreshAttestation,
         ...(kind === "localOnly" && {
           initializeDeviceModel: progress => instance().initializeDeviceModel(progress),
         }),
