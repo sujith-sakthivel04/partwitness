@@ -5,7 +5,6 @@ const catalog = [
   { manufacturer: "ACME", partNumber: "FAN-24V-120", revision: "A" },
 ];
 
-const groups = { B8: "β", O0DQ: "o", I1L: "i", S5: "s", Z2: "z", G6: "g" };
 const confusables = new Map(Object.entries(groups).flatMap(([chars, key]) =>
   [...chars].map(char => [char, key]),
 ));
@@ -48,3 +47,5 @@ export function createCatalogMatcher(rows) {
 }
 
 export const matchCatalog = createCatalogMatcher(catalog);
+import groups from "../contracts/confusable-map.json" with { type: "json" };
+

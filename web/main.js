@@ -1,9 +1,9 @@
 import { initializeApp } from "firebase/app";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
 import labelUrl from "./synthetic_part_label.png";
+import prompt from "../contracts/prompt-v1.json" with { type: "json" };
 
-const PROMPT =
-  "Read this part label. Reply with exactly three lines: PN: <part number>, REV: <revision>, SN: <serial number>.";
+const PROMPT = prompt.runtimeProof;
 const modalities = {
   expectedInputs: [{ type: "text", languages: ["en"] }, { type: "image" }],
   expectedOutputs: [{ type: "text", languages: ["en"] }],
