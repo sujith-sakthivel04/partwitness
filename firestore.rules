@@ -1,9 +1,111 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default deny. Task item 2 adds the workspace rules.
+
+    // Default deny. Every path not matched below is closed to clients.
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    // ---- helpers -------------------------------------------------------
+    // memberDoc/active share one path, so the member get() is cached and
+    // counts once per evaluation however many helpers use it.
+    function memberPath(wid) {
+      return /databases/$(database)/documents/workspaces/$(wid)/members/$(request.auth.uid);
+    }
+
+    // get() #1. A missing member doc or missing `active` field errors,
+    // which evaluates to deny.
+    function active(wid) {
+      return request.auth != null && get(memberPath(wid)).data.active == true;
+    }
+
+    function hasObserverRole(wid) {
+      return get(memberPath(wid)).data.role in ['technician', 'reviewer'];
+    }
+
+    function isStr(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function validObservation(wid, itemId, opId, item) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['actorUid', 'opId', 'receivedAt', 'baseRevision',
+                'catalogVersion', 'manufacturer', 'partNumber', 'revision',
+                'tokenRefs', 'matchResult', 'engine'])
+        && d.keys().hasAll(['actorUid', 'opId', 'receivedAt', 'baseRevision',
+                'catalogVersion', 'manufacturer', 'partNumber', 'revision',
+                'tokenRefs', 'matchResult', 'engine'])
+        && d.actorUid == request.auth.uid
+        && d.opId == opId
+        && d.receivedAt == request.time
+        && d.baseRevision is int
+        && d.baseRevision >= 0
+        && d.baseRevision <= item.revision
+        && d.catalogVersion == item.catalogVersion
+        && isStr(d.manufacturer, 60)
+        && isStr(d.partNumber, 40)
+        && isStr(d.revision, 12)
+        // Rules have no loops, so element types inside tokenRefs cannot be
+        // checked here; the bound on length is what is enforced.
+        && d.tokenRefs is list
+        && d.tokenRefs.size() <= 80
+        && d.matchResult in ['UNIQUE', 'NEEDS_REVIEW', 'AMBIGUOUS', 'NONE']
+        && d.engine in ['barcode', 'on_device', 'in_cloud', 'manual'];
+    }
+
+    match /workspaces/{wid} {
+
+      // A user can fetch only their own member doc. No list, no writes.
+      // (0 get() calls; the check uses the path variable only.)
+      match /members/{uid} {
+        allow get: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // Catalog, items and decisions: read-only for active members.
+      // get() calls: 1.
+      match /catalogVersions/{v}/parts/{p} {
+        allow read: if active(wid);
+      }
+
+      match /items/{itemId} {
+        allow read: if active(wid);
+
+        match /decisions/{d} {
+          allow read: if active(wid);
+        }
+
+        match /observations/{opId} {
+          // get() calls: 1 read; create = 2 (member doc + item doc).
+          allow read: if active(wid);
+
+          allow create: if active(wid)
+            && hasObserverRole(wid)
+            && validObservation(wid, itemId, opId,
+                 get(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)).data);
+          // No update, no delete: Observations are immutable.
+
+          // Evidence crop: create only, and only alongside its parent
+          // observation in the same batch.
+          // get-family calls: member get (1) + exists(parent) (1)
+          // + getAfter(parent) (1) = 3. Total stays well under the 10 limit.
+          match /evidence/{cropId} {
+            allow create: if cropId == 'crop'
+              && active(wid)
+              && request.resource.data.keys().hasOnly(['jpeg', 'actorUid', 'redacted'])
+              && request.resource.data.keys().hasAll(['jpeg', 'actorUid', 'redacted'])
+              && request.resource.data.redacted == true
+              && request.resource.data.jpeg is bytes
+              && request.resource.data.jpeg.size() < 204800
+              && request.resource.data.actorUid == request.auth.uid
+              // Parent must not already exist, and must exist after this batch.
+              && !exists(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/observations/$(opId))
+              && getAfter(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/observations/$(opId)).data.actorUid == request.auth.uid;
+          }
+        }
+      }
+
+      // receipts/{uid}_{commandId}: no client access; only the default deny applies.
     }
   }
 }
