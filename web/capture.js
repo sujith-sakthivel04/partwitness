@@ -4,6 +4,7 @@ import { matchCatalog } from "./catalog.js";
 import { fieldNames, fieldLabels, indexSchema, interpretationPrompt, validateProposal } from "./label-fields.js";
 import { configuredRoute, createLocalModel, inlineImage } from "./local-model.js";
 import { readLabel } from "./ocr.js";
+import { interpret } from "./resilience.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const modalities = {
@@ -11,6 +12,7 @@ const modalities = {
   expectedOutputs: [{ type: "text", languages: ["en"] }],
 };
 let busy = false;
+let modelBusy = false;
 let availability;
 let model;
 let prepared = false;
@@ -20,9 +22,10 @@ let previewUrl;
 
 function updateButtons() {
   for (const id of ["clear", "worn", "file", "check"]) ui[id].disabled = busy;
-  ui.prepare.disabled = busy || prepared ||
+  ui.prepare.disabled = busy || modelBusy || prepared ||
     !["available", "downloadable", "downloading"].includes(availability);
-  ui.interpret.disabled = busy || !prepared || availability !== "available" || !tokens.length;
+  ui.interpret.disabled = busy || modelBusy || !prepared || availability !== "available" || !tokens.length;
+  ui["model-busy"].hidden = !modelBusy;
 }
 
 async function perform(message, work) {
@@ -208,29 +211,32 @@ ui.interpret.addEventListener("click", () => perform("Interpreting on device…"
   resetProposal();
   const part = await inlineImage(image);
   const start = performance.now();
-  for (const retry of [false, true]) {
-    const { response } = await model.generateContent([interpretationPrompt(tokens, retry), part]);
-    const source = response.inferenceSource;
+  const { kind, fields, raw, source, error, settled } = await interpret(model, {
+    request: repair => [interpretationPrompt(tokens, repair), part],
+    validate: raw => validateProposal(raw, tokens),
+    onRetry: () => { ui.status.textContent = "Retrying on device…"; },
+  });
+  if (raw !== undefined) {
     ui.route.textContent = source ? `Inference source (SDK) · ${source}` : `Configured route · ${configuredRoute}`;
     ui.route.hidden = false;
-    const raw = response.text();
     ui.proposal.textContent = raw;
-    let fields;
-    try {
-      fields = validateProposal(raw, tokens);
-    } catch (error) {
-      if (retry) throw error;
-      ui.status.textContent = "Gemini returned invalid indices. Retrying once on device…";
-      continue;
-    }
-    renderFields(fields);
-    const values = Object.fromEntries(fieldNames.map(name => [name, fields[name].value]));
-    renderMatch(matchCatalog(values));
-    const elapsed = Math.round(performance.now() - start);
-    const timing = elapsed > 6000 ? " (over the 6 s local budget)" : "";
-    ui.status.textContent = `Proposal validated in ${elapsed} ms${timing}.`;
-    break;
   }
+  if (kind === "timeout") {
+    ui.status.textContent = "Model timed out. Enter fields manually.";
+    if (settled) {
+      modelBusy = true;
+      settled.then(() => {
+        modelBusy = false;
+        updateButtons();
+      });
+    }
+    return;
+  }
+  if (kind === "failed") throw error;
+  renderFields(fields);
+  const values = Object.fromEntries(fieldNames.map(name => [name, fields[name].value]));
+  renderMatch(matchCatalog(values));
+  ui.status.textContent = `Proposal validated in ${Math.round(performance.now() - start)} ms.`;
 }));
 
 check();
