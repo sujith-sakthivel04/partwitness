@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchCatalog } from "./catalog.js";
+import { createCatalogMatcher, matchCatalog } from "./catalog.js";
 import { validateProposal } from "./label-fields.js";
 
 const tokens = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "S/N:", "SYN4471920"]
@@ -41,7 +41,40 @@ test("both B and 8 readings keep both catalog candidates, even with an exact hit
 });
 
 test("C is unique, while unknown or missing fields give no match", () => {
-  assert.equal(matchCatalog({ ...part, partNumber: "PSU-OX4F-750", revision: "C" }).kind, "UNIQUE");
+  assert.equal(matchCatalog({ ...part, revision: "C" }).kind, "UNIQUE");
+  assert.equal(matchCatalog({ manufacturer: " acme ", partNumber: "psu -0x4f- 750", revision: "c" }).kind, "UNIQUE");
   assert.deepEqual(matchCatalog({ ...part, revision: "X" }), { kind: "NONE", candidates: [] });
   assert.deepEqual(matchCatalog({ ...part, revision: "" }), { kind: "NONE", candidates: [] });
+});
+
+test("a single confusable row requires review and preserves the read", () => {
+  const read = { ...part, partNumber: "PSU-OX4F-75O", revision: "C" };
+  assert.deepEqual(matchCatalog(read), {
+    kind: "NEEDS_REVIEW", read, catalogRow: { ...part, revision: "C" },
+  });
+});
+
+test("a runtime-added confusable twin makes an exact hit ambiguous", () => {
+  const original = { ...part, revision: "C" };
+  const rows = [original];
+  assert.equal(createCatalogMatcher(rows)(original).kind, "UNIQUE");
+  const twin = { ...original, partNumber: "PSU-OX4F-75O" };
+  rows.push(twin);
+  assert.deepEqual(createCatalogMatcher(rows)(original), { kind: "AMBIGUOUS", candidates: [original, twin] });
+});
+
+test("a read of B with only revision 8 requires review", () => {
+  const catalogRow = { ...part, revision: "8" };
+  const read = { ...part, revision: "B" };
+  assert.deepEqual(createCatalogMatcher([catalogRow])(read), { kind: "NEEDS_REVIEW", read, catalogRow });
+});
+
+test("Cyrillic and fullwidth lookalikes have no catalog bucket", () => {
+  for (const read of [
+    { ...part, manufacturer: "ACMЕ", revision: "C" },
+    { ...part, revision: "В" }, { ...part, revision: "Ｂ" },
+    { ...part, partNumber: "ＰＳＵ-0X4F-750", revision: "C" },
+  ]) {
+    assert.deepEqual(matchCatalog(read), { kind: "NONE", candidates: [] });
+  }
 });

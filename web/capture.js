@@ -138,17 +138,24 @@ function loadFixture(url) {
   });
 }
 
-function renderMatch({ kind, candidates }) {
-  ui.match.textContent = {
-    NONE: "No catalog match for these fields.",
-    UNIQUE: "One catalog candidate.",
-    AMBIGUOUS: `Needs review: ${candidates.length} candidates`,
-  }[kind];
-  function entryText(row) {
-    return `${row.manufacturer} ${row.partNumber} · Rev ${row.revision}`;
+function entryText(row) {
+  return `${row.manufacturer} ${row.partNumber} · Rev ${row.revision}`;
+}
+
+function renderMatch({ kind, candidates, read, catalogRow }) {
+  if (kind === "NONE") {
+    ui.match.textContent = "No catalog match for these fields.";
+    return;
   }
-  if (kind === "UNIQUE") ui.match.textContent = entryText(candidates[0]);
-  if (kind !== "AMBIGUOUS") return;
+  if (kind === "UNIQUE") {
+    ui.match.textContent = `Proposed match: ${entryText(candidates[0])}`;
+    return;
+  }
+  if (kind === "NEEDS_REVIEW") {
+    ui.match.textContent = `Near match: confirm the characters. OCR read ${entryText(read)}. Catalog entry ${entryText(catalogRow)}.`;
+    return;
+  }
+  ui.match.textContent = `Needs review: ${candidates.length} candidates`;
   const legend = document.createElement("legend");
   legend.textContent = "Choose the revision from the label";
   ui.choices.append(legend);

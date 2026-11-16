@@ -10,29 +10,41 @@ const confusables = new Map(Object.entries(groups).flatMap(([chars, key]) =>
   [...chars].map(char => [char, key]),
 ));
 
+function normalize(value) {
+  return value.toUpperCase().replace(/\s+/g, "");
+}
+
 function skeleton(value) {
-  return [...value.toUpperCase().replace(/\s+/g, "")]
-    .map(char => confusables.get(char) ?? char).join("");
+  return [...value].map(char => confusables.get(char) ?? char).join("");
 }
 
-function catalogKey({ manufacturer, partNumber, revision }) {
-  return JSON.stringify([manufacturer, partNumber, revision].map(skeleton));
+function normalizedFields({ manufacturer, partNumber, revision }) {
+  return [manufacturer, partNumber, revision].map(normalize);
 }
 
-const index = new Map();
-for (const row of catalog) {
-  const key = catalogKey(row);
-  if (!index.has(key)) index.set(key, []);
-  index.get(key).push(row);
+function skeletonKey(fields) {
+  return JSON.stringify(fields.map(skeleton));
 }
 
-export function matchCatalog(fields) {
-  const { manufacturer, partNumber, revision } = fields;
-  const candidates = [manufacturer, partNumber, revision].every(value => value.trim())
-    ? index.get(catalogKey(fields)) ?? [] : [];
-  // An exact OCR reading never breaks a tie within a confusable bucket.
-  return {
-    kind: candidates.length > 1 ? "AMBIGUOUS" : candidates.length === 1 ? "UNIQUE" : "NONE",
-    candidates,
+export function createCatalogMatcher(rows) {
+  const index = new Map();
+  for (const row of rows) {
+    const key = skeletonKey(normalizedFields(row));
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(row);
+  }
+
+  return read => {
+    const exact = normalizedFields(read);
+    const candidates = exact.every(Boolean) ? index.get(skeletonKey(exact)) : undefined;
+    if (!candidates) return { kind: "NONE", candidates: [] };
+    if (candidates.length > 1) return { kind: "AMBIGUOUS", candidates };
+    const [catalogRow] = candidates;
+    if (normalizedFields(catalogRow).every((value, index) => value === exact[index])) {
+      return { kind: "UNIQUE", candidates };
+    }
+    return { kind: "NEEDS_REVIEW", read, catalogRow };
   };
 }
+
+export const matchCatalog = createCatalogMatcher(catalog);
