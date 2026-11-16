@@ -34,6 +34,7 @@ let sharePreviewJob;
 let sharePreviewPayload;
 let localAssessment;
 let approval;
+let cloudFixture;
 let rawModelOutput;
 let manualSeeded = false;
 const draft = { opId: 0, draftVersion: 0 };
@@ -58,6 +59,9 @@ function updateButtons() {
   ui["second-opinion"].disabled = busy || modelBusy;
   ui["second-opinion-confirmation"].hidden = !approval;
   ui["confirm-second-opinion"].disabled = busy || modelBusy;
+  ui["cloud-copy-tools"].hidden = !debug || !cloudFixture;
+  ui["copy-cloud-raw"].disabled = busy;
+  ui["copy-cloud-tokens"].disabled = busy;
 }
 
 async function perform(message, work) {
@@ -122,6 +126,8 @@ function resetProposal() {
 
 function resetSecondOpinion() {
   approval = undefined;
+  cloudFixture = undefined;
+  ui["cloud-copy-status"].textContent = "";
   ui["second-opinion-result"].hidden = true;
 }
 
@@ -481,7 +487,10 @@ function assessmentText({ values, match }) {
   return [entryText(values), match.kind, ...rows.map(entryText)].join("\n");
 }
 
-function renderSecondOpinion(reference, result, mode) {
+function renderSecondOpinion(reference, payload, result, mode) {
+  if (debug && result.source === "in_cloud" && result.rawText !== undefined) {
+    cloudFixture = { raw: result.rawText, tokens: JSON.stringify(payload.tokens, null, 2) };
+  }
   if (result.reason === "app-check") {
     showAppCheckFailure();
     return;
@@ -534,8 +543,21 @@ ui["confirm-second-opinion"].addEventListener("click", () => {
   const kind = route(payload, { nanoReady: prepared && readiness().available, online: navigator.onLine,
     reviewerAskedSecondOpinion: true });
   return perform("Getting second opinion…", () => runInterpretation(kind, payload,
-    (result, mode) => renderSecondOpinion(reference, result, mode)));
+    (result, mode) => renderSecondOpinion(reference, payload, result, mode)));
 });
+
+async function copyCloudFixture(field) {
+  if (!debug || busy || !cloudFixture) return;
+  try {
+    await navigator.clipboard.writeText(cloudFixture[field]);
+    ui["cloud-copy-status"].textContent = "Copied.";
+  } catch {
+    ui["cloud-copy-status"].textContent = "Clipboard unavailable.";
+  }
+}
+
+ui["copy-cloud-raw"].addEventListener("click", () => copyCloudFixture("raw"));
+ui["copy-cloud-tokens"].addEventListener("click", () => copyCloudFixture("tokens"));
 
 restoreManualDraft();
 check();

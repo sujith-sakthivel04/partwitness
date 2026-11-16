@@ -10,6 +10,12 @@ OCR runs in a browser worker from localhost assets. The image, tokens, proposal 
 
 `npm.cmd test` runs the focused validation and catalog tests. `npm.cmd run build` builds both pages and includes the OCR assets for offline use.
 
+## Run a cloud second opinion
+
+In the Firebase development project, enable AI Logic and register a debug token for the Web app under **App Check → Apps → Manage debug tokens**. Add that value to the ignored `web/.env.local` as `VITE_APPCHECK_DEBUG_TOKEN`. Set `VITE_CLOUD_MODEL` to the explicit Gemini Developer API model you enabled, then restart Vite. A production build uses the reCAPTCHA Enterprise site key from `VITE_RECAPTCHA_SITE_KEY`. [Firebase AI Logic App Check setup](https://firebase.google.com/docs/ai-logic/app-check)
+
+Run a local assessment, open **Preview what would be shared**, click **Get cloud second opinion**, then confirm the numbered tokens. Use `/capture.html?debug=1` to [save the raw cloud reply and redacted tokens](test/fixtures/cloud/README.md). Keep the debug token in the ignored local environment file.
+
 ## Chrome runtime proof
 
 This page exercises the offline desktop Chrome part of the runtime gate on spec p. 19. It uses Firebase JS SDK 12.19.0 and a fixed synthetic PNG with the serial line removed.
