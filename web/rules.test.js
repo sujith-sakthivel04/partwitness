@@ -4,6 +4,7 @@
 import { after, afterEach, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { approve, commandIdFor } from "./approve.js";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { Bytes, Timestamp, deleteDoc, doc, getDoc, getDocs, collection, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
@@ -463,5 +464,253 @@ describe("self-join and the demo kill switch", () => {
     await assertFails(deleteDoc(doc(db, "config/demo")));
     await assertFails(setDoc(doc(db, "config/other"), { x: 1 }));
     await assertFails(setDoc(doc(db, "config/new"), { x: 1 }));
+  });
+});
+
+describe("approval", () => {
+  const ID = "0123456789abcdef0123456789abcdef";
+  const itemRef = db => doc(db, `workspaces/${WID}/items/${ITEM}`);
+  const decisionRef = (db, id = ID) => doc(db, `workspaces/${WID}/items/${ITEM}/decisions/${id}`);
+  const decisions = () => env.withSecurityRulesDisabled(async c => {
+    // The shared seed has a legacy decision d1; approvals are the 32-hex ids.
+    approvalDecisions = (await getDocs(collection(c.firestore(), `workspaces/${WID}/items/${ITEM}/decisions`))).docs.filter(d => /^[0-9a-f]{32}$/.test(d.id)).length;
+  });
+  let approvalDecisions = 0;
+
+  async function seedApproval({ obsBase = 7, obsActor = "tech", itemOver = {} } = {}) {
+    await seed();
+    await env.withSecurityRulesDisabled(async c => {
+      const db = c.firestore();
+      await setDoc(doc(db, `workspaces/${WID}/members/rev2`), { active: true, role: "reviewer" });
+      await setDoc(doc(db, `workspaces/${WID}/members/revgone`), { active: false, role: "reviewer" });
+      await setDoc(doc(db, `workspaces/${WID}/catalogVersions/v1/parts/p2`), { manufacturer: "ACME" });
+      await setDoc(doc(db, `workspaces/${WID}/catalogVersions/v0/parts/p0`), { manufacturer: "OLD" });
+      await setDoc(itemRef(db), { revision: 7, catalogVersion: "v1", state: "OPEN", ...itemOver });
+      await setDoc(doc(db, obsPath("obs-1")), {
+        ...observation("obs-1", { actorUid: obsActor, baseRevision: obsBase }), receivedAt: Timestamp.now(),
+      });
+    });
+  }
+
+  const decisionData = (over = {}) => ({
+    opId: "obs-1", decidedPartId: "p1", catalogVersion: "v1", fromRevision: 7, toRevision: 8,
+    actorUid: "rev", observationActorUid: "tech", stale: false, decidedAt: serverTimestamp(), ...over,
+  });
+  const itemUpdate = (over = {}) => ({ revision: 8, partId: "p1", lastDecisionId: ID, state: "DECIDED", ...over });
+
+  function batchOf(db, { id = ID, decision = {}, item = {}, skipDecision = false, skipItem = false } = {}) {
+    const batch = writeBatch(db);
+    if (!skipDecision) batch.set(decisionRef(db, id), decisionData(decision));
+    if (!skipItem) batch.update(itemRef(db), itemUpdate({ lastDecisionId: id, ...item }));
+    return batch.commit();
+  }
+
+  test("an active reviewer can approve: decision and item in one batch", async () => {
+    await seedApproval();
+    await assertSucceeds(batchOf(as("rev")));
+    const item = (await getDoc(itemRef(as("rev")))).data();
+    assert.deepEqual([item.revision, item.partId, item.lastDecisionId, item.state, item.catalogVersion], [8, "p1", ID, "DECIDED", "v1"]);
+    assert.equal((await getDoc(decisionRef(as("rev")))).data().actorUid, "rev");
+  });
+
+  test("a stale observation is approved when stale is recorded as true", async () => {
+    await seedApproval({ obsBase: 5 });
+    await assertSucceeds(batchOf(as("rev"), { decision: { stale: true } }));
+  });
+
+  test("a decision alone, or an item update alone, is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { skipItem: true }));
+    await assertFails(batchOf(as("rev"), { skipDecision: true }));
+  });
+
+  test("an item moving by +2, or by 0, is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { item: { revision: 9 } }));
+    await assertFails(batchOf(as("rev"), { decision: { toRevision: 9 }, item: { revision: 9 } }));
+    await assertFails(batchOf(as("rev"), { decision: { fromRevision: 6, toRevision: 7 }, item: { revision: 7 } }));
+    await assertFails(batchOf(as("rev"), { item: { revision: 7 } }));
+  });
+
+  test("a mismatched lastDecisionId or partId is denied", async () => {
+    await seedApproval();
+    await assertFails((() => {
+      const db = as("rev");
+      const batch = writeBatch(db);
+      batch.set(decisionRef(db), decisionData());
+      batch.update(itemRef(db), itemUpdate({ lastDecisionId: "f".repeat(32) }));
+      return batch.commit();
+    })());
+    await assertFails(batchOf(as("rev"), { item: { partId: "p2" } }));
+    await assertFails(batchOf(as("rev"), { decision: { decidedPartId: "p2" } }));
+  });
+
+  test("a technician, an inactive reviewer and a non-member cannot approve", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("tech"), { decision: { actorUid: "tech", observationActorUid: "tech" } }));
+    await assertFails(batchOf(as("revgone"), { decision: { actorUid: "revgone" } }));
+    await assertFails(batchOf(as("gone"), { decision: { actorUid: "gone" } }));
+    await assertFails(batchOf(as("stranger"), { decision: { actorUid: "stranger" } }));
+  });
+
+  test("self-approval is denied even for a reviewer, and a forged observationActorUid does not help", async () => {
+    await seedApproval({ obsActor: "rev" });
+    await assertFails(batchOf(as("rev"), { decision: { observationActorUid: "rev" } }));
+    await assertFails(batchOf(as("rev"), { decision: { observationActorUid: "tech" } }));
+  });
+
+  test("a forged observationActorUid is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { decision: { observationActorUid: "rev2" } }));
+  });
+
+  test("a missing observation is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { decision: { opId: "no-such-op" } }));
+  });
+
+  test("a part that exists only in an older catalog version is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { decision: { decidedPartId: "p0" }, item: { partId: "p0" } }));
+    await assertFails(batchOf(as("rev"), { decision: { decidedPartId: "unknown" }, item: { partId: "unknown" } }));
+    await assertFails(batchOf(as("rev"), { decision: { catalogVersion: "v0" } }));
+  });
+
+  test("a wrong stale flag is denied in both directions", async () => {
+    await seedApproval({ obsBase: 5 });
+    await assertFails(batchOf(as("rev"), { decision: { stale: false } }));
+    await env.clearFirestore();
+    await seedApproval({ obsBase: 7 });
+    await assertFails(batchOf(as("rev"), { decision: { stale: true } }));
+  });
+
+  test("a forged actorUid, or decidedAt not equal to the request time, is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { decision: { actorUid: "rev2" } }));
+    await assertFails(batchOf(as("rev"), { decision: { decidedAt: Timestamp.fromDate(new Date(2020, 0, 1)) } }));
+  });
+
+  test("decision ids must be 32 lowercase hex characters", async () => {
+    await seedApproval();
+    for (const id of ["Z".repeat(32), "a".repeat(31), "a".repeat(33), "A".repeat(32)]) {
+      if (!id) continue;
+      await assertFails(batchOf(as("rev"), { id }));
+    }
+  });
+
+  test("a decision cannot be updated or deleted, and its id cannot be used twice", async () => {
+    await seedApproval();
+    const db = as("rev");
+    await assertSucceeds(batchOf(db));
+    await assertFails(updateDoc(decisionRef(db), { stale: true }));
+    await assertFails(deleteDoc(decisionRef(db)));
+    await assertFails(setDoc(decisionRef(db), decisionData()));
+    // The same batch replayed after success: the id exists, and the item is already at 8.
+    await assertFails(batchOf(db));
+    assert.equal((await getDoc(itemRef(db))).data().revision, 8);
+  });
+
+  test("an item update that touches catalogVersion or any other key is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { item: { catalogVersion: "v0" } }));
+    await assertFails(batchOf(as("rev"), { item: { extra: 1 } }));
+  });
+
+  test("a decision with an extra or missing key is denied", async () => {
+    await seedApproval();
+    await assertFails(batchOf(as("rev"), { decision: { note: "x" } }));
+    const db = as("rev");
+    const { decidedAt: _decidedAt, ...noTime } = decisionData();
+    const batch = writeBatch(db);
+    batch.set(decisionRef(db), noTime);
+    batch.update(itemRef(db), itemUpdate());
+    await assertFails(batch.commit());
+  });
+
+  test("an item update without a decision cannot be used to edit other fields", async () => {
+    await seedApproval();
+    await assertFails(updateDoc(itemRef(as("rev")), { revision: 8, partId: "p1", lastDecisionId: ID, state: "DECIDED" }));
+    await assertFails(updateDoc(itemRef(as("tech")), { revision: 8 }));
+    await assertFails(setDoc(doc(as("rev"), `workspaces/${WID}/items/new-item`), { revision: 0, catalogVersion: "v1" }));
+  });
+
+  test("two reviewers approving the same item and revision at once: exactly one wins, the other gets revision", async () => {
+    for (let round = 1; round <= 3; round++) {
+      await env.clearFirestore();
+      await seedApproval();
+      const args = who => ({ db: as(who), uid: who, wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 });
+      const results = await Promise.allSettled([approve(args("rev")), approve(args("rev2"))]);
+      const won = results.filter(r => r.status === "fulfilled");
+      const lost = results.filter(r => r.status === "rejected");
+      assert.equal(won.length, 1, `round ${round}: exactly one approval succeeds`);
+      assert.equal(lost.length, 1);
+      assert.equal(lost[0].reason.reason, "revision");
+      assert.equal(lost[0].reason.currentRevision, 8);
+      await decisions();
+      assert.equal(approvalDecisions, 1, `round ${round}: exactly one decision`);
+      assert.equal((await getDoc(itemRef(as("rev")))).data().revision, 8);
+    }
+  });
+
+  test("two reviewers choosing different parts at once: one decision, the other gets revision", async () => {
+    await seedApproval();
+    const args = (who, part) => ({ db: as(who), uid: who, wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: part, expectedItemRevision: 7 });
+    const results = await Promise.allSettled([approve(args("rev", "p1")), approve(args("rev2", "p2"))]);
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+    assert.equal(results.find(r => r.status === "rejected").reason.reason, "revision");
+    await decisions();
+    assert.equal(approvalDecisions, 1);
+  });
+
+  test("lost ack: approving again with the same arguments returns the same decision and changes nothing", async () => {
+    await seedApproval();
+    const args = { db: as("rev"), uid: "rev", wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 };
+    const first = await approve(args);
+    const second = await approve(args);
+    assert.equal(first.receipt, false);
+    assert.equal(second.receipt, true);
+    assert.equal(second.decisionId, first.decisionId);
+    assert.equal(second.decisionId, await commandIdFor(args));
+    await decisions();
+    assert.equal(approvalDecisions, 1);
+    const item = (await getDoc(itemRef(as("rev")))).data();
+    assert.equal(item.revision, 8);
+    assert.equal(item.lastDecisionId, first.decisionId);
+  });
+
+  test("lost ack in flight: the commit lands, the reply is lost, the retry finds its own decision", async () => {
+    await seedApproval();
+    let lost = true;
+    const { runTransaction } = await import("firebase/firestore");
+    const run = async (db, work) => {
+      const result = await runTransaction(db, work);
+      if (lost) { lost = false; throw Object.assign(new Error("reply lost"), { code: "unavailable" }); }
+      return result;
+    };
+    const result = await approve({ db: as("rev"), uid: "rev", wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 },
+      { run, sleep: async () => {} });
+    assert.equal(result.receipt, true);
+    await decisions();
+    assert.equal(approvalDecisions, 1);
+    assert.equal((await getDoc(itemRef(as("rev")))).data().revision, 8);
+  });
+
+  test("approve() refuses self-approval and a stale observation without confirmation, and records stale when confirmed", async () => {
+    await seedApproval({ obsBase: 5 });
+    const base = { db: as("rev"), uid: "rev", wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 };
+    await assert.rejects(approve(base), error => error.reason === "stale" && error.baseRevision === 5 && error.currentRevision === 7);
+    await decisions();
+    assert.equal(approvalDecisions, 0);
+    const done = await approve({ ...base, confirmStale: true });
+    assert.equal(done.decision.stale, true);
+    assert.equal((await getDoc(decisionRef(as("rev"), done.decisionId))).data().stale, true);
+  });
+
+  test("approve() by the observation's own author fails with self and by a technician with permission-denied", async () => {
+    await seedApproval({ obsActor: "rev" });
+    await assert.rejects(approve({ db: as("rev"), uid: "rev", wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 }), error => error.reason === "self");
+    await env.clearFirestore();
+    await seedApproval({ obsActor: "rev2" });
+    await assert.rejects(approve({ db: as("tech"), uid: "tech", wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 }), error => error.code === "permission-denied");
   });
 });

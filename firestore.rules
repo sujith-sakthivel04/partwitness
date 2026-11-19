@@ -30,6 +30,11 @@ service cloud.firestore {
       return get(memberPath(wid)).data.role in ['technician', 'reviewer'];
     }
 
+    // Reviewers (and admins) may approve. Shares the member get() with active(): 1 call.
+    function isReviewer(wid) {
+      return active(wid) && get(memberPath(wid)).data.role in ['reviewer', 'admin'];
+    }
+
     function isStr(v, max) {
       return v is string && v.size() <= max;
     }
@@ -72,6 +77,31 @@ service cloud.firestore {
       allow get: if request.auth != null;
     }
 
+    function validDecision(wid, itemId, decisionId, item, itemAfter) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['opId', 'decidedPartId', 'catalogVersion', 'fromRevision', 'toRevision',
+                'actorUid', 'observationActorUid', 'stale', 'decidedAt'])
+        && d.keys().hasAll(['opId', 'decidedPartId', 'catalogVersion', 'fromRevision', 'toRevision',
+                'actorUid', 'observationActorUid', 'stale', 'decidedAt'])
+        // Ids are used inside document paths below, so they must be path-safe.
+        && d.opId is string && d.opId.matches('^[A-Za-z0-9_-]{1,64}$')
+        && d.decidedPartId is string && d.decidedPartId.matches('^[A-Za-z0-9_-]{1,64}$')
+        && d.fromRevision is int && d.toRevision is int && d.stale is bool
+        && d.actorUid == request.auth.uid
+        && d.decidedAt == request.time
+        && d.fromRevision == item.revision                 // the item as it is before this batch
+        && d.toRevision == d.fromRevision + 1
+        && itemAfter.revision == d.toRevision              // and as it will be after it
+        && itemAfter.lastDecisionId == decisionId
+        && itemAfter.partId == d.decidedPartId
+        && d.catalogVersion == item.catalogVersion
+        && exists(/databases/$(database)/documents/workspaces/$(wid)/catalogVersions/$(item.catalogVersion)/parts/$(d.decidedPartId))
+        // A missing observation errors, which denies.
+        && get(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/observations/$(d.opId)).data.actorUid != request.auth.uid
+        && d.observationActorUid == get(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/observations/$(d.opId)).data.actorUid
+        && d.stale == (get(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/observations/$(d.opId)).data.baseRevision < d.fromRevision);
+    }
+
     match /workspaces/{wid} {
 
       // A user can fetch only their own member doc. No list.
@@ -104,8 +134,33 @@ service cloud.firestore {
       match /items/{itemId} {
         allow read: if active(wid);
 
-        match /decisions/{d} {
+        // Approval. The only client change to an item: revision +1, the decided part, the id of
+        // the decision written in the SAME batch, and state DECIDED. catalogVersion is untouchable.
+        // get-family calls on this document: member get (1) + exists(decision) (1)
+        // + existsAfter(decision) (1) = 3.
+        allow update: if isReviewer(wid)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['revision', 'partId', 'lastDecisionId', 'state'])
+          && request.resource.data.revision == resource.data.revision + 1
+          && request.resource.data.state == 'DECIDED'
+          && request.resource.data.lastDecisionId is string
+          && !exists(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/decisions/$(request.resource.data.lastDecisionId))
+          && existsAfter(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)/decisions/$(request.resource.data.lastDecisionId));
+
+        // A decision is the receipt for one approval. Its id is the commandId (32 hex characters),
+        // so a second decision with the same id is an update and is denied: one decision per
+        // commandId. No update, no delete: decisions are immutable.
+        // get-family calls on this document: member get (1) + get(item) (1) + getAfter(item) (1)
+        // + exists(part) (1) + get(observation) (1) = 5. A full approval batch (decision + item)
+        // is 5 + 3 = 8, within the 10 per document and 20 per batch limits.
+        match /decisions/{decisionId} {
           allow read: if active(wid);
+
+          allow create: if isReviewer(wid)
+            && decisionId.matches('^[0-9a-f]{32}$')
+            && validDecision(wid, itemId, decisionId,
+                 get(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)).data,
+                 getAfter(/databases/$(database)/documents/workspaces/$(wid)/items/$(itemId)).data);
         }
 
         match /observations/{opId} {
