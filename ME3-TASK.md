@@ -1,70 +1,153 @@
-# M-E3 task: demo-join hardening and the approval callable
+# M-E3 task: run on the free Spark plan (no Cloud Functions), with rules-enforced join and approval
 
-Read CLAUDE.md first. Its invariants and process rules apply. Do this after M-E2.1 is merged. Report goes to `ME3-REPORT.md`.
+Read CLAUDE.md first. Its invariants and process rules apply. Do this after M-E2.1 is merged. Report goes to `ME3-REPORT.md`. This version replaces the earlier ME3-TASK.md, which used callables.
 
-Spec sources: "Phase 3.4", "App Check and identity", "Approval callable" and "Offline conflict matrix" (spec pages 13–18). Where this file and the spec differ, this file wins, and the report says so.
+## Why this changed
+The project stays on the free **Spark** plan:
+- Cloud Functions can't be deployed on Spark.
+- Linking a billing account (Blaze) moves *all* Gemini Developer API usage to pay-as-you-go, and that may need prepayment. The cloud second opinion would stop being free.
+- On Spark the project can't be billed at all. Quotas just stop service, which is the strongest budget guard we can have.
 
-## Context
-M-E2.1 made sign-in anonymous with self-join through `joinDemoWorkspace`. Two consequences:
-- Anyone can create unlimited uids, so the per-uid rate limit alone doesn't limit abuse.
-- Anyone can become a reviewer, and one browser can switch roles. The approval callable must therefore enforce separation of duties itself.
+So **no Cloud Functions.** Every server-side rule lives in `firestore.rules` and is proven with emulator tests. Nothing in Spec Phase 3.4 changes: observations are append-only, and an item changes only through one revision-checked, atomic write that leaves an immutable decision behind. The enforcement point moves from an attested callable to security rules, and the report says so.
 
-## Item 0. Harden `joinDemoWorkspace` (server)
-1. **A revoked member can't rejoin (bug).** Today the transaction always writes `active: true`, so revoking a member is undone by calling join again. Inside the transaction, read the member doc first. If it exists with `active != true`, throw `permission-denied` ("Access removed for this session.") and write nothing, not even the rate-limit counter. Write a test.
-2. **Kill switch.** Read `config/demo` in the transaction. If it's missing, or `joinOpen !== true`, throw `failed-precondition` ("The demo is closed."). Fail closed. This applies to role switches too.
-3. **Global cap.** `config/demo.maxMembers` is an int, and `config/demoStats.memberCount` is a counter. Increment it in the same transaction, but **only** when the member doc is newly created. A role switch by an existing active member doesn't count and is allowed at the cap. A new member at or over the cap gets `resource-exhausted` ("The demo is full.").
-4. Keep the role switch: an existing active member may change role, and the write keeps `active: true`.
-5. Both seed scripts write `config/demo = { joinOpen: true, maxMembers: 200 }`. Neither touches `config/demoStats` if it already exists.
-6. Rules: `config/**` stays client-inaccessible under the default deny. Add a rules test case that proves it.
-7. Map the new errors in `web/session.js`. "The demo is closed." and "The demo is full." are shown as they are. "Access removed" goes to the `inactive` state.
+## Item 0. Remove the functions codebase
+- `git rm -r functions/`. Remove the `functions` block and the functions emulator from `firebase.json`. Drop `functions` from `npm run emulators` and from the `npm test` chain.
+- In `web/session.js` (from M-E2.1), replace the callable `join` dependency with direct Firestore writes (item 1). Delete the callable error mapping and the emulator App Check workaround from M-E2.1 item 3, if one was added. Restore `app-check.js` to its pre-M-E2.1 behaviour in real mode. Keep the injected-dependency design.
 
-## Item 1. Shared canonical hash in functions
-The callable hashes its arguments the same way the web client does (spec: SHA-256 over canonical JSON, sorted keys). Add `functions/canonical.js` (the same algorithm as `web/outbox/hash.js`), and a functions test that runs **every** vector in `contracts/canonical-vectors.json` against it, including the reject vectors, so the two implementations can't drift. Don't import web code from functions.
+## Item 1. Self-join in rules (demo workspace only)
+Add to `firestore.rules`:
+```
+function demoOpen() {
+  return get(/databases/$(database)/documents/config/demo).data.joinOpen == true;
+}
+match /config/demo { allow get: if request.auth != null; }   // client shows "closed" up front
 
-## Item 2. `approve` callable (`functions/approve.js`, exported from `functions/index.js`)
-Options: `onCall({ enforceAppCheck: true, consumeAppCheckToken: true }, …)`. The handler also refuses a request without `request.app`, like join does.
+match /workspaces/{wid}/members/{uid} {
+  allow get: if request.auth != null && request.auth.uid == uid;          // unchanged
+  allow create: if wid == 'demo' && request.auth != null && request.auth.uid == uid && demoOpen()
+    && request.resource.data.keys().hasOnly(['active', 'role', 'source'])
+    && request.resource.data.keys().hasAll(['active', 'role', 'source'])
+    && request.resource.data.active == true
+    && request.resource.data.role in ['technician', 'reviewer']
+    && request.resource.data.source == 'self-join';
+  allow update: if wid == 'demo' && request.auth != null && request.auth.uid == uid && demoOpen()
+    && resource.data.active == true
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+    && request.resource.data.role in ['technician', 'reviewer'];
+}
+```
+Properties to test:
+- A revoked member can't rejoin. Create on an existing doc is an update, and update needs `active == true`.
+- Nobody can self-assign `admin`, join another workspace, or write another uid's doc.
+- With the kill switch closed or `config/demo` missing, join and role switch are both denied. This fails closed.
+- `config` isn't writable by clients, and nothing under `config` except `demo` is readable.
 
-Arguments: `{ wid, itemId, opId, decidedPartId, expectedItemRevision, commandId, confirmStale }`.
-- Validate before any read. `wid`, `itemId`, `opId`, `decidedPartId` match `^[A-Za-z0-9_-]{1,64}$`. `commandId` matches `^[0-9a-f]{32}$`. `expectedItemRevision` is a safe int ≥ 0. `confirmStale` is a boolean. Unknown keys → `invalid-argument`.
-- `hash = sha256(canonical(args))` over all seven fields.
+Client (`session.js`):
+- Join is `setDoc(member, { active: true, role, source: 'self-join' })`. A role switch is `updateDoc(member, { role })`.
+- Read `config/demo` before showing the join buttons. When it's closed, show "The demo is closed." with no buttons.
+- `permission-denied` on join → "Could not join the demo." The `inactive` state still comes from the member listener.
 
-One transaction, all reads before writes:
-1. `member = workspaces/{wid}/members/{uid}`. It must exist, with `active == true` and `role in ['reviewer', 'admin']`. Otherwise `permission-denied`.
-2. `receipt = workspaces/{wid}/receipts/{uid}_{commandId}`. If it exists, return it when `receipt.hash == hash`; otherwise `already-exists`. A double click returns the same receipt and writes nothing.
-3. `item`. If missing, `not-found`. If `item.revision != expectedItemRevision`, `failed-precondition` with details `{ reason: 'revision', currentRevision }`.
-4. `obs = items/{itemId}/observations/{opId}`. If missing, `not-found`.
-5. **No self-approval.** If `obs.actorUid == uid`, `permission-denied` ("You can't approve your own observation.").
-6. **Stale evidence.** If `obs.baseRevision < item.revision` and `confirmStale !== true`, `failed-precondition` with details `{ reason: 'stale', baseRevision, currentRevision }`. This enforces the spec's "re-confirm against rev 8" on the server.
-7. `part = catalogVersions/{item.catalogVersion}/parts/{decidedPartId}`. If missing, `not-found` with details `{ reason: 'part' }`. This uses the item's current catalog version, not the observation's (conflict matrix: catalog changed while offline).
-8. Writes:
-   - `decisions/{decisionId}` with an auto id: `{ opId, decidedPartId, fromRevision, toRevision, actorUid, observationActorUid, decidedAt: serverTimestamp, stale: obs.baseRevision < item.revision }`
-   - item: `{ revision: +1, partId, lastDecisionId, state: 'DECIDED' }`
-   - receipt: `{ hash, decisionId, toRevision, result: 'APPROVED', createdAt }`
+Seeds: both seed scripts write `config/demo = { joinOpen: true }`.
 
-Return `{ decisionId, toRevision, result }`. Keep every error message free of document contents.
+Dropped on Spark: the per-uid rate limit and the global member cap (they need a server). Abuse is bounded by App Check enforcement, the kill switch and Spark's hard quotas. Record that in the report.
 
-## Item 3. Web client wrapper (`web/approve.js`)
-- `httpsCallable(functions, "approve", { limitedUseAppCheckTokens: true })`.
-- **`commandId` is deterministic:** the first 32 hex characters of `payloadHash`-style SHA-256 over canonical `{ wid, itemId, opId, decidedPartId, expectedItemRevision, confirmStale }`. A double click, a retry after a lost ack, or a reload then reuses the same command and gets the original receipt. A new approval of the same item always has a different `expectedItemRevision`, so it gets a new id.
-- Retries: on `unavailable` or `deadline-exceeded`, retry up to 3 times with the same `commandId`, using the existing backoff helper. On an attestation failure (`isAppCheckRejection`), refresh the token once and retry, then show `appCheckRejectionStatus` (spec p.17). Never retry `permission-denied`, `failed-precondition`, `not-found` or `already-exists`.
-- Map results to UI text for E4: approved; "Item changed to revision N. Review again?" (`revision`); "Based on revision N · current is M. Confirm against the current revision." (`stale`); "You can't approve your own observation."; "Only reviewers can approve."
-- No UI in this milestone beyond what tests need. E4 builds the reviewer desk on this wrapper.
+## Item 2. Approval as one rules-checked transaction
+The decision doc **is** the receipt. Its id is the deterministic `commandId`:
+`commandId` = first 32 hex characters of SHA-256 over canonical JSON `{ wid, itemId, opId, decidedPartId, expectedItemRevision }`. Reuse `web/outbox/hash.js`; don't write a second implementation.
 
-## Item 4. Tests
-Functions tests run under the Firestore emulator, like `joinDemoWorkspace.test.js`:
-- join: revoked member can't rejoin and writes nothing; kill switch closed or missing; cap reached for a new member; role switch at the cap allowed; counter increments only on create.
-- approve: the happy path writes a decision, item revision +1 and a receipt. A replay with the same args returns the same receipt and the revision is still +1 only. The same commandId with different args → `already-exists`. A wrong revision → details carry `currentRevision`. Technician role, inactive member, non-member, other workspace → `permission-denied`. Self-approval → `permission-denied`, nothing written. Stale without `confirmStale` → `stale`; with it → approved and `decision.stale == true`. Missing item, observation or part → `not-found`. A part present only in the observation's old catalog version → `not-found`. Bad args (each field, and an extra key) → `invalid-argument`, with no reads. Missing `request.app` → refused.
-- **Concurrency:** two `approve` calls by two reviewers on the same item and revision, run with `Promise.allSettled`. Exactly one succeeds, the other gets `failed-precondition` `revision`, and there's exactly one decision. Run it 3 times in a row and report.
-- canonical: every vector in `contracts/canonical-vectors.json`.
-- web `approve.test.js`, with a fake callable: deterministic commandId (the same inputs give the same id, a changed field gives a new id), retry with the same id on `unavailable`, no retry on the listed codes, the attestation refresh-once path, and the message mapping.
-- Rules: a client can't read or write `receipts`, `decisions` (write) or `config`. The existing cases still pass.
+### Rules
+```
+function isReviewer(wid) {
+  return active(wid) && get(memberPath(wid)).data.role in ['reviewer', 'admin'];
+}
+
+match /items/{itemId} {
+  allow update: if isReviewer(wid)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision', 'partId', 'lastDecisionId', 'state'])
+    && request.resource.data.revision == resource.data.revision + 1
+    && request.resource.data.state == 'DECIDED'
+    && !exists(<decisions>/$(request.resource.data.lastDecisionId))       // must be new
+    && existsAfter(<decisions>/$(request.resource.data.lastDecisionId));  // and written in this batch
+
+  match /decisions/{decisionId} {
+    allow read: if active(wid);                                            // unchanged
+    allow create: if isReviewer(wid)
+      && decisionId.matches('^[0-9a-f]{32}$')
+      && <keys exactly: opId, decidedPartId, catalogVersion, fromRevision, toRevision,
+          actorUid, observationActorUid, stale, decidedAt>
+      && d.actorUid == request.auth.uid
+      && d.decidedAt == request.time
+      && d.fromRevision == item.revision                    // get(item): state before the batch
+      && d.toRevision == d.fromRevision + 1
+      && itemAfter.revision == d.toRevision                 // getAfter(item)
+      && itemAfter.lastDecisionId == decisionId
+      && itemAfter.partId == d.decidedPartId
+      && d.catalogVersion == item.catalogVersion
+      && exists(<catalogVersions>/$(item.catalogVersion)/parts/$(d.decidedPartId))
+      && obs.actorUid != request.auth.uid                   // get(observation); missing → deny
+      && d.observationActorUid == obs.actorUid
+      && d.stale == (obs.baseRevision < d.fromRevision);
+  }
+}
+```
+Write the real rules from this outline. Report the `get`/`exists`/`getAfter`/`existsAfter` count per document and for the whole batch. Stay within the documented limits.
+
+What this guarantees on the server, whatever the client sends:
+- only an active reviewer approves
+- no self-approval
+- the item moves exactly +1, and only together with a new matching decision
+- the decided part exists in the item's *current* catalog version
+- staleness is recorded truthfully
+- decisions are immutable
+
+### Client: `web/approve.js`
+Use `runTransaction(db, async tx => …)`. Reviewers must be online to approve; show "Approving needs a connection" when offline.
+1. Read `decisions/{commandId}`. If it exists with the same `opId`, `decidedPartId` and `fromRevision == expectedItemRevision`, return it as the receipt. This is the lost-ack or double-click path, and it writes nothing. If it exists with different values, fail with `already-exists`.
+2. Read the item. If `revision != expectedItemRevision`, fail with `{ reason: 'revision', currentRevision }`.
+3. Read the observation. If `actorUid == uid`, fail with `self`. If `baseRevision < item.revision` and the caller didn't pass `confirmStale: true`, fail with `{ reason: 'stale', baseRevision, currentRevision }`. This confirmation is checked in the UI; the rules only require that `stale` is recorded truthfully.
+4. `tx.set(decision)`, `tx.update(item)`.
+
+Retries: on `unavailable` or `deadline-exceeded`, retry up to 3 times with the same `commandId`, using the existing backoff helper. Step 1 makes a retry after a commit that did succeed safe. Never retry `permission-denied` or the reasons above.
+
+Message mapping, used by E4: approved; "Item changed to revision N. Review again?"; "Based on revision N · current is M. Confirm against the current revision."; "You can't approve your own observation."; "Only reviewers can approve."
+
+Replay protection: the spec used limited-use App Check tokens on the callable. Here a replayed write can't apply twice, because the revision check and the create-only decision id make it fail. Say this in the report.
+
+## Item 3. Tests
+Rules (`web/rules.test.js`), adding to the existing cases without changing them:
+- **Join:** create allowed; extra key, `admin`, `active: false`, wrong source, another uid, another workspace denied; role switch allowed; switch that touches `active` or `source` denied; a revoked member re-creating or updating denied; kill switch closed or `config/demo` missing denied for both; `config` writes denied; `config/other` read denied.
+- **Approve, allowed:** a batch of decision + item.
+- **Approve, denied:**
+  - decision alone; item update alone
+  - item +2
+  - mismatched `lastDecisionId` or `partId`
+  - technician; inactive member; self-approval
+  - missing observation; a part only in the old catalog version
+  - `stale` reported wrongly either way
+  - forged `actorUid`; `decidedAt` not equal to the request time
+  - a non-hex or wrong-length decision id
+  - update or delete of a decision
+  - an item update that touches `catalogVersion`
+- **Concurrency:** two reviewers' `approve()` on the same item and revision with `Promise.allSettled`. Exactly one succeeds, the other gets `revision`, and there's exactly one decision. Run it 3 times and report.
+- **Lost ack:** commit, then call `approve()` again with the same args. It returns the same decision and the item is still +1 only.
+
+Web unit tests (`approve.test.js`, `session.test.js`, with fakes):
+- deterministic commandId
+- retry with the same id
+- no retry on the listed failures
+- message mapping
+- join and role switch use `setDoc` / `updateDoc`
+- closed demo hides the buttons
 
 `npm test` must pass. Report the counts verbatim. Commit only with `&&` after a passing test run, never `;`.
 
 ## Out of scope
-- Reviewer desk UI (E4), hosting and App Check setup in the console (M-F), Android.
-- A dedicated service account for the callable (spec p.16). Instead, add it to the report's manual steps: create `approver@<project>` with only `roles/datastore.user`, then set `serviceAccount` on the `approve` function at deploy.
+Reviewer desk UI (E4), hosting and App Check console setup (M-F), Android, and the Windows `emulators:exec` exit code.
 
-## Report must also include
-- The `get()`/read count of the approval transaction.
-- Any place where the code differs from the spec's pseudocode, and why.
+## Manual steps for the user (list at the end of the report)
+1. Stay on Spark. Don't link a billing account.
+2. Enable the **Anonymous** sign-in provider.
+3. `firebase deploy --only firestore:rules --project <id>`.
+4. `gcloud auth application-default login`, then `npm run seed:project -- --project <id> --yes`. This also writes `config/demo`.
+5. App Check: register the web app with **reCAPTCHA Enterprise**. It works on Spark, with 4 score levels. Turn on Firestore enforcement only after the hosted build verifies.
+6. To close the demo, set `config/demo.joinOpen = false` in the console.
