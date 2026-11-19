@@ -74,3 +74,31 @@ nav#app-nav a[aria-current="page"] { font-weight: 700; text-decoration: underlin
 .card .reason { color: #5b4a00; }
 .card .crop img { max-width: 100%; }
 .chip-stale { color: #5b4a00; background: #fff1c2; }
+
+/* Polish: focus, chips, touch targets, narrow screens. System fonts only, so the page works offline. */
+a:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, button:focus-visible {
+  outline: 3px solid #175444; outline-offset: 2px; border-radius: 3px;
+}
+a, summary { cursor: pointer; }
+select, input[type="text"], input:not([type]) { font: inherit; min-height: 2.5rem; padding: 0.35rem 0.5rem; border: 1px solid #79968a; border-radius: 5px; background: #fff; color: inherit; }
+.chip { display: inline-block; font-size: 0.85rem; line-height: 1.3; }
+.chip-engine { color: #1d3c6b; background: #e6eefb; }
+.chip-match { color: #145748; background: #e7f2eb; }
+.chip-decided { color: #174c1c; background: #e3f4e4; }
+.chip-role { color: #3c2a63; background: #eee8fa; font-weight: 600; }
+.chip-stale { color: #5b4a00; background: #fff1c2; font-weight: 600; }
+.chip.rejected { color: #842a23; background: #fff2ef; }
+.card h4 { margin: 0.8rem 0 0.3rem; font-size: 0.9rem; }
+.card dl.fields { border-block: 1px solid #e0e7e3; margin: 0.5rem 0; padding: 0.4rem 0; }
+.card .result { min-height: 1.4em; margin: 0.5rem 0 0; font-weight: 600; }
+.card details { margin-top: 0.6rem; }
+.card details summary { padding: 0.4rem 0; font-weight: 600; }
+.desk label.field { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+@media (max-width: 720px) {
+  button { min-height: 2.75rem; }
+  .card .candidates li { flex-direction: column; align-items: stretch; }
+  .card .candidates li button { width: 100%; }
+  nav#app-nav { gap: 0.5rem 1rem; }
+  .actions button { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; transition: none; animation: none; } }
