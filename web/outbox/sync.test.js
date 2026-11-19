@@ -10,6 +10,7 @@ import { createFirestoreTransport } from "./firestore-transport.js";
 import { payloadHash } from "./hash.js";
 import { buildObservation, isStale, promptVersion } from "./observation.js";
 import { createIdbBackend, createMemoryBackend, createOutbox } from "./store.js";
+import { chipText } from "./chips.js";
 import { LEASE_MS, REASONS, backoffDelay, createSyncWorker } from "./sync.js";
 
 const WID = "demo";
@@ -330,6 +331,51 @@ describe("sync worker", () => {
     const row = await outbox.get("op-o");
     assert.equal(row.state, "REJECTED");
     assert.equal(row.reason, "invalid-argument");
+  });
+
+  test("a quota failure is REJECTED with a clear reason, kept on the device, and not retried in a loop", async () => {
+    await seed();
+    const transport = transportFor("tech", { beforeGet: () => { throw Object.assign(new Error("Quota exceeded for secret project"), { code: "resource-exhausted" }); } });
+    const backend = createMemoryBackend();
+    const { outbox, worker, clock } = setup({ transport, backend });
+    await outbox.enqueue(await makeRow("op-q"));
+    await worker.run();
+    const row = await outbox.get("op-q");
+    assert.equal(row.state, "REJECTED");
+    assert.equal(row.reason, "the free daily limit was reached");
+    assert.equal(chipText(row), "Not synced: the free daily limit was reached. Kept on this device.");
+    assert.ok(!JSON.stringify(row).includes("secret"));
+    assert.equal(row.observation.manufacturer, "ACME", "local data is kept");
+    const calls = transport.calls.get;
+    clock.t += 10 * 60_000;
+    await worker.run();
+    await worker.run();
+    assert.equal(transport.calls.get, calls, "no retry loop");
+    // Later, with quota back, Retry works.
+    const healthy = setup({ backend, clock });
+    await outbox.retryNow("op-q");
+    await healthy.worker.run();
+    assert.equal((await outbox.get("op-q")).state, "SYNCED");
+  });
+
+  test("the chips tell the truth for each outcome", async () => {
+    await seed({ active: false });
+    const denied = setup();
+    await denied.outbox.enqueue(await makeRow("op-chip1"));
+    await denied.worker.run();
+    assert.equal(chipText(await denied.outbox.get("op-chip1")), "Not synced: access removed. Kept on this device.");
+
+    await env.clearFirestore();
+    await seed();
+    const transient = setup({ transport: transportFor("tech", { beforeGet: () => { throw unavailable(); } }) });
+    await transient.outbox.enqueue(await makeRow("op-chip2"));
+    await transient.worker.run();
+    assert.equal(chipText(await transient.outbox.get("op-chip2")), "Saved on this device", "a failed attempt keeps the truthful chip");
+
+    const rules = setup();
+    await rules.outbox.enqueue(await makeRow("op-chip3", { cropBytes: new Uint8Array(204_800) }));
+    await rules.worker.run();
+    assert.equal(chipText(await rules.outbox.get("op-chip3")), "Not synced: the server rejected this observation. Kept on this device.");
   });
 
   test("the cross-tab lock: a pass does not run when another tab holds the lock", async () => {

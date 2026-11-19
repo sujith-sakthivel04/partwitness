@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { MESSAGES, createSession, describeError, describeState } from "./session.js";
+import { MESSAGES, createSession, describeError, describeListenerError, describeState } from "./session.js";
 
 const flush = () => new Promise(setImmediate);
 const APP_CHECK = "This device couldn't verify. Draft saved on this device.";
@@ -380,5 +380,59 @@ describe("errors", () => {
 
   test("describeState rejects an unknown state", () => {
     assert.throws(() => describeState({ kind: "nope" }, "demo"), TypeError);
+  });
+});
+
+describe("quota and listener failures", () => {
+  const QUOTA = "The free daily limit was reached. Try again tomorrow.";
+
+  test("resource-exhausted maps to the daily-limit message, ahead of every other rule", () => {
+    assert.equal(describeError({ code: "resource-exhausted" }, { online: true }), QUOTA);
+    assert.equal(describeError({ code: "resource-exhausted" }, { online: false }), QUOTA);
+    assert.equal(describeError({ code: "resource-exhausted", message: "secret" }, { isAppCheckRejection: () => true, appCheckMessage: "app check" }), QUOTA);
+    assert.equal(MESSAGES.quota, QUOTA);
+  });
+
+  test("a join that hits the quota shows the message, keeps the buttons usable and is not retried", async () => {
+    const h = harness();
+    h.user("u1");
+    h.member(null);
+    h.joinResult = () => Promise.reject(Object.assign(new Error("raw"), { code: "resource-exhausted" }));
+    await h.session.join("technician");
+    assert.equal(h.session.describe().text, QUOTA);
+    assert.deepEqual(h.session.describe().buttons.map(b => b.disabled), [false, false]);
+    assert.equal(h.joinCalls.length, 1);
+  });
+
+  test("a failing member or config/demo listener shows its message instead of a silent state", () => {
+    const h = harness();
+    h.user("u1");
+    h.members.at(-1).onError({ code: "resource-exhausted" });
+    assert.equal(h.session.state.kind, "error");
+    assert.equal(h.session.state.message, QUOTA);
+    const g = harness();
+    g.user("u1");
+    g.demoWatchers.at(-1).onError({ code: "unavailable" });
+    assert.equal(g.session.state.message, "Joining needs a connection. Saved observations stay on this device.");
+  });
+
+  test("listener errors always become a sentence, with codes only", () => {
+    assert.equal(describeListenerError({ code: "resource-exhausted" }), QUOTA);
+    assert.equal(describeListenerError({ code: "permission-denied" }), "You no longer have access to this data.");
+    assert.equal(describeListenerError({ code: "unavailable" }), "Lost the connection while loading. Retry when you are back online.");
+    assert.equal(describeListenerError({ code: "deadline-exceeded" }), "Lost the connection while loading. Retry when you are back online.");
+    assert.equal(describeListenerError({ code: "failed-precondition", message: "needs an index: secret" }), "Could not load: failed-precondition");
+    assert.equal(describeListenerError(null), "Could not load: unknown");
+  });
+
+  test("access removed and a closed demo are plain statements with no join buttons", () => {
+    const h = harness();
+    h.user("u1");
+    h.member({ active: false, role: "technician" });
+    assert.deepEqual(h.session.describe(), { text: "Access removed for this session.", buttons: [] });
+    const g = harness({ demo: false });
+    g.user("u1");
+    g.member(null);
+    assert.deepEqual(g.session.describe(), { text: "The demo is closed.", buttons: [] });
   });
 });

@@ -6,6 +6,9 @@
 // Listeners exist only while the session is an active reviewer, and only for the selected
 // item's observations, decisions and catalog-version parts (Spark read quota).
 import { buildReviewModel } from "./review-model.js";
+import { describeListenerError } from "./session.js";
+
+export { describeListenerError };
 
 export const DESK_TEXT = Object.freeze({
   loading: "Checking sign-in…",
@@ -22,20 +25,20 @@ export const DESK_TEXT = Object.freeze({
   noCrop: "No crop shared.",
 });
 
-// A listener failed. Always a sentence, never a blank screen. Codes only, never server text.
-export function describeListenerError(error) {
-  const code = error?.code;
-  if (code === "resource-exhausted") return "The free daily limit was reached. Try again tomorrow.";
-  if (code === "permission-denied") return "You no longer have access to this data.";
-  if (code === "unavailable" || code === "deadline-exceeded") return "Lost the connection while loading. Retry when you are back online.";
-  return `Could not load: ${typeof code === "string" ? code : "unknown"}`;
-}
-
 // Where the session leaves the desk: reviewer (listeners on), or a reason to show instead.
 export function accessFor(sessionState) {
   const base = sessionState?.kind === "error" ? sessionState.base : sessionState;
   if (base?.kind === "member") return base.role === "reviewer" ? "reviewer" : "technician";
   return base?.kind ?? "loading";
+}
+
+// Keeps the desk's online flag in step with the browser. Returns a function that stops listening.
+export function bindNetwork(target, desk) {
+  const online = () => desk.setOnline(true);
+  const offline = () => desk.setOnline(false);
+  target.addEventListener("online", online);
+  target.addEventListener("offline", offline);
+  return () => { target.removeEventListener("online", online); target.removeEventListener("offline", offline); };
 }
 
 export function createReviewDesk({

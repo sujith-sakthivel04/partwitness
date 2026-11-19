@@ -7,6 +7,7 @@ export const ROLES = Object.freeze(["technician", "reviewer"]);
 export const MESSAGES = Object.freeze({
   joinDenied: "Could not join the demo.",
   closed: "The demo is closed.",
+  quota: "The free daily limit was reached. Try again tomorrow.",
   joinOffline: "Joining needs a connection. Saved observations stay on this device.",
   notEnabled: "Demo sign-in is not enabled for this project.",
   signInOffline: "Signing in needs a connection.",
@@ -14,6 +15,7 @@ export const MESSAGES = Object.freeze({
 
 export function describeError(error, { online = true, appCheckMessage, isAppCheckRejection = () => false } = {}) {
   const code = error?.code;
+  if (code === "resource-exhausted") return MESSAGES.quota; // never retried, never clears local data
   if (isAppCheckRejection(error)) return appCheckMessage;
   if (code === "permission-denied") return MESSAGES.joinDenied;
   if (code === "auth/operation-not-allowed") return MESSAGES.notEnabled;
@@ -22,6 +24,15 @@ export function describeError(error, { online = true, appCheckMessage, isAppChec
     return MESSAGES.joinOffline;
   }
   return `Could not join: ${typeof code === "string" ? code : "unknown"}`;
+}
+
+// A listener (items, observations, decisions, parts, crops) failed. Always a sentence. Codes only.
+export function describeListenerError(error) {
+  const code = error?.code;
+  if (code === "resource-exhausted") return MESSAGES.quota;
+  if (code === "permission-denied") return "You no longer have access to this data.";
+  if (code === "unavailable" || code === "deadline-exceeded") return "Lost the connection while loading. Retry when you are back online.";
+  return `Could not load: ${typeof code === "string" ? code : "unknown"}`;
 }
 
 // What the panel shows for a state: text, buttons (action is "signIn" or a role to join) and the note.

@@ -663,10 +663,13 @@ let renderedSession = "";
 function renderSession() {
   const { session } = outboxHandle;
   const { text, buttons } = session.describe();
-  const json = JSON.stringify([text, buttons, session.state.kind]);
+  const itemsError = outboxHandle.itemsError?.() ?? null;
+  const json = JSON.stringify([text, buttons, session.state.kind, itemsError]);
   if (json === renderedSession) return; // keep the buttons still, so a click is never lost to a re-render
   renderedSession = json;
   nav.setRole(session.state);
+  ui["items-error"].textContent = itemsError ?? "";
+  ui["items-error"].hidden = !itemsError;
   ui["session-status"].textContent = text;
   ui["session-buttons"].replaceChildren(...buttons.map(({ label, action, disabled }) => {
     const button = document.createElement("button");

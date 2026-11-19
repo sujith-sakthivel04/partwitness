@@ -3,7 +3,7 @@ import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { approve, approveMessage } from "./approve.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
-import { createReviewDesk } from "./review-desk.js";
+import { bindNetwork, createReviewDesk } from "./review-desk.js";
 import { renderDesk } from "./review-view.js";
 
 const root = document.getElementById("desk");
@@ -63,8 +63,7 @@ startOutbox({ onChange: syncSession }).then(started => {
     approveMessage,
     onChange: render,
   });
-  addEventListener("online", () => desk.setOnline(true));
-  addEventListener("offline", () => desk.setOnline(false));
+  bindNetwork(window, desk);
   desk.setOnline(navigator.onLine);
   syncSession();
   render(desk.state);

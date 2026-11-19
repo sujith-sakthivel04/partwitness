@@ -30,7 +30,7 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null } = {}) {
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
     id, handlers: {}, hidden: true, value: "", textContent: "",
@@ -48,7 +48,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   const sessionCalls = [];
   let refresh;
   const handle = {
-    uid: () => uid, trigger() {}, syncAvailable: true,
+    uid: () => uid, trigger() {}, syncAvailable: true, itemsError: () => itemsError,
     session: {
       get state() { return sessionState; },
       describe: () => describeState(sessionState, "demo"),
@@ -486,4 +486,14 @@ test("seeding counts as a draft change, so a late model result is dropped", asyn
   await flush();
   assert.equal(app.inputs.revision.value, "B", "the late reply did not replace the manual values");
   assert.equal(app.nodes.match.textContent, "Needs review: 2 candidates");
+});
+
+test("a failing item list is shown on the capture page, not swallowed", async () => {
+  const app = await mount({ itemsError: "The free daily limit was reached. Try again tomorrow." });
+  await flush();
+  assert.equal(app.nodes["items-error"].textContent, "The free daily limit was reached. Try again tomorrow.");
+  assert.equal(app.nodes["items-error"].hidden, false);
+  const fine = await mount();
+  await flush();
+  assert.equal(fine.nodes["items-error"].hidden, true);
 });

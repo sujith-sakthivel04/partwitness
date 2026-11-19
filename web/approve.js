@@ -5,6 +5,7 @@
 import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { canonicalJson, sha256Hex } from "./outbox/hash.js";
 import { backoffDelay } from "./outbox/sync.js";
+import { MESSAGES } from "./session.js";
 
 export const MAX_RETRIES = 3;
 const TRANSIENT = new Set(["unavailable", "deadline-exceeded"]);
@@ -41,6 +42,7 @@ export function approveMessage(outcome) {
   if (outcome.reason === "stale") return staleMessage(outcome.baseRevision, outcome.currentRevision);
   if (outcome.reason === "self") return APPROVE_MESSAGES.self;
   if (outcome.reason === "offline") return APPROVE_MESSAGES.offline;
+  if (outcome.code === "resource-exhausted") return MESSAGES.quota;
   if (outcome.code === "permission-denied") return APPROVE_MESSAGES.denied;
   if (outcome.reason === "already-exists") return "This approval was already made with different values.";
   return `Could not approve: ${typeof outcome.code === "string" ? outcome.code : outcome.reason ?? "unknown"}`;

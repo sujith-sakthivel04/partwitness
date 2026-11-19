@@ -228,3 +228,21 @@ describe("messages", () => {
     assert.ok(!text.includes("secret"));
   });
 });
+
+describe("quota", () => {
+  test("resource-exhausted has its own message, never server text", () => {
+    const text = approveMessage(Object.assign(new Error("Quota exceeded for project secret-123"), { code: "resource-exhausted" }));
+    assert.equal(text, "The free daily limit was reached. Try again tomorrow.");
+    assert.ok(!text.includes("secret"));
+  });
+
+  test("approve() does not retry a quota failure and does not read back or write anything", async () => {
+    let reads = 0;
+    const f = fake({ docs: world(), failures: [err("resource-exhausted")], reads: async () => { reads++; throw err("resource-exhausted"); } });
+    await assert.rejects(call(f), error => error.code === "resource-exhausted" && approveMessage(error).includes("daily limit"));
+    assert.equal(f.log.runs, 1);
+    assert.equal(f.log.sleeps.length, 0);
+    assert.equal(reads, 0);
+    assert.equal(f.log.sets.length + f.log.updates.length, 0);
+  });
+});

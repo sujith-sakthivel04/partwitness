@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { ApproveError, approveMessage } from "./approve.js";
-import { DESK_TEXT, accessFor, createReviewDesk, describeListenerError } from "./review-desk.js";
+import { DESK_TEXT, accessFor, bindNetwork, createReviewDesk, describeListenerError } from "./review-desk.js";
 
 const flush = () => new Promise(setImmediate);
 const ts = ms => ({ toMillis: () => ms });
@@ -446,5 +446,49 @@ describe("evidence crop", () => {
     h.as({ kind: "member", role: "technician" });
     await h.desk.showCrop("op-1");
     assert.equal(h.crops.length, 0);
+  });
+});
+
+describe("network", () => {
+  test("the offline and online events drive the banner and the approve buttons without a reload", () => {
+    const h = harness();
+    h.start();
+    h.open();
+    const target = new EventTarget();
+    const unbind = bindNetwork(target, h.desk);
+    target.dispatchEvent(new Event("offline"));
+    assert.equal(h.desk.state.offlineBanner, DESK_TEXT.offlineBanner);
+    assert.equal(h.desk.state.rows[0].canAct, false);
+    target.dispatchEvent(new Event("online"));
+    assert.equal(h.desk.state.offlineBanner, null);
+    assert.equal(h.desk.state.rows[0].canAct, true);
+    unbind();
+    target.dispatchEvent(new Event("offline"));
+    assert.equal(h.desk.state.offlineBanner, null, "unbound listeners no longer react");
+  });
+
+  test("the offline banner also shows on the not-a-reviewer screens", () => {
+    const h = harness();
+    h.as({ kind: "member", role: "technician" });
+    h.desk.setOnline(false);
+    assert.equal(h.desk.state.offlineBanner, DESK_TEXT.offlineBanner);
+  });
+
+  test("starting offline shows the banner at once", () => {
+    const h = harness({ online: false });
+    assert.equal(h.desk.state.offlineBanner, DESK_TEXT.offlineBanner);
+  });
+
+  test("a quota failure while approving shows the daily-limit text, keeps the row, and allows a later try", async () => {
+    const h = harness({ uid: "rev" });
+    h.start();
+    h.open();
+    h.approveResult = () => { throw Object.assign(new Error("secret"), { code: "resource-exhausted" }); };
+    await h.desk.approveRow("op-1", "p01");
+    const row = h.desk.state.rows[0];
+    assert.equal(row.result.message, "The free daily limit was reached. Try again tomorrow.");
+    assert.equal(h.approveCalls.length, 1);
+    assert.equal(row.canAct, true);
+    assert.equal(h.desk.state.showRows, true, "the observations stay on screen");
   });
 });

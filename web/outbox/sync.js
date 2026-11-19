@@ -14,11 +14,15 @@ export const REASONS = Object.freeze({
   accessRemoved: "access removed",
   rules: "the server rejected this observation",
   integrity: "the saved copy failed its integrity check",
+  quota: "the free daily limit was reached",
 });
 
 const TRANSIENT = new Set(["unavailable", "deadline-exceeded", "timeout", "network-request-failed"]);
 export const isTransient = error => TRANSIENT.has(error?.code) || error?.name === "TimeoutError";
 const isDenied = error => error?.code === "permission-denied";
+
+// The text for an error that is neither transient nor a permission failure. Codes only.
+const reasonFor = error => (error?.code === "resource-exhausted" ? REASONS.quota : String(error?.code ?? "unknown"));
 
 export function backoffDelay(attempts, random = Math.random) {
   const ceiling = Math.min(BACKOFF_CAP_MS, 1000 * 2 ** attempts);
@@ -75,7 +79,7 @@ export function createSyncWorker({
     } catch (error) {
       if (isTransient(error)) return retryLater(row, lease);
       if (isDenied(error)) return reject(row, REASONS.accessRemoved, lease);
-      return reject(row, String(error?.code ?? "unknown"), lease);
+      return reject(row, reasonFor(error), lease);
     }
     if (remote.exists) return settleExisting(row, remote);
     return reject(row, REASONS.rules, lease);
@@ -93,7 +97,7 @@ export function createSyncWorker({
     } catch (error) {
       if (isTransient(error)) return retryLater(row, lease);
       if (isDenied(error)) return afterDenied(row, lease);
-      return reject(row, String(error?.code ?? "unknown"), lease);
+      return reject(row, reasonFor(error), lease);
     }
   }
 

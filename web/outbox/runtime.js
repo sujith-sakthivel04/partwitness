@@ -5,7 +5,7 @@ import { getApps, initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
 import { collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { appCheckRejectionStatus, initializePartWitnessAppCheck, isAppCheckRejection } from "../app-check.js";
-import { createSession } from "../session.js";
+import { createSession, describeListenerError } from "../session.js";
 import { createFirestoreTransport } from "./firestore-transport.js";
 import { createIdbBackend, createOutbox } from "./store.js";
 import { createSyncWorker } from "./sync.js";
@@ -74,6 +74,7 @@ export async function startOutbox({ onChange }) {
   const worker = createSyncWorker({ outbox, transport: createFirestoreTransport(db) });
 
   let session;
+  let itemsError = null; // why the item list could not refresh, or null
   let running = false;
   let again = false;
   async function trigger() {
@@ -107,11 +108,12 @@ export async function startOutbox({ onChange }) {
       onError),
     watchItems: () => onSnapshot(collection(db, `workspaces/${workspaceId}/items`), snapshot => {
       if (snapshot.metadata.fromCache) return; // only server data refreshes the cache
+      itemsError = null;
       outbox.replaceItems(snapshot.docs.map(item => {
         const { revision, catalogVersion, partId } = item.data();
         return { itemId: item.id, revision, catalogVersion, partId };
       }));
-    }, () => {}),
+    }, caught => { itemsError = describeListenerError(caught); onChange(); }),
     createMember: role => setDoc(doc(db, `workspaces/${workspaceId}/members/${auth.currentUser.uid}`), { active: true, role, source: "self-join" }),
     switchRole: role => updateDoc(doc(db, `workspaces/${workspaceId}/members/${auth.currentUser.uid}`), { role }),
     trigger,
@@ -123,5 +125,5 @@ export async function startOutbox({ onChange }) {
 
   addEventListener("online", trigger);
   setInterval(trigger, TIMER_MS);
-  return { ...handle, db, uid: () => auth.currentUser?.uid ?? null, session, trigger, syncAvailable: true };
+  return { ...handle, db, uid: () => auth.currentUser?.uid ?? null, itemsError: () => itemsError, session, trigger, syncAvailable: true };
 }
