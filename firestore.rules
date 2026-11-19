@@ -20,6 +20,12 @@ service cloud.firestore {
       return request.auth != null && get(memberPath(wid)).data.active == true;
     }
 
+    // Demo kill switch. A missing config/demo errors, which evaluates to deny (fails closed).
+    // get() calls: 1.
+    function demoOpen() {
+      return get(/databases/$(database)/documents/config/demo).data.joinOpen == true;
+    }
+
     function hasObserverRole(wid) {
       return get(memberPath(wid)).data.role in ['technician', 'reviewer'];
     }
@@ -60,12 +66,33 @@ service cloud.firestore {
         && isStr(d.modelId, 60);
     }
 
+    // Clients may read the kill switch to show "closed" up front. Nothing else under
+    // /config is readable and nothing is writable (default deny).
+    match /config/demo {
+      allow get: if request.auth != null;
+    }
+
     match /workspaces/{wid} {
 
-      // A user can fetch only their own member doc. No list, no writes.
-      // (0 get() calls; the check uses the path variable only.)
+      // A user can fetch only their own member doc. No list.
+      // Demo workspace only: a user may create their own member doc while the kill switch is
+      // open, and switch their own role while still active. A revoked member (active != true)
+      // can neither re-create (that is an update on an existing doc) nor update.
+      // get() calls: get 0; create 1 (config/demo); update 1 (config/demo).
       match /members/{uid} {
         allow get: if request.auth != null && request.auth.uid == uid;
+
+        allow create: if wid == 'demo' && request.auth != null && request.auth.uid == uid && demoOpen()
+          && request.resource.data.keys().hasOnly(['active', 'role', 'source'])
+          && request.resource.data.keys().hasAll(['active', 'role', 'source'])
+          && request.resource.data.active == true
+          && request.resource.data.role in ['technician', 'reviewer']
+          && request.resource.data.source == 'self-join';
+
+        allow update: if wid == 'demo' && request.auth != null && request.auth.uid == uid && demoOpen()
+          && resource.data.active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['technician', 'reviewer'];
       }
 
       // Catalog, items and decisions: read-only for active members.

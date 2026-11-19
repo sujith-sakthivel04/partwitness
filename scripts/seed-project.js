@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
   CATALOG_ROWS, CATALOG_VERSION, DEMO_WORKSPACE, ITEMS, ITEM_REVISION,
-  catalogDoc, itemDoc, partDocId, workspaceDoc,
+  catalogDoc, demoConfigDoc, itemDoc, partDocId, workspaceDoc,
 } from "./seed-emulator.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -59,8 +59,12 @@ export async function seedProject(project) {
   const itemRefs = ITEMS.map(id => ws.collection("items").doc(id));
   const existing = new Map((await db.getAll(...itemRefs)).filter(snap => snap.exists).map(snap => [snap.id, snap.data().revision]));
   const plan = planItems(existing);
+  const configRef = db.doc("config/demo");
+  const configExists = (await configRef.get()).exists;
 
   const batch = db.batch();
+  // config/demo is the kill switch. Seed it only when missing, so re-running never reopens a closed demo.
+  if (!configExists) batch.set(configRef, demoConfigDoc());
   batch.set(ws, workspaceDoc());
   batch.set(ws.collection("catalogVersions").doc(CATALOG_VERSION), catalogDoc());
   CATALOG_ROWS.forEach((row, index) => {
@@ -68,14 +72,14 @@ export async function seedProject(project) {
   });
   for (const id of plan.write) batch.set(ws.collection("items").doc(id), itemDoc());
   await batch.commit();
-  return { parts: CATALOG_ROWS.length, itemsWritten: plan.write, itemsSkipped: plan.skipped };
+  return { configWritten: !configExists, parts: CATALOG_ROWS.length, itemsWritten: plan.write, itemsSkipped: plan.skipped };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { project } = parseArgs(process.argv.slice(2));
     const result = await seedProject(project);
-    console.log(`seeded ${project}: ${result.parts} catalog rows, items written: ${result.itemsWritten.join(", ") || "none"}`);
+    console.log(`seeded ${project}: ${result.parts} catalog rows, items written: ${result.itemsWritten.join(", ") || "none"}; config/demo ${result.configWritten ? "created (joinOpen true)" : "left as it was"}`);
     for (const { id, revision } of result.itemsSkipped) console.log(`skipped ${id}: revision ${revision} is already past the seed`);
   } catch (error) {
     console.error(error.message);

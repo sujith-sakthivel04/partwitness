@@ -360,3 +360,108 @@ describe("client writes to server-owned documents", () => {
     await assertFails(deleteDoc(doc(db, `workspaces/${WID}/items/${ITEM}`)));
   });
 });
+
+describe("self-join and the demo kill switch", () => {
+  const setDemo = open => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "config/demo"), { joinOpen: open }));
+  const memberDoc = (db, uid, wid = WID) => doc(db, `workspaces/${wid}/members/${uid}`);
+  const joinData = (over = {}) => ({ active: true, role: "technician", source: "self-join", ...over });
+
+  test("an open demo lets a signed-in user create their own member doc", async () => {
+    await seed();
+    await setDemo(true);
+    const db = as("joiner");
+    await assertSucceeds(setDoc(memberDoc(db, "joiner"), joinData()));
+    await assertSucceeds(getDoc(memberDoc(db, "joiner")));
+    await assertSucceeds(setDoc(memberDoc(as("joiner2"), "joiner2"), joinData({ role: "reviewer" })));
+  });
+
+  test("create is denied for an extra key, a missing key, admin, active false, or a wrong source", async () => {
+    await seed();
+    await setDemo(true);
+    const db = as("joiner");
+    await assertFails(setDoc(memberDoc(db, "joiner"), joinData({ extra: 1 })));
+    const { source: _source, ...noSource } = joinData();
+    await assertFails(setDoc(memberDoc(db, "joiner"), noSource));
+    await assertFails(setDoc(memberDoc(db, "joiner"), joinData({ role: "admin" })));
+    await assertFails(setDoc(memberDoc(db, "joiner"), joinData({ role: "technician " })));
+    await assertFails(setDoc(memberDoc(db, "joiner"), joinData({ active: false })));
+    await assertFails(setDoc(memberDoc(db, "joiner"), joinData({ source: "joinDemoWorkspace" })));
+    await assertFails(setDoc(memberDoc(db, "joiner"), joinData({ source: "admin" })));
+  });
+
+  test("create is denied for another uid, another workspace, and signed-out users", async () => {
+    await seed();
+    await setDemo(true);
+    await assertFails(setDoc(memberDoc(as("joiner"), "someone-else"), joinData()));
+    await assertFails(setDoc(memberDoc(as("joiner"), "joiner", OTHER), joinData()));
+    await assertFails(setDoc(memberDoc(env.unauthenticatedContext().firestore(), "joiner"), joinData()));
+  });
+
+  test("a member can switch their own role, and only the role", async () => {
+    await seed();
+    await setDemo(true);
+    const db = as("joiner");
+    await assertSucceeds(setDoc(memberDoc(db, "joiner"), joinData()));
+    await assertSucceeds(updateDoc(memberDoc(db, "joiner"), { role: "reviewer" }));
+    await assertSucceeds(updateDoc(memberDoc(db, "joiner"), { role: "technician" }));
+    await assertFails(updateDoc(memberDoc(db, "joiner"), { role: "admin" }));
+    await assertFails(updateDoc(memberDoc(db, "joiner"), { active: false }));
+    await assertFails(updateDoc(memberDoc(db, "joiner"), { source: "admin" }));
+    await assertFails(updateDoc(memberDoc(db, "joiner"), { role: "reviewer", active: true, source: "self-join", extra: 1 }));
+    await assertFails(updateDoc(memberDoc(as("other-user"), "joiner"), { role: "reviewer" }));
+  });
+
+  test("a revoked member can neither re-create nor update their doc", async () => {
+    await seed();
+    await setDemo(true);
+    await env.withSecurityRulesDisabled(c => setDoc(memberDoc(c.firestore(), "revoked"), joinData({ active: false })));
+    const db = as("revoked");
+    await assertFails(setDoc(memberDoc(db, "revoked"), joinData()));
+    await assertFails(updateDoc(memberDoc(db, "revoked"), { role: "reviewer" }));
+    await assertFails(updateDoc(memberDoc(db, "revoked"), { active: true }));
+    await assertFails(deleteDoc(memberDoc(db, "revoked")));
+  });
+
+  test("a closed kill switch denies join and role switch", async () => {
+    await seed();
+    await setDemo(true);
+    await assertSucceeds(setDoc(memberDoc(as("joiner"), "joiner"), joinData()));
+    await setDemo(false);
+    await assertFails(setDoc(memberDoc(as("late"), "late"), joinData()));
+    await assertFails(updateDoc(memberDoc(as("joiner"), "joiner"), { role: "reviewer" }));
+    await assertSucceeds(getDoc(memberDoc(as("joiner"), "joiner")));
+  });
+
+  test("a missing config/demo fails closed for join and role switch", async () => {
+    await seed();
+    await assertFails(setDoc(memberDoc(as("joiner"), "joiner"), joinData()));
+    await env.withSecurityRulesDisabled(c => setDoc(memberDoc(c.firestore(), "member"), joinData()));
+    await assertFails(updateDoc(memberDoc(as("member"), "member"), { role: "reviewer" }));
+    await setDemo("yes");
+    await assertFails(setDoc(memberDoc(as("joiner"), "joiner"), joinData()));
+  });
+
+  test("a non-demo workspace cannot be self-joined even with the switch open", async () => {
+    await seed();
+    await setDemo(true);
+    await assertFails(setDoc(memberDoc(as("joiner"), "joiner", OTHER), joinData()));
+    await env.withSecurityRulesDisabled(c => setDoc(memberDoc(c.firestore(), "m2", OTHER), joinData()));
+    await assertFails(updateDoc(memberDoc(as("m2"), "m2", OTHER), { role: "reviewer" }));
+  });
+
+  test("config/demo is readable when signed in; nothing else under config is; no client writes", async () => {
+    await seed();
+    await setDemo(true);
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "config/other"), { secret: 1 }));
+    const db = as("joiner");
+    await assertSucceeds(getDoc(doc(db, "config/demo")));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "config/demo")));
+    await assertFails(getDoc(doc(db, "config/other")));
+    await assertFails(getDocs(collection(db, "config")));
+    await assertFails(setDoc(doc(db, "config/demo"), { joinOpen: true }));
+    await assertFails(updateDoc(doc(db, "config/demo"), { joinOpen: false }));
+    await assertFails(deleteDoc(doc(db, "config/demo")));
+    await assertFails(setDoc(doc(db, "config/other"), { x: 1 }));
+    await assertFails(setDoc(doc(db, "config/new"), { x: 1 }));
+  });
+});

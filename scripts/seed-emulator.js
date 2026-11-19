@@ -38,6 +38,7 @@ export const CATALOG_ROWS = [...seeded, ...confusablePairs.flat()].map(([manufac
 export const ITEMS = ["item-1", "item-2", "item-3"];
 
 // Document shapes shared with scripts/seed-project.js.
+export const demoConfigDoc = () => ({ joinOpen: true });
 export const workspaceDoc = () => ({ name: "Demo workspace" });
 export const catalogDoc = () => ({ createdBy: "seed" });
 export const partDocId = index => `p${String(index + 1).padStart(2, "0")}`;
@@ -62,6 +63,7 @@ export async function seed() {
   }
 
   const batch = db.batch();
+  batch.set(db.doc("config/demo"), demoConfigDoc());
   batch.set(ws, workspaceDoc());
   for (const { uid, role } of USERS) batch.set(ws.collection("members").doc(uid), { active: true, role });
   CATALOG_ROWS.forEach((row, index) => {

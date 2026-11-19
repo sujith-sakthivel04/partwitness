@@ -5,8 +5,9 @@ import { MESSAGES, createSession, describeError, describeState } from "./session
 const flush = () => new Promise(setImmediate);
 const APP_CHECK = "This device couldn't verify. Draft saved on this device.";
 
-function harness({ online = true, hint } = {}) {
+function harness({ online = true, hint, demo = true } = {}) {
   const h = {
+    demoWatchers: [],
     online, states: [], triggers: 0, members: [], itemsOn: 0, itemsOff: 0, hintsWritten: [],
     authCallback: null, signInCalls: 0, joinCalls: [],
     signInResult: () => Promise.resolve(), joinResult: () => Promise.resolve(),
@@ -18,6 +19,12 @@ function harness({ online = true, hint } = {}) {
     watchMember: (uid, onData, onError) => {
       const watcher = { uid, onData, onError, stopped: false };
       h.members.push(watcher);
+      return () => { watcher.stopped = true; };
+    },
+    watchDemo: (onData, onError) => {
+      const watcher = { onData, onError, stopped: false };
+      h.demoWatchers.push(watcher);
+      if (demo !== "unread") onData({ exists: demo !== "missing", data: { joinOpen: demo === true }, fromCache: false });
       return () => { watcher.stopped = true; };
     },
     watchItems: () => { h.itemsOn++; return () => { h.itemsOff++; }; },
@@ -32,6 +39,7 @@ function harness({ online = true, hint } = {}) {
   });
   h.user = uid => h.authCallback(uid ? { uid } : null);
   h.member = (data, fromCache = false) => h.members.at(-1).onData({ exists: Boolean(data), data, fromCache });
+  h.demo = (data, fromCache = false) => h.demoWatchers.at(-1).onData({ exists: Boolean(data), data, fromCache });
   h.kind = () => h.session.state.kind;
   return h;
 }
@@ -211,6 +219,89 @@ describe("session states", () => {
     h.member(null);
     await h.session.join("admin");
     assert.equal(h.joinCalls.length, 0);
+  });
+});
+
+describe("demo kill switch", () => {
+  test("a closed demo shows the closed text and no buttons", () => {
+    const h = harness({ demo: false });
+    h.user("u1");
+    h.member(null);
+    assert.equal(h.kind(), "closed");
+    assert.deepEqual(h.session.describe(), { text: "The demo is closed.", buttons: [] });
+  });
+
+  test("a missing config/demo is closed (fails closed)", () => {
+    const h = harness({ demo: "missing" });
+    h.user("u1");
+    h.member(null);
+    assert.equal(h.kind(), "closed");
+  });
+
+  test("the join buttons wait for config/demo to be read", () => {
+    const h = harness({ demo: "unread" });
+    h.user("u1");
+    h.member(null);
+    assert.equal(h.kind(), "loading");
+    assert.deepEqual(h.session.describe().buttons, []);
+    h.demo({ joinOpen: true });
+    assert.equal(h.kind(), "noMembership");
+  });
+
+  test("closing and reopening the demo is picked up live", () => {
+    const h = harness();
+    h.user("u1");
+    h.member(null);
+    assert.equal(h.kind(), "noMembership");
+    h.demo({ joinOpen: false });
+    assert.equal(h.kind(), "closed");
+    h.demo({ joinOpen: true });
+    assert.equal(h.kind(), "noMembership");
+  });
+
+  test("an empty cache snapshot while offline does not close the demo", () => {
+    const h = harness({ demo: "unread" });
+    h.user("u1");
+    h.member(null);
+    h.demo(null, true);
+    assert.equal(h.kind(), "loading");
+  });
+
+  test("a member of a closed demo keeps the session text but loses the switch button", () => {
+    const h = harness();
+    h.user("u1");
+    h.member({ active: true, role: "technician" });
+    assert.equal(h.session.describe().buttons.length, 1);
+    h.demo({ joinOpen: false });
+    assert.equal(h.kind(), "member");
+    assert.deepEqual(h.session.describe(), { text: "Demo session · technician · workspace demo", buttons: [] });
+  });
+
+  test("a uid change stops the old config/demo listener", () => {
+    const h = harness();
+    h.user("u1");
+    h.user("u2");
+    assert.equal(h.demoWatchers[0].stopped, true);
+    assert.equal(h.demoWatchers.length, 2);
+  });
+
+  test("a join is a create and a role switch is an update", async () => {
+    const h = harness();
+    h.user("u1");
+    h.member(null);
+    await h.session.join("reviewer");
+    h.member({ active: true, role: "reviewer" });
+    await h.session.join("technician");
+    assert.deepEqual(h.joinCalls, [{ kind: "create", role: "reviewer" }, { kind: "switch", role: "technician" }]);
+  });
+
+  test("permission-denied on join says the demo could not be joined", async () => {
+    const h = harness();
+    h.user("u1");
+    h.member(null);
+    h.joinResult = () => Promise.reject(Object.assign(new Error("raw"), { code: "permission-denied" }));
+    await h.session.join("technician");
+    assert.equal(h.session.describe().text, "Could not join the demo.");
   });
 });
 

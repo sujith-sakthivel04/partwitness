@@ -6,6 +6,7 @@ export const ROLES = Object.freeze(["technician", "reviewer"]);
 
 export const MESSAGES = Object.freeze({
   joinDenied: "Could not join the demo.",
+  closed: "The demo is closed.",
   joinOffline: "Joining needs a connection. Saved observations stay on this device.",
   notEnabled: "Demo sign-in is not enabled for this project.",
   signInOffline: "Signing in needs a connection.",
@@ -43,8 +44,10 @@ export function describeState(state, wid) {
       break;
     case "member":
       text = `Demo session · ${base.role} · workspace ${wid}`;
-      buttons = [{ label: `Switch to ${other}`, action: other, disabled: false }];
+      // A closed demo denies role switches too, so the button is not offered.
+      buttons = base.demoClosed ? [] : [{ label: `Switch to ${other}`, action: other, disabled: false }];
       break;
+    case "closed": text = MESSAGES.closed; break;
     case "inactive": text = "Access removed for this session."; break;
     default: throw new TypeError("Unknown session state.");
   }
@@ -57,6 +60,7 @@ export function createSession({
   signIn,                 // () => Promise, signs in anonymously
   onAuthStateChanged,     // (callback(user | null)) => unsubscribe
   watchMember,            // (uid, onSnapshot({ exists, data, fromCache }), onError) => unsubscribe
+  watchDemo,              // (onSnapshot({ exists, data, fromCache }), onError) => unsubscribe; config/demo
   watchItems,             // () => unsubscribe; called only while a member
   createMember,           // (role) => Promise; setDoc of the member doc (first join)
   switchRole,             // (role) => Promise; updateDoc of { role } (already a member)
@@ -69,11 +73,13 @@ export function createSession({
 }) {
   let phase = "loading";
   let uid = null;
+  let demoOpen; // undefined: not known yet. true or false once config/demo has been read
   let member; // undefined: not known yet. null: no member doc. object: { active, role }
   let busy = null;
   let error = null;
   let expectRole = null; // set after a successful join, until the member doc shows that role
   let stopMember = () => {};
+  let stopDemo = () => {};
   let stopItems = null;
   let wasMember = false;
   let lastJson = "";
@@ -85,8 +91,13 @@ export function createSession({
     if (phase === "signedOut") return { kind: busy === "signingIn" ? "signingIn" : "signedOut" };
     if (member === undefined) return { kind: "loading" };
     if (busy === "joining" || (expectRole && member?.role !== expectRole)) return { kind: "joining", role: member?.role };
-    if (member === null) return { kind: "noMembership" };
-    return member.active ? { kind: "member", role: member.role } : { kind: "inactive", role: member.role };
+    if (member === null) {
+      if (demoOpen === undefined) return { kind: "loading" }; // read config/demo before offering the buttons
+      return { kind: demoOpen ? "noMembership" : "closed" };
+    }
+    return member.active
+      ? { kind: "member", role: member.role, ...(demoOpen === false && { demoClosed: true }) }
+      : { kind: "inactive", role: member.role };
   }
 
   function state() {
@@ -112,6 +123,9 @@ export function createSession({
   function teardown() {
     stopMember();
     stopMember = () => {};
+    stopDemo();
+    stopDemo = () => {};
+    demoOpen = undefined;
     if (stopItems) { stopItems(); stopItems = null; }
     wasMember = false;
   }
@@ -131,6 +145,16 @@ export function createSession({
       const own = user.uid;
       uid = own;
       member = hints.read(own) ?? undefined;
+      stopDemo = watchDemo(({ exists, data, fromCache }) => {
+        if (uid !== own) return;
+        if (!exists && fromCache) return; // offline cache says nothing about the switch
+        demoOpen = exists && data?.joinOpen === true; // a missing doc means closed
+        refresh();
+      }, caught => {
+        if (uid !== own) return;
+        error = fail(caught);
+        refresh();
+      });
       stopMember = watchMember(own, ({ exists, data, fromCache }) => {
         if (uid !== own) return;
         if (!exists) {

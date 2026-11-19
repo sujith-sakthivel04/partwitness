@@ -102,6 +102,9 @@ export async function startOutbox({ onChange }) {
     watchMember: (uid, onData, onError) => onSnapshot(doc(db, `workspaces/${workspaceId}/members/${uid}`),
       snapshot => onData({ exists: snapshot.exists(), data: snapshot.data(), fromCache: snapshot.metadata.fromCache }),
       onError),
+    watchDemo: (onData, onError) => onSnapshot(doc(db, "config/demo"),
+      snapshot => onData({ exists: snapshot.exists(), data: snapshot.data(), fromCache: snapshot.metadata.fromCache }),
+      onError),
     watchItems: () => onSnapshot(collection(db, `workspaces/${workspaceId}/items`), snapshot => {
       if (snapshot.metadata.fromCache) return; // only server data refreshes the cache
       outbox.replaceItems(snapshot.docs.map(item => {
