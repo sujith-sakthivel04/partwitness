@@ -49,3 +49,20 @@ export function createCatalogMatcher(rows) {
 }
 
 export const matchCatalog = createCatalogMatcher(catalog);
+
+const isFilled = value => typeof value === "string" && normalize(value) !== "";
+
+// The catalog rows that share the read fields' skeleton key, exact matches first. This is the
+// same bucket the matcher uses, so a reviewer sees exactly the rows that made a read ambiguous.
+// Never throws: missing or non-text fields, or rows without text fields, give an empty list.
+export function candidatesFor(fields, rows) {
+  if (!fields || !Array.isArray(rows)) return [];
+  const read = [fields.manufacturer, fields.partNumber, fields.revision];
+  if (!read.every(isFilled)) return [];
+  const exact = read.map(normalize);
+  const key = skeletonKey(exact);
+  const bucket = rows.filter(row => row && [row.manufacturer, row.partNumber, row.revision].every(isFilled) &&
+    skeletonKey(normalizedFields(row)) === key);
+  const isExact = row => normalizedFields(row).every((value, index) => value === exact[index]);
+  return [...bucket.filter(isExact), ...bucket.filter(row => !isExact(row))];
+}
