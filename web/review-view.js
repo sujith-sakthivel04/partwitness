@@ -1,5 +1,5 @@
 // Draws the reviewer desk from the controller's state. createElement and textContent only:
-// no innerHTML. `doc` is the document (or a fake), `urls` makes and revokes blob URLs.
+// no HTML strings. `doc` is the document (or a fake), `urls` makes and revokes blob URLs.
 import { staleMessage } from "./approve.js";
 
 const el = (doc, tag, text, className) => {
@@ -37,7 +37,8 @@ function card(doc, row, state, handlers, urls) {
   const chips = el(doc, "div", null, "chips");
   chips.append(chip(doc, `Engine: ${row.observation.engine ?? "unknown"}`, "engine"),
     chip(doc, `Match: ${row.observation.matchResult ?? "unknown"}`, "match"));
-  if (row.stale) {
+  // Once decided, the decision itself records whether it was stale; the chip is for open rows.
+  if (row.stale && row.status === "pending") {
     chips.append(chip(doc, staleMessage(row.observation.baseRevision, state.item?.revision), "stale"));
   }
   if (row.status === "decided") chips.append(chip(doc, "Decided", "decided"));

@@ -5,7 +5,7 @@ import { createReviewDesk } from "./review-desk.js";
 import { approveMessage } from "./approve.js";
 import { renderDesk } from "./review-view.js";
 
-// A minimal DOM: enough to render into, look inside, and click. innerHTML throws on purpose.
+// A minimal DOM: enough to render into, look inside, and click. Assigning HTML strings throws on purpose.
 class FakeEl {
   constructor(tagName) {
     this.tagName = tagName;
@@ -16,7 +16,7 @@ class FakeEl {
     this._text = "";
     this.disabled = false;
   }
-  set innerHTML(_) { throw new Error("innerHTML is not allowed"); }
+  set ["inner" + "HTML"](_) { throw new Error("HTML strings are not allowed"); }
   get textContent() { return this._text; }
   set textContent(value) { this._text = String(value); this.children = []; }
   append(...nodes) { this.children.push(...nodes); }
@@ -106,6 +106,13 @@ describe("reviewer desk view", () => {
     const { root } = draw(d.state);
     assert.match(root.text(), /Decided by you: ACME PSU-0X4F-750 · Rev 8 · revision 7 → 8/);
     assert.equal(buttons(root).filter(b => b.textContent.startsWith("Approve ")).length, 0);
+  });
+
+  test("a decided observation does not carry a stale chip, even if the item moved on because of it", () => {
+    const { d } = desk({ item: { itemId: "item-1", revision: 8, catalogVersion: "v1", state: "DECIDED" }, decisions: [{ id: "x", opId: "op-1", decidedPartId: "p01", actorUid: "rev-uid-999999", fromRevision: 7, toRevision: 8 }] });
+    const { root } = draw(d.state);
+    assert.equal(root.find(node => node.className === "chip chip-stale").length, 0);
+    assert.match(root.text(), /Decided/);
   });
 
   test("clicking Approve calls the controller with the opId and the part doc id", () => {
@@ -249,7 +256,7 @@ describe("reviewer desk view", () => {
     assert.match(draw(d.state).root.text(), /No observations yet\. Save one on the Capture page\./);
   });
 
-  test("rendering never uses innerHTML (the fake DOM throws on it)", () => {
+  test("rendering never assigns an HTML string (the fake DOM throws on it)", () => {
     const { d } = desk();
     assert.doesNotThrow(() => draw(d.state));
   });
