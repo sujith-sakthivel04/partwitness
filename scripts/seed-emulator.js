@@ -2,11 +2,12 @@
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/seed-emulator.js
 // Refuses to run unless both emulator hosts are set, so it can never touch a real project.
 import { createRequire } from "node:module";
+import { payloadHash } from "../web/outbox/hash.js";
 
 const require = createRequire(new URL("../web/package.json", import.meta.url));
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
-const { getFirestore } = require("firebase-admin/firestore");
+const { FieldValue, getFirestore } = require("firebase-admin/firestore");
 
 export const DEMO_WORKSPACE = "demo";
 export const CATALOG_VERSION = "v1";
@@ -39,6 +40,24 @@ export const ITEMS = ["item-1", "item-2", "item-3"];
 
 // Document shapes shared with scripts/seed-project.js.
 export const demoConfigDoc = () => ({ joinOpen: true });
+// One observation per seeded item, so a reviewer has something to review without a second
+// browser. Reads are ambiguous on purpose: each is one half of a confusable pair.
+export const SEED_OBSERVATIONS = Object.freeze([
+  { opId: "seed-op-1", itemId: "item-1", manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B", matchResult: "AMBIGUOUS" },
+  { opId: "seed-op-2", itemId: "item-2", manufacturer: "ACME", partNumber: "RLY-5S10-24", revision: "A", matchResult: "AMBIGUOUS" },
+  { opId: "seed-op-3", itemId: "item-3", manufacturer: "ACME", partNumber: "MTR-Z200-48", revision: "A", matchResult: "NEEDS_REVIEW" },
+]);
+
+// The rules-shaped observation document, without receivedAt (the caller adds a server timestamp).
+export async function seedObservationDoc(seedObservation, { actorUid, baseRevision = ITEM_REVISION, catalogVersion = CATALOG_VERSION } = {}) {
+  const { itemId: _itemId, ...fields } = seedObservation;
+  const doc = {
+    ...fields, actorUid, baseRevision, catalogVersion, tokenRefs: [],
+    engine: "manual", promptVersion: "v1", modelId: "manual",
+  };
+  return { ...doc, payloadHash: await payloadHash(doc) };
+}
+
 export const workspaceDoc = () => ({ name: "Demo workspace" });
 export const catalogDoc = () => ({ createdBy: "seed" });
 export const partDocId = index => `p${String(index + 1).padStart(2, "0")}`;
@@ -73,8 +92,12 @@ export async function seed() {
   for (const id of ITEMS) {
     batch.set(ws.collection("items").doc(id), itemDoc());
   }
+  for (const seeded of SEED_OBSERVATIONS) {
+    const data = await seedObservationDoc(seeded, { actorUid: USERS[0].uid });
+    batch.set(ws.collection("items").doc(seeded.itemId).collection("observations").doc(seeded.opId), { ...data, receivedAt: FieldValue.serverTimestamp() });
+  }
   await batch.commit();
-  return { users: USERS.length, parts: CATALOG_ROWS.length, items: ITEMS.length };
+  return { users: USERS.length, parts: CATALOG_ROWS.length, items: ITEMS.length, observations: SEED_OBSERVATIONS.length };
 }
 
 if (import.meta.url === new URL(process.argv[1], "file:///").href || process.argv[1]?.endsWith("seed-emulator.js")) {

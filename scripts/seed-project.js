@@ -7,8 +7,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
-  CATALOG_ROWS, CATALOG_VERSION, DEMO_WORKSPACE, ITEMS, ITEM_REVISION,
-  catalogDoc, demoConfigDoc, itemDoc, partDocId, workspaceDoc,
+  CATALOG_ROWS, CATALOG_VERSION, DEMO_WORKSPACE, ITEMS, ITEM_REVISION, SEED_OBSERVATIONS,
+  catalogDoc, demoConfigDoc, itemDoc, partDocId, seedObservationDoc, workspaceDoc,
 } from "./seed-emulator.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -50,15 +50,29 @@ export function planItems(existingRevisions, seedRevision = ITEM_REVISION) {
   return { write, skipped };
 }
 
+// The author of seeded observations in a real project. It is not any user's uid, so every
+// reviewer may approve them.
+export const SEED_AUTHOR = "seed-technician";
+
+// A seeded observation is created only for an item that has none yet. existing: Set of itemIds
+// that already have at least one observation. Never overwrites, never touches existing ones.
+export function planObservations(existing) {
+  return SEED_OBSERVATIONS.filter(seeded => !existing.has(seeded.itemId));
+}
+
 export async function seedProject(project) {
   const require = createRequire(new URL("../web/package.json", import.meta.url));
   const { applicationDefault, initializeApp } = require("firebase-admin/app");
-  const { getFirestore } = require("firebase-admin/firestore");
+  const { FieldValue, getFirestore } = require("firebase-admin/firestore");
   const db = getFirestore(initializeApp({ projectId: project, credential: applicationDefault() }, "seed-project"));
   const ws = db.doc(`workspaces/${DEMO_WORKSPACE}`);
   const itemRefs = ITEMS.map(id => ws.collection("items").doc(id));
   const existing = new Map((await db.getAll(...itemRefs)).filter(snap => snap.exists).map(snap => [snap.id, snap.data().revision]));
   const plan = planItems(existing);
+  const hasObservations = new Set();
+  for (const id of ITEMS) {
+    if (!(await ws.collection("items").doc(id).collection("observations").limit(1).get()).empty) hasObservations.add(id);
+  }
   const configRef = db.doc("config/demo");
   const configExists = (await configRef.get()).exists;
 
@@ -71,15 +85,22 @@ export async function seedProject(project) {
     batch.set(ws.collection("catalogVersions").doc(CATALOG_VERSION).collection("parts").doc(partDocId(index)), row);
   });
   for (const id of plan.write) batch.set(ws.collection("items").doc(id), itemDoc());
+  const observationPlan = planObservations(hasObservations);
+  for (const seeded of observationPlan) {
+    const revision = existing.get(seeded.itemId) ?? ITEM_REVISION; // the item's own revision when it already exists
+    const data = await seedObservationDoc(seeded, { actorUid: SEED_AUTHOR, baseRevision: revision });
+    // create() fails if the document exists, so nothing is ever overwritten.
+    batch.create(ws.collection("items").doc(seeded.itemId).collection("observations").doc(seeded.opId), { ...data, receivedAt: FieldValue.serverTimestamp() });
+  }
   await batch.commit();
-  return { configWritten: !configExists, parts: CATALOG_ROWS.length, itemsWritten: plan.write, itemsSkipped: plan.skipped };
+  return { observationsWritten: observationPlan.map(seeded => seeded.opId), configWritten: !configExists, parts: CATALOG_ROWS.length, itemsWritten: plan.write, itemsSkipped: plan.skipped };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { project } = parseArgs(process.argv.slice(2));
     const result = await seedProject(project);
-    console.log(`seeded ${project}: ${result.parts} catalog rows, items written: ${result.itemsWritten.join(", ") || "none"}; config/demo ${result.configWritten ? "created (joinOpen true)" : "left as it was"}`);
+    console.log(`seeded ${project}: ${result.parts} catalog rows, items written: ${result.itemsWritten.join(", ") || "none"}; observations created: ${result.observationsWritten.join(", ") || "none"}; config/demo ${result.configWritten ? "created (joinOpen true)" : "left as it was"}`);
     for (const { id, revision } of result.itemsSkipped) console.log(`skipped ${id}: revision ${revision} is already past the seed`);
   } catch (error) {
     console.error(error.message);

@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseArgs, planItems } from "../scripts/seed-project.js";
+import { SEED_AUTHOR, parseArgs, planItems, planObservations } from "../scripts/seed-project.js";
+import { ITEMS, SEED_OBSERVATIONS, USERS, seedObservationDoc } from "../scripts/seed-emulator.js";
+import { canonicalJson, hashedFields, sha256Hex } from "./outbox/hash.js";
 
 const ok = ["--project", "partwitness-demo", "--yes"];
 
@@ -46,4 +48,38 @@ test("the script exits 1 with a message before any network call when --yes is mi
   const run = spawnSync(process.execPath, [script, "--project", "partwitness-demo"], { encoding: "utf8", env: { PATH: process.env.PATH } });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /--yes/);
+});
+
+const KEYS = ["actorUid", "baseRevision", "catalogVersion", "engine", "manufacturer", "matchResult", "modelId", "opId", "partNumber", "payloadHash", "promptVersion", "revision", "tokenRefs"];
+
+test("seeded observations: one per seeded item, ids unique, reads are confusable-pair halves", () => {
+  assert.deepEqual(SEED_OBSERVATIONS.map(o => o.itemId), ITEMS);
+  assert.equal(new Set(SEED_OBSERVATIONS.map(o => o.opId)).size, SEED_OBSERVATIONS.length);
+  for (const seeded of SEED_OBSERVATIONS) assert.ok(["NEEDS_REVIEW", "AMBIGUOUS"].includes(seeded.matchResult));
+});
+
+test("the observation builder makes a rules-shaped document with a real payloadHash", async () => {
+  for (const seeded of SEED_OBSERVATIONS) {
+    const doc = await seedObservationDoc(seeded, { actorUid: "tech-demo" });
+    assert.deepEqual(Object.keys(doc).sort(), KEYS, "exactly the keys the rules allow, minus receivedAt");
+    assert.match(doc.payloadHash, /^[0-9a-f]{64}$/);
+    assert.equal(doc.payloadHash, await sha256Hex(canonicalJson(hashedFields({ ...doc, payloadHash: undefined, actorUid: undefined }))));
+    assert.deepEqual([doc.engine, doc.modelId, doc.promptVersion, doc.baseRevision, doc.catalogVersion, doc.tokenRefs], ["manual", "manual", "v1", 7, "v1", []]);
+    assert.equal(doc.actorUid, "tech-demo");
+  }
+});
+
+test("the builder takes the author and the item's revision", async () => {
+  const doc = await seedObservationDoc(SEED_OBSERVATIONS[0], { actorUid: SEED_AUTHOR, baseRevision: 9 });
+  assert.deepEqual([doc.actorUid, doc.baseRevision], ["seed-technician", 9]);
+});
+
+test("the real-project author is nobody's uid, so any reviewer may approve", () => {
+  assert.ok(!USERS.some(user => user.uid === SEED_AUTHOR));
+});
+
+test("planObservations creates only for items with no observation yet, never overwriting", () => {
+  assert.deepEqual(planObservations(new Set()).map(o => o.opId), ["seed-op-1", "seed-op-2", "seed-op-3"]);
+  assert.deepEqual(planObservations(new Set(["item-2"])).map(o => o.opId), ["seed-op-1", "seed-op-3"]);
+  assert.deepEqual(planObservations(new Set(ITEMS)), []);
 });

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { approve, commandIdFor } from "./approve.js";
 import { buildReviewModel } from "./review-model.js";
+import { SEED_OBSERVATIONS, seedObservationDoc } from "../scripts/seed-emulator.js";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { Bytes, Timestamp, deleteDoc, doc, getDoc, getDocs, collection, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
@@ -809,5 +810,15 @@ describe("the reviewer desk's queries", () => {
       approve({ db: as("tech"), uid: "tech", wid: WID, itemId: ITEM, opId: "seed-op", decidedPartId: "p01", expectedItemRevision: 7 }),
       error => error.code === "permission-denied" || error.reason === "self");
     assert.equal((await getDoc(doc(as("rev"), itemPath))).data().revision, 7);
+  });
+});
+
+describe("seeded observations", () => {
+  test("every seeded observation document passes the observation rules when written by a technician", async () => {
+    await seed();
+    for (const seeded of SEED_OBSERVATIONS) {
+      const data = await seedObservationDoc(seeded, { actorUid: "tech" });
+      await assertSucceeds(setDoc(doc(as("tech"), obsPath(seeded.opId)), { ...data, receivedAt: serverTimestamp() }));
+    }
   });
 });
