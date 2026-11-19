@@ -21,7 +21,8 @@ function harness({ online = true, hint } = {}) {
       return () => { watcher.stopped = true; };
     },
     watchItems: () => { h.itemsOn++; return () => { h.itemsOff++; }; },
-    joinCall: args => { h.joinCalls.push(args); return h.joinResult(args); },
+    createMember: role => { h.joinCalls.push({ kind: "create", role }); return h.joinResult(role); },
+    switchRole: role => { h.joinCalls.push({ kind: "switch", role }); return h.joinResult(role); },
     trigger: () => { h.triggers++; },
     isOnline: () => h.online,
     appCheckMessage: APP_CHECK,
@@ -77,7 +78,7 @@ describe("session states", () => {
     h.member({ active: true, role: "technician", source: "joinDemoWorkspace" });
     assert.equal(h.kind(), "member");
     assert.equal(h.session.describe().text, "Demo session · technician · workspace demo");
-    assert.deepEqual(h.joinCalls, [{ workspaceId: "demo", role: "technician" }]);
+    assert.deepEqual(h.joinCalls, [{ kind: "create", role: "technician" }]);
     assert.equal(h.itemsOn, 1);
     assert.equal(h.triggers, 1);
   });
@@ -98,6 +99,7 @@ describe("session states", () => {
     assert.equal(h.kind(), "member");
     assert.equal(h.session.describe().text, "Demo session · reviewer · workspace demo");
     assert.equal(h.session.describe().buttons[0].label, "Switch to technician");
+    assert.deepEqual(h.joinCalls, [{ kind: "switch", role: "reviewer" }], "a role switch is an update, not a create");
     assert.deepEqual(h.states.map(s => s.kind).filter(k => k === "joining" || k === "member"), ["member", "joining", "member"]);
   });
 
@@ -214,15 +216,13 @@ describe("session states", () => {
 
 describe("errors", () => {
   const cases = [
-    [{ code: "functions/resource-exhausted" }, "Too many join attempts. Try again in an hour."],
-    [{ code: "functions/unauthenticated" }, "Sign-in expired. Click Try the demo again."],
-    [{ code: "functions/failed-precondition" }, APP_CHECK],
-    [{ code: "functions/internal", appCheck: true }, APP_CHECK],
-    [{ code: "functions/unavailable" }, "Joining needs a connection. Saved observations stay on this device."],
-    [{ code: "functions/deadline-exceeded" }, "Joining needs a connection. Saved observations stay on this device."],
+    [{ code: "permission-denied" }, "Could not join the demo."],
+    [{ code: "permission-denied", appCheck: true }, APP_CHECK],
+    [{ code: "unavailable" }, "Joining needs a connection. Saved observations stay on this device."],
+    [{ code: "deadline-exceeded" }, "Joining needs a connection. Saved observations stay on this device."],
     [{ code: "auth/operation-not-allowed" }, "Demo sign-in is not enabled for this project."],
     [{ code: "auth/network-request-failed" }, "Signing in needs a connection."],
-    [{ code: "functions/internal", message: "server secret text" }, "Could not join: functions/internal"],
+    [{ code: "internal", message: "server secret text" }, "Could not join: internal"],
     [{ message: "no code at all" }, "Could not join: unknown"],
   ];
   for (const [error, message] of cases) {
@@ -232,20 +232,20 @@ describe("errors", () => {
   }
 
   test("offline maps to the connection message", () => {
-    assert.equal(describeError({ code: "functions/internal" }, { online: false }), MESSAGES.joinOffline);
+    assert.equal(describeError({ code: "internal" }, { online: false }), MESSAGES.joinOffline);
   });
 
   test("a failed join shows the message and keeps the previous buttons usable", async () => {
     const h = harness();
     h.user("u1");
     h.member(null);
-    h.joinResult = () => Promise.reject(Object.assign(new Error("raw server text"), { code: "functions/resource-exhausted" }));
+    h.joinResult = () => Promise.reject(Object.assign(new Error("raw server text"), { code: "permission-denied" }));
     await h.session.join("technician");
     const state = h.session.state;
     assert.equal(state.kind, "error");
-    assert.equal(state.message, MESSAGES.exhausted);
+    assert.equal(state.message, MESSAGES.joinDenied);
     const view = h.session.describe();
-    assert.equal(view.text, MESSAGES.exhausted);
+    assert.equal(view.text, MESSAGES.joinDenied);
     assert.deepEqual(view.buttons.map(b => b.disabled), [false, false]);
     assert.ok(!JSON.stringify(state).includes("raw server text"));
     // The error clears when the next attempt starts.
@@ -279,7 +279,7 @@ describe("errors", () => {
     const h = harness();
     h.user("u1");
     h.member({ active: true, role: "technician" });
-    h.joinResult = () => Promise.reject(Object.assign(new Error("x"), { code: "functions/unavailable" }));
+    h.joinResult = () => Promise.reject(Object.assign(new Error("x"), { code: "unavailable" }));
     await h.session.join("reviewer");
     await flush();
     assert.equal(h.session.state.kind, "error");

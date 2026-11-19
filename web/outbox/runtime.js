@@ -1,10 +1,9 @@
 // Browser wiring for the outbox and the demo session: IndexedDB store, one Firebase app per
-// mode (auth, Firestore and Functions all use it), the sync worker's triggers (enqueue, online
+// mode (auth and Firestore use it), the sync worker's triggers (enqueue, online
 // event, timer) and the session, which owns sign-in, membership and the itemsCache snapshot.
 import { getApps, initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
-import { collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot } from "firebase/firestore";
-import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
+import { collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { appCheckRejectionStatus, initializePartWitnessAppCheck, isAppCheckRejection } from "../app-check.js";
 import { createSession } from "../session.js";
 import { createFirestoreTransport } from "./firestore-transport.js";
@@ -66,14 +65,12 @@ export async function startOutbox({ onChange }) {
   }
   const auth = getAuth(app);
   const db = getFirestore(app);
-  const functions = getFunctions(app);
   if (useEmulators) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
-    connectFunctionsEmulator(functions, "127.0.0.1", 5001);
   }
-  initializePartWitnessAppCheck(app); // the callable enforces App Check
-  const joinCallable = httpsCallable(functions, "joinDemoWorkspace");
+  // Firestore attaches App Check tokens only when it is initialized on the app. The emulators do not need it.
+  if (!useEmulators) initializePartWitnessAppCheck(app);
   const worker = createSyncWorker({ outbox, transport: createFirestoreTransport(db) });
 
   let session;
@@ -112,7 +109,8 @@ export async function startOutbox({ onChange }) {
         return { itemId: item.id, revision, catalogVersion, partId };
       }));
     }, () => {}),
-    joinCall: args => joinCallable(args),
+    createMember: role => setDoc(doc(db, `workspaces/${workspaceId}/members/${auth.currentUser.uid}`), { active: true, role, source: "self-join" }),
+    switchRole: role => updateDoc(doc(db, `workspaces/${workspaceId}/members/${auth.currentUser.uid}`), { role }),
     trigger,
     isAppCheckRejection,
     appCheckMessage: appCheckRejectionStatus,

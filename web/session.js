@@ -1,12 +1,11 @@
-// Demo session: anonymous sign-in, membership via the joinDemoWorkspace callable, and the
+// Demo session: anonymous sign-in, membership by direct Firestore writes (the rules decide), and the
 // member-doc and items listeners that depend on it. Firebase functions are injected, so
 // everything here runs against fakes in tests. runtime.js wires in the real SDK.
 
 export const ROLES = Object.freeze(["technician", "reviewer"]);
 
 export const MESSAGES = Object.freeze({
-  exhausted: "Too many join attempts. Try again in an hour.",
-  unauthenticated: "Sign-in expired. Click Try the demo again.",
+  joinDenied: "Could not join the demo.",
   joinOffline: "Joining needs a connection. Saved observations stay on this device.",
   notEnabled: "Demo sign-in is not enabled for this project.",
   signInOffline: "Signing in needs a connection.",
@@ -14,12 +13,11 @@ export const MESSAGES = Object.freeze({
 
 export function describeError(error, { online = true, appCheckMessage, isAppCheckRejection = () => false } = {}) {
   const code = error?.code;
-  if (code === "functions/resource-exhausted") return MESSAGES.exhausted;
-  if (code === "functions/unauthenticated") return MESSAGES.unauthenticated;
-  if (code === "functions/failed-precondition" || isAppCheckRejection(error)) return appCheckMessage;
+  if (isAppCheckRejection(error)) return appCheckMessage;
+  if (code === "permission-denied") return MESSAGES.joinDenied;
   if (code === "auth/operation-not-allowed") return MESSAGES.notEnabled;
   if (code === "auth/network-request-failed") return MESSAGES.signInOffline;
-  if (code === "functions/unavailable" || code === "functions/deadline-exceeded" || online === false) {
+  if (code === "unavailable" || code === "deadline-exceeded" || online === false) {
     return MESSAGES.joinOffline;
   }
   return `Could not join: ${typeof code === "string" ? code : "unknown"}`;
@@ -60,7 +58,8 @@ export function createSession({
   onAuthStateChanged,     // (callback(user | null)) => unsubscribe
   watchMember,            // (uid, onSnapshot({ exists, data, fromCache }), onError) => unsubscribe
   watchItems,             // () => unsubscribe; called only while a member
-  joinCall,               // ({ workspaceId, role }) => Promise
+  createMember,           // (role) => Promise; setDoc of the member doc (first join)
+  switchRole,             // (role) => Promise; updateDoc of { role } (already a member)
   trigger = () => {},
   isOnline = () => globalThis.navigator?.onLine !== false,
   isAppCheckRejection = () => false,
@@ -183,7 +182,9 @@ export function createSession({
       }
       expectRole = null;
       await run("joining", async () => {
-        await joinCall({ workspaceId: wid, role });
+        // A role switch is an update of the existing doc. Everything else is a create.
+        if (member?.active) await switchRole(role);
+        else await createMember(role);
         expectRole = role;
       });
       if (error) expectRole = null;
