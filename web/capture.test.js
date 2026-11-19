@@ -30,7 +30,7 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" } } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft } = {}) {
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
     id, handlers: {}, hidden: true, value: "", textContent: "",
@@ -42,7 +42,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   nodes["manual-form"].reset = () => Object.values(inputs).forEach(input => { input.value = ""; });
   let instances = 0;
   const operations = [];
-  const storage = new Map();
+  const storage = new Map(savedDraft ? [["partwitness-manual-draft", JSON.stringify(savedDraft)]] : []);
   const enqueued = [];
   const cached = { itemId: "item-1", revision: 7, catalogVersion: "v1", partId: null };
   const sessionCalls = [];
@@ -400,4 +400,89 @@ test("an unchanged session state does not re-render the buttons", async () => {
   await app.refresh();
   await flush();
   assert.equal(app.nodes["session-buttons"].children, before);
+});
+
+// Regression: seeding the manual form after a model failure never set the assessment, so Catalog
+// match stayed "—" and Confirm stayed disabled until the user edited a field.
+const hang = () => new Promise(() => {});
+async function timeOut(options = {}) {
+  const app = await mount({ generate: hang, ...options });
+  await app.load();
+  await app.click("prepare");
+  await app.click("interpret");
+  await flush();
+  return app;
+}
+
+test("after a model timeout the seeded manual form shows a match and Confirm needs only an item", async () => {
+  const app = await timeOut();
+  assert.equal(app.nodes.status.textContent, "Model timed out. Enter fields manually.", "seeding keeps the timeout message");
+  assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["ACME", "PSU-0X4F-750", "B"]);
+  assert.equal(app.nodes.match.textContent, "Needs review: 2 candidates");
+  assert.equal(app.nodes.route.textContent, "Entered manually");
+  assert.equal(app.nodes["confirm-observation"].disabled, true, "no item yet");
+  app.nodes["item-picker"].value = "item-1";
+  await app.nodes["item-picker"].handlers.change();
+  assert.equal(app.nodes["confirm-observation"].disabled, false);
+  await app.click("confirm-observation");
+  await flush();
+  assert.equal(app.enqueued.length, 1);
+  const { observation } = app.enqueued[0];
+  assert.equal(observation.engine, "manual");
+  assert.equal(observation.matchResult, "AMBIGUOUS");
+  assert.deepEqual([observation.manufacturer, observation.partNumber, observation.revision], ["ACME", "PSU-0X4F-750", "B"]);
+  assert.deepEqual(observation.tokenRefs, []);
+});
+
+test("seeding does not overwrite what the user typed, and a later edit still updates the match", async () => {
+  const app = await timeOut();
+  app.type("revision", "C");
+  assert.equal(app.nodes.status.textContent, "Manual fields updated.");
+  assert.equal(app.nodes.match.textContent, "Proposed match: ACME PSU-0X4F-750 · Rev C");
+  assert.equal(app.inputs.revision.value, "C");
+});
+
+test("a restored draft shows its match and enables Confirm once an item is chosen", async () => {
+  const app = await mount({ savedDraft: { manufacturer: "ACME", partNumber: "FAN-24V-120", revision: "A" } });
+  await flush();
+  assert.equal(app.nodes["manual-form"].hidden, false);
+  assert.equal(app.nodes.match.textContent, "Proposed match: ACME FAN-24V-120 · Rev A");
+  app.nodes["item-picker"].value = "item-1";
+  await app.nodes["item-picker"].handlers.change();
+  assert.equal(app.nodes["confirm-observation"].disabled, false);
+});
+
+test("an empty suggestion leaves no assessment, so Confirm cannot save a blank observation", async () => {
+  for (const problem of [{ ocrError: true }, { decodeError: true }, { savedDraft: { manufacturer: "", partNumber: "", revision: "" } }]) {
+    const app = await mount(problem);
+    await app.load();
+    app.nodes["item-picker"].value = "item-1";
+    await app.nodes["item-picker"].handlers.change();
+    assert.equal(app.nodes["confirm-observation"].disabled, true);
+    await app.click("confirm-observation");
+    await flush();
+    assert.equal(app.enqueued.length, 0);
+  }
+});
+
+test("clearing every manual field removes the assessment again", async () => {
+  const app = await timeOut();
+  for (const name of ["manufacturer", "partNumber", "revision"]) app.type(name, " ");
+  app.nodes["item-picker"].value = "item-1";
+  await app.nodes["item-picker"].handlers.change();
+  assert.equal(app.nodes["confirm-observation"].disabled, true);
+  assert.equal(app.nodes.route.hidden, true);
+});
+
+test("seeding counts as a draft change, so a late model result is dropped", async () => {
+  let release;
+  const app = await mount({ timeoutMs: 20, generate: () => new Promise(resolve => { release = () => resolve(response('{"manufacturer":[0],"partNumber":[2],"revision":[]}')); }) });
+  await app.load();
+  await app.click("prepare");
+  await app.click("interpret");
+  await flush();
+  release();
+  await flush();
+  assert.equal(app.inputs.revision.value, "B", "the late reply did not replace the manual values");
+  assert.equal(app.nodes.match.textContent, "Needs review: 2 candidates");
 });

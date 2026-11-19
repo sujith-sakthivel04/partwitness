@@ -332,8 +332,35 @@ function showManualEntry(state) {
   if (!manualSeeded) {
     for (const name of manualFields) form.elements.namedItem(name).value = suggestions[name];
     manualSeeded = true;
+    // The form now holds values, so the match panel and Confirm must reflect them without an edit.
+    applyManualValues();
   }
   form.hidden = false;
+}
+
+// The one place that turns the manual form's values into an assessment. Every call counts as a
+// draft change, so a late model result is dropped. All-empty values leave no assessment, so
+// Confirm cannot save a blank observation. `message` is shown only for a real edit; seeding
+// must not overwrite a status such as "Model timed out".
+function applyManualValues(message) {
+  draft.draftVersion++;
+  const values = manualValues();
+  resetSecondOpinion();
+  if (manualFields.every(name => !values[name].trim())) {
+    localAssessment = undefined;
+    resetMatch();
+    ui.route.hidden = true;
+    if (message) ui.status.textContent = message;
+    updateButtons();
+    return;
+  }
+  const { engine, match } = matchManualEntry(values);
+  localAssessment = { values, match, tokenRefs: [], engine: "manual" };
+  ui.route.textContent = engine;
+  ui.route.hidden = false;
+  if (message) ui.status.textContent = message;
+  renderMatch(match);
+  updateButtons();
 }
 
 function manualValues() {
@@ -347,6 +374,7 @@ function restoreManualDraft() {
     if (!saved || !manualFields.every(name => typeof saved[name] === "string")) return;
     showManualEntry("failed");
     for (const name of manualFields) ui["manual-form"].elements.namedItem(name).value = saved[name];
+    applyManualValues();
   } catch {
     // Manual entry remains available when browser storage is blocked.
   }
@@ -365,16 +393,7 @@ function showAppCheckFailure() {
 ui["manual-form"].addEventListener("submit", event => event.preventDefault());
 ui["manual-form"].addEventListener("input", event => {
   if (!manualFields.includes(event.target.name)) return;
-  draft.draftVersion++;
-  const values = manualValues();
-  const { engine, match } = matchManualEntry(values);
-  localAssessment = { values, match, tokenRefs: [], engine: "manual" };
-  resetSecondOpinion();
-  ui.route.textContent = engine;
-  ui.route.hidden = false;
-  ui.status.textContent = "Manual fields updated.";
-  renderMatch(match);
-  updateButtons();
+  applyManualValues("Manual fields updated.");
 });
 
 ui.clear.addEventListener("click", () => loadFixture(clearUrl));
