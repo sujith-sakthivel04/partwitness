@@ -16,9 +16,11 @@ import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
+import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
+const nav = mountNav(document, ui["app-nav"], "capture");
 const debug = new URLSearchParams(location.search).get("debug") === "1";
 ui["copy-output"].hidden = !debug;
 const registry = createModelRegistry();
@@ -664,6 +666,7 @@ function renderSession() {
   const json = JSON.stringify([text, buttons, session.state.kind]);
   if (json === renderedSession) return; // keep the buttons still, so a click is never lost to a re-render
   renderedSession = json;
+  nav.setRole(session.state);
   ui["session-status"].textContent = text;
   ui["session-buttons"].replaceChildren(...buttons.map(({ label, action, disabled }) => {
     const button = document.createElement("button");

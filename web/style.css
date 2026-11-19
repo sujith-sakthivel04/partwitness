@@ -59,3 +59,18 @@ fieldset label { display: block; margin: 0.5rem 0; }
 .outbox .chip.rejected { color: #842a23; background: #fff2ef; }
 .session { margin-bottom: 1rem; padding: 0.75rem; background: #f6f8f6; border-radius: 5px; }
 .session p { margin: 0 0 0.5rem; }
+
+/* Reviewer desk and shared header */
+nav#app-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 0.5rem 0; }
+nav#app-nav ul { display: flex; gap: 1rem; list-style: none; margin: 0; padding: 0; }
+nav#app-nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+.desk .banner { margin: 0 0 1rem; padding: 0.6rem 0.8rem; background: #fff6df; border: 1px solid #c9a227; border-radius: 5px; }
+.desk .error { color: #842a23; }
+.desk .cards { display: grid; gap: 1rem; margin-top: 1rem; }
+.card { padding: 1rem; background: #f6f8f6; border: 1px solid #cdd8d1; border-radius: 8px; }
+.card .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.6rem; }
+.card .candidates { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+.card .candidates li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.card .reason { color: #5b4a00; }
+.card .crop img { max-width: 100%; }
+.chip-stale { color: #5b4a00; background: #fff1c2; }

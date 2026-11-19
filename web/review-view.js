@@ -1,0 +1,178 @@
+// Draws the reviewer desk from the controller's state. createElement and textContent only:
+// no innerHTML. `doc` is the document (or a fake), `urls` makes and revokes blob URLs.
+import { staleMessage } from "./approve.js";
+
+const el = (doc, tag, text, className) => {
+  const node = doc.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+};
+
+const chip = (doc, text, kind) => el(doc, "span", text, `chip chip-${kind}`);
+const partText = part => `${part.manufacturer} ${part.partNumber} · Rev ${part.revision}`;
+const short = id => String(id ?? "").slice(0, 8);
+
+function button(doc, label, onClick, { disabled = false, kind } = {}) {
+  const node = el(doc, "button", label, kind);
+  node.type = "button";
+  node.disabled = disabled;
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function approveButton(doc, row, part, handlers) {
+  return button(doc, `Approve ${partText(part)}`, () => handlers.approveRow(row.opId, part.id), { disabled: !row.canAct });
+}
+
+function decisionText(row, state) {
+  const { decision } = row;
+  const part = state.parts.find(entry => entry.id === decision.decidedPartId);
+  const who = decision.actorUid && decision.actorUid === row.currentUid ? "you" : "another reviewer";
+  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"} · revision ${decision.fromRevision} → ${decision.toRevision}`;
+}
+
+function card(doc, row, state, handlers, urls) {
+  const article = el(doc, "article", null, "card");
+  const chips = el(doc, "div", null, "chips");
+  chips.append(chip(doc, `Engine: ${row.observation.engine ?? "unknown"}`, "engine"),
+    chip(doc, `Match: ${row.observation.matchResult ?? "unknown"}`, "match"));
+  if (row.stale) {
+    chips.append(chip(doc, staleMessage(row.observation.baseRevision, state.item?.revision), "stale"));
+  }
+  if (row.status === "decided") chips.append(chip(doc, "Decided", "decided"));
+  article.append(chips);
+
+  const fields = el(doc, "dl", null, "fields");
+  for (const [label, value] of [["Manufacturer", row.fields.manufacturer], ["Part number", row.fields.partNumber], ["Revision", row.fields.revision]]) {
+    const group = el(doc, "div");
+    group.append(el(doc, "dt", label), el(doc, "dd", value || "—"));
+    fields.append(group);
+  }
+  article.append(fields);
+  article.append(el(doc, "p", row.own ? "Captured by you." : "Captured by another user.", "small"));
+  if (row.catalogChanged) article.append(el(doc, "p", "Read against an older catalog version.", "small"));
+  if (row.decision) article.append(el(doc, "p", decisionText(row, state), "decision"));
+
+  // Evidence crop: one read on demand.
+  const crop = el(doc, "div", null, "crop");
+  if (!row.crop) {
+    crop.append(button(doc, "Show evidence crop", () => handlers.showCrop(row.opId)));
+  } else if (row.crop.status === "loading") {
+    crop.append(el(doc, "p", "Loading crop…", "small"));
+  } else if (row.crop.status === "none") {
+    crop.append(el(doc, "p", "No crop shared.", "small"));
+  } else if (row.crop.status === "error") {
+    crop.append(el(doc, "p", row.crop.message, "small"), button(doc, "Try again", () => handlers.showCrop(row.opId)));
+  } else {
+    const image = el(doc, "img");
+    image.alt = "Redacted label crop shared by the technician";
+    image.src = urls.create(row.crop.bytes);
+    crop.append(image);
+  }
+  article.append(crop);
+
+  // Candidates, or the full catalog when there are none.
+  if (row.status === "pending") {
+    const list = el(doc, "ul", null, "candidates");
+    for (const part of row.candidates) {
+      const item = el(doc, "li");
+      item.append(el(doc, "span", partText(part)), approveButton(doc, row, part, handlers));
+      list.append(item);
+    }
+    if (row.candidates.length) article.append(el(doc, "h4", "Candidate parts"), list);
+    else article.append(el(doc, "p", "No catalog candidate matches this read.", "small"));
+    if (!row.candidates.length && state.parts.length) {
+      const details = el(doc, "details");
+      details.append(el(doc, "summary", "Choose from the full catalog"));
+      const all = el(doc, "ul", null, "candidates");
+      for (const part of state.parts) {
+        const item = el(doc, "li");
+        item.append(el(doc, "span", partText(part)), approveButton(doc, row, part, handlers));
+        all.append(item);
+      }
+      details.append(all);
+      article.append(details);
+    }
+  }
+
+  // The reason the actions are off, always visible. Never a silently dead button.
+  if (row.status === "pending" && row.disabledReason) article.append(el(doc, "p", row.disabledReason, "reason"));
+
+  // A stale observation needs a second explicit step.
+  if (row.confirming) {
+    const confirm = el(doc, "div", null, "confirm");
+    confirm.append(
+      el(doc, "p", `${staleMessage(row.observation.baseRevision, state.item?.revision)} Approve anyway?`, "reason"),
+      button(doc, "Confirm approval", () => handlers.confirmStale()),
+      button(doc, "Cancel", () => handlers.cancelStale()),
+    );
+    article.append(confirm);
+  }
+
+  const status = el(doc, "p", null, "result");
+  status.setAttribute("role", "status");
+  if (row.result) {
+    status.textContent = row.result.kind === "approved"
+      ? `${row.result.message} Decision ${short(row.result.decisionId)}`
+      : row.result.message;
+  }
+  article.append(status);
+  return article;
+}
+
+export function renderDesk(doc, root, state, handlers, urls) {
+  urls.revokeAll(); // every card is rebuilt below, so last render's blob URLs are done
+  const children = [];
+
+  if (state.offlineBanner) {
+    const banner = el(doc, "p", state.offlineBanner, "banner");
+    banner.setAttribute("role", "status");
+    children.push(banner);
+  }
+
+  if (state.access !== "reviewer") {
+    const panel = el(doc, "div", null, "session");
+    const text = el(doc, "p", state.session.text);
+    text.setAttribute("role", "status");
+    panel.append(text);
+    const actions = el(doc, "div", null, "actions");
+    for (const { label, action, disabled } of state.session.buttons) {
+      actions.append(button(doc, label, () => handlers.sessionAction(action), { disabled }));
+    }
+    panel.append(actions);
+    children.push(panel);
+  }
+
+  if (state.message && !(state.access !== "reviewer" && state.message === state.session.text)) {
+    const message = el(doc, "p", state.message, state.error ? "error" : "message");
+    message.setAttribute("role", state.error ? "alert" : "status");
+    children.push(message);
+  }
+  if (state.error) children.push(button(doc, "Retry", () => handlers.retry()));
+
+  if (state.access === "reviewer" && state.items.length) {
+    const label = el(doc, "label", "Item ", "field");
+    const select = doc.createElement("select");
+    select.id = "review-item";
+    const option = (text, value) => {
+      const node = doc.createElement("option");
+      node.value = value;
+      node.textContent = text;
+      return node;
+    };
+    select.append(option("Choose an item…", ""), ...state.items.map(item =>
+      option(`${item.itemId} · revision ${item.revision}${item.state === "DECIDED" ? " · decided" : ""}`, item.itemId)));
+    select.value = state.selectedId ?? "";
+    select.addEventListener("change", () => handlers.selectItem(select.value));
+    label.append(select);
+    children.push(label);
+  }
+
+  if (state.showRows) {
+    const list = el(doc, "div", null, "cards");
+    for (const row of state.rows) list.append(card(doc, { ...row, currentUid: state.uid }, state, handlers, urls));
+    children.push(list);
+  }
+  root.replaceChildren(...children);
+}

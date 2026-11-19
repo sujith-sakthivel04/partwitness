@@ -55,7 +55,7 @@ const unconfiguredSession = Object.freeze({
 export async function startOutbox({ onChange }) {
   const outbox = createOutbox(await createIdbBackend());
   outbox.onChange(onChange);
-  const handle = { outbox, uid: () => null, session: unconfiguredSession, trigger() {}, syncAvailable: false };
+  const handle = { outbox, db: null, uid: () => null, session: unconfiguredSession, trigger() {}, syncAvailable: false };
 
   let app;
   try {
@@ -123,5 +123,5 @@ export async function startOutbox({ onChange }) {
 
   addEventListener("online", trigger);
   setInterval(trigger, TIMER_MS);
-  return { ...handle, uid: () => auth.currentUser?.uid ?? null, session, trigger, syncAvailable: true };
+  return { ...handle, db, uid: () => auth.currentUser?.uid ?? null, session, trigger, syncAvailable: true };
 }
