@@ -5,6 +5,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { approve, commandIdFor } from "./approve.js";
+import { buildReviewModel } from "./review-model.js";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { Bytes, Timestamp, deleteDoc, doc, getDoc, getDocs, collection, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
@@ -712,5 +713,101 @@ describe("approval", () => {
     await env.clearFirestore();
     await seedApproval({ obsActor: "rev2" });
     await assert.rejects(approve({ db: as("tech"), uid: "tech", wid: WID, itemId: ITEM, opId: "obs-1", decidedPartId: "p1", expectedItemRevision: 7 }), error => error.code === "permission-denied");
+  });
+});
+
+describe("the reviewer desk's queries", () => {
+  const itemPath = `workspaces/${WID}/items/${ITEM}`;
+  const listOf = (db, path) => getDocs(collection(db, path));
+  const desk = db => [
+    () => listOf(db, `workspaces/${WID}/items`),
+    () => listOf(db, `${itemPath}/observations`),
+    () => listOf(db, `${itemPath}/decisions`),
+    () => listOf(db, `workspaces/${WID}/catalogVersions/${CATALOG}/parts`),
+  ];
+
+  async function seedDesk() {
+    await seed();
+    await env.withSecurityRulesDisabled(async c => {
+      const db = c.firestore();
+      await setDoc(doc(db, `workspaces/${WID}/catalogVersions/${CATALOG}/parts/p01`), { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B" });
+      await setDoc(doc(db, `workspaces/${WID}/catalogVersions/${CATALOG}/parts/p02`), { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "8" });
+      await setDoc(doc(db, obsPath("seed-op")), { ...observation("seed-op"), receivedAt: Timestamp.now() });
+      await setDoc(doc(db, `workspaces/${OTHER}/items/${ITEM}/observations/o`), { ...observation("o"), receivedAt: Timestamp.now() });
+    });
+  }
+
+  test("an active reviewer and an active technician can list items, observations, decisions and parts", async () => {
+    await seedDesk();
+    for (const uid of ["rev", "tech"]) {
+      for (const query of desk(as(uid))) await assertSucceeds(query());
+      assert.equal((await listOf(as(uid), `${itemPath}/observations`)).size, 1);
+      assert.equal((await listOf(as(uid), `workspaces/${WID}/catalogVersions/${CATALOG}/parts`)).size, 3, "p1 from the shared seed plus p01 and p02");
+    }
+  });
+
+  test("a non-member, a signed-out user and an inactive member cannot list any of them", async () => {
+    await seedDesk();
+    const signedOut = env.unauthenticatedContext().firestore();
+    for (const db of [as("stranger"), signedOut, as("gone")]) {
+      for (const query of desk(db)) await assertFails(query());
+    }
+  });
+
+  test("a member of another workspace cannot list this one's observations, decisions or parts", async () => {
+    await seedDesk();
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), `workspaces/${OTHER}/members/solo`), { active: true, role: "reviewer" }));
+    for (const query of desk(as("solo"))) await assertFails(query());
+  });
+
+  test("the full path: technician saves, reviewer lists, builds the model, approves, and the model shows it decided", async () => {
+    await seedDesk();
+    // A technician writes an observation with the real rules-checked shape.
+    await assertSucceeds(setDoc(doc(as("tech"), obsPath("full-op")), observation("full-op", { revision: "B" })));
+
+    // The reviewer lists exactly what the desk lists, and builds the model.
+    const reviewer = as("rev");
+    const load = async () => {
+      const read = async path => (await listOf(reviewer, path)).docs.map(entry => ({ id: entry.id, ...entry.data() }));
+      const item = { itemId: ITEM, ...(await getDoc(doc(reviewer, itemPath))).data() };
+      return buildReviewModel({
+        item,
+        observations: await read(`${itemPath}/observations`),
+        decisions: await read(`${itemPath}/decisions`),
+        parts: await read(`workspaces/${WID}/catalogVersions/${CATALOG}/parts`),
+        uid: "rev",
+      });
+    };
+    const before = (await load()).find(row => row.opId === "full-op");
+    assert.equal(before.status, "pending");
+    assert.equal(before.canApprove, true);
+    assert.equal(before.stale, false);
+    assert.deepEqual(before.candidates.map(part => part.revision).sort(), ["8", "B"]);
+
+    // Approve the first candidate with the real approve().
+    const first = before.candidates[0];
+    const result = await approve({ db: reviewer, uid: "rev", wid: WID, itemId: ITEM, opId: "full-op", decidedPartId: first.id, expectedItemRevision: 7 });
+    assert.equal(result.receipt, false);
+
+    const after = (await load()).find(row => row.opId === "full-op");
+    assert.equal(after.status, "decided");
+    assert.equal(after.decision.decidedPartId, first.id);
+    assert.equal(after.decision.actorUid, "rev");
+    assert.equal(after.canApprove, false);
+    assert.equal((await getDoc(doc(reviewer, itemPath))).data().revision, 8);
+  });
+
+  test("a technician cannot approve their own observation: self", async () => {
+    await seedDesk();
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), `workspaces/${WID}/members/techrev`), { active: true, role: "reviewer" }));
+    await assertSucceeds(setDoc(doc(as("techrev"), obsPath("own-op")), observation("own-op", { actorUid: "techrev" })));
+    await assert.rejects(
+      approve({ db: as("techrev"), uid: "techrev", wid: WID, itemId: ITEM, opId: "own-op", decidedPartId: "p01", expectedItemRevision: 7 }),
+      error => error.reason === "self");
+    // A plain technician is not a reviewer at all, and the rules say so even if the client skips its own check.
+    await assert.rejects(
+      approve({ db: as("tech"), uid: "tech", wid: WID, itemId: ITEM, opId: "seed-op", decidedPartId: "p01", expectedItemRevision: 7 }),
+      error => error.code === "permission-denied" || error.reason === "self");
+    assert.equal((await getDoc(doc(as("rev"), itemPath))).data().revision, 7);
   });
 });
