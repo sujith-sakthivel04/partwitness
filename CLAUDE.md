@@ -7,7 +7,7 @@ Hackathon project (#BuildHybridAI 2026, deadline Nov 30, 2:00 pm PST). Chrome-fi
 3. PrivatePayload goes only to the ONLY_ON_DEVICE wrapper. Cloud-capable wrappers accept ShareablePayload (allowlisted tokens, no crop) only. No model instance gets tools.
 4. PREFER_* and getGenerativeModel appear only in web/model-registry.js.
 5. Every model result is guarded by opId and draftVersion; a late result never overwrites typed text.
-6. Observations are immutable. Only the approval callable changes item state, with a revision check and a receipt.
+6. Observations are immutable. An item changes only through approve(): one revision-checked batch that also writes an immutable decision, enforced by firestore.rules.
 7. No innerHTML. Never log OCR text or images. Never commit .env.local, debug tokens, google-services.json, or local paths.
 
 ## Process
