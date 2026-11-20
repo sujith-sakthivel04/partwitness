@@ -12,7 +12,9 @@
     "emulators": "firebase emulators:start --only auth,firestore --project demo-partwitness",
     "seed": "node ../scripts/seed-emulator.js",
     "seed:project": "node ../scripts/seed-project.js",
-    "test:exec": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\""
+    "test:exec": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\"",
+    "verify": "node ../scripts/verify.mjs",
+    "reset:demo": "node ../scripts/reset-demo.js"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",
