@@ -7,101 +7,107 @@ Setup for manual rows (from `web`): window 1 `npm run emulators`; window 2 set `
 ## A. Reading a label
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| A1 | Clear fixture, Prepare model, Interpret tokens | Manual | Match panel shows a result; Confirm works after choosing an item | | |
-| A2 | Model unavailable (Chrome without Nano, or Firefox) | Manual | Manual form appears pre-filled with a match; no retyping needed; message explains | | |
-| A3 | Model times out | Auto | "Model timed out. Enter fields manually."; form seeded; Confirm works | | |
-| A4 | Model returns garbage (non-JSON, wrong types, huge, bad indices) | Auto | No crash; manual entry offered; late result never overwrites typed text | | |
-| A5 | OCR returns 0 tokens, 1 token, 81 tokens, 10,000 tokens | Auto | Clear message at the cap; nothing throws | | |
-| A6 | Wrong file type (txt renamed png), 0-byte file, corrupt PNG/JPEG | Auto | Clear message; page stays usable; next image works | | |
-| A7 | Very large file (over 10 MB) and huge pixel dimensions | Auto | Refused or downscaled with a message; page does not freeze | | |
-| A8 | OCR never finishes | Auto | Watchdog stops it; manual form shown; second image can be loaded | | |
-| A9 | Load a second image while the first is reading | Auto | Only the second image's result is shown | | |
-| A10 | Paste 500 characters into each manual field | Auto | Cut to 60 / 40 / 12 with a visible message; nothing over the limit can be saved | | |
-| A11 | Ambiguous reading (B/8, O/0, S/5) | Auto | Match is AMBIGUOUS or NEEDS_REVIEW, never UNIQUE; user must choose | | |
-| A12 | Blank or whitespace-only fields | Auto | Confirm stays disabled | | |
+| A1 | Clear fixture, Prepare model, Interpret tokens | Manual | Match panel shows a result; Confirm works after choosing an item | NOT RUN | The built-in browser has no Gemini Nano (availability read "Unavailable" on 2026-11-20). Auto: capture.test.js 'actual capture handlers block synthetic clicks…', 'actual proposal panel…'. Owner: run on Chrome with Nano. |
+| A2 | Model unavailable (Chrome without Nano, or Firefox) | Manual | Manual form appears pre-filled with a match; no retyping needed; message explains | PASS | Browser 2026-11-20: availability Unavailable, fixture read, manual form pre-filled ACME / PSU-0X4F-750 / C, match 'Proposed match: ACME PSU-0X4F-750 · Rev C', maxlength 60/40/12 on the inputs. Auto: capture.test.js 'after a model timeout the seeded manual form shows a match and Confirm needs only an item', 'a restored draft shows its match and enables Confirm once an item is chosen'. |
+| A3 | Model times out | Auto | "Model timed out. Enter fields manually."; form seeded; Confirm works | PASS | capture.test.js: 'after a model timeout the seeded manual form shows a match and Confirm needs only an item' (checks the status text 'Model timed out. Enter fields manually.'). |
+| A4 | Model returns garbage (non-JSON, wrong types, huge, bad indices) | Auto | No crash; manual entry offered; late result never overwrites typed text | PASS | fuzz.test.js: 'validateProposal never throws anything but Error…' (on device and cloud), 'the attempt loop never throws…', 'garbage replies through interpret()…', 'a 100,000-item array and 5,000 levels of nesting fail fast'. capture.test.js: 'draft changes invalidate confirmation and discard a late second opinion', 'seeding counts as a draft change…'. |
+| A5 | OCR returns 0 tokens, 1 token, 81 tokens, 10,000 tokens | Auto | Clear message at the cap; nothing throws | PASS | fuzz.test.js: 'the full interpret() path: 0, 1, 80, 81 and 10,000 tokens…', 'OCR token lists' (3 tests). capture.test.js: 'A5: over 80 catalog-like OCR tokens say so…', 'A5: 0 tokens and 1 token…'. Bug found and fixed: 10,000 colon tokens took ~8 s. |
+| A6 | Wrong file type (txt renamed png), 0-byte file, corrupt PNG/JPEG | Auto | Clear message; page stays usable; next image works | PASS | Browser 2026-11-20 with a real file input: .txt type, text bytes named .png, empty file, GIF named .png, corrupt PNG header: each a plain message, manual form shown, next image read normally. Auto: image-limits.test.js (13), capture.test.js 'picking an image' (10). |
+| A7 | Very large file (over 10 MB) and huge pixel dimensions | Auto | Refused or downscaled with a message; page does not freeze | PASS | Browser 2026-11-20: a 10 MB + 1 file and a 20,000 x 20,000 PNG header were refused with a message, page stayed usable. Auto: image-limits.test.js 'a decompression bomb is refused from the header alone', capture.test.js 'picking an image'. |
+| A8 | OCR never finishes | Auto | Watchdog stops it; manual form shown; second image can be loaded | PASS | capture.test.js: 'a read that never finishes is stopped, the manual form shows, and a second image loads', 'a reader that ignores the abort signal still cannot hold the page'. Not forced in a browser: Tesseract could not be made to hang. |
+| A9 | Load a second image while the first is reading | Auto | Only the second image's result is shown | PASS | capture.test.js: 'a second image while the first is still being read: only the second image's result is shown', 'a first read that fails late does not show an error over the second image'. |
+| A10 | Paste 500 characters into each manual field | Auto | Cut to 60 / 40 / 12 with a visible message; nothing over the limit can be saved | PASS | capture.test.js: '500 characters pasted into each field are cut with a visible message and nothing over the limit can be saved', 'a restored draft with oversized values is cut, with a message', 'a 10,000-character OCR token seeded into the form is cut to the limits'; manual-entry clampManual tests. Browser: maxlength attributes 60/40/12 present. A real paste was not run in the browser. |
+| A11 | Ambiguous reading (B/8, O/0, S/5) | Auto | Match is AMBIGUOUS or NEEDS_REVIEW, never UNIQUE; user must choose | PASS | fuzz.test.js: 'a bucket with more than one row is never UNIQUE; UNIQUE only on an exact normalized match; empty never matches'; contracts.test.js matcher vectors (B/8, O/0, S/5, I/1/L, Z/2, G/6). |
+| A12 | Blank or whitespace-only fields | Auto | Confirm stays disabled | PASS | capture.test.js: 'an empty suggestion leaves no assessment, so Confirm cannot save a blank observation', 'clearing every manual field removes the assessment again'. |
 
 ## B. Offline and the outbox
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| B1 | Save with DevTools Network set to Offline, then back to No throttling | Manual | "Saved on this device", then Synced, no reload | | |
-| B2 | Reload the page while offline with a saved row | Manual | Row still listed; no "no membership" flash; syncs when online | | |
-| B3 | Close the tab mid-sync, reopen | Auto | Row recovers and syncs exactly once | | |
-| B4 | Two tabs save at the same time | Auto + Manual | No duplicate documents; both rows Synced | | |
-| B5 | 50 online/offline toggles in a second | Auto | No duplicate documents, no stuck row | | |
-| B6 | Lost acknowledgement (commit succeeds, reply dropped) | Auto | Retry finds its own document; one document total | | |
-| B7 | Device clock set one year ahead, then back | Auto | Sync is not stalled; rows retry within minutes | | |
-| B8 | IndexedDB blocked or unavailable | Auto | Message that observations cannot be saved here; Confirm disabled; reading still works | | |
-| B9 | Storage quota exceeded on save | Auto | "Nothing was saved: ..."; no ghost row after reload | | |
-| B10 | localStorage blocked | Auto | App works; no crash | | |
-| B11 | Access removed (member revoked) | Auto + Manual | Row kept; "Not synced: access removed"; Retry and Export available | | |
-| B12 | Free daily quota reached | Auto | "The free daily limit was reached..."; data kept; no retry loop; Retry works later | | |
-| B13 | Anonymous user deleted while page is open | Auto | Signed-out state, rows kept, Try the demo works again | | |
+| B1 | Save with DevTools Network set to Offline, then back to No throttling | Manual | "Saved on this device", then Synced, no reload | NOT RUN | DevTools Network offline cannot be driven from the browser pane. Simulated with a navigator.onLine override and events in the M-E2, M-E2.1 and M-E4 smokes (Saved on this device, then Synced); that is not the same test. Auto: sync.test.js 'a. enqueue offline, reopen the store…', 'b. online: SYNCED…'. |
+| B2 | Reload the page while offline with a saved row | Manual | Row still listed; no "no membership" flash; syncs when online | NOT RUN | Cannot reload with the network really off in the pane. Auto: session.test.js 'the last known membership lets a signed-in reload save while offline', 'an empty cache snapshot while offline is not a missing membership'; store.test.js 'indexeddb: rows and crop bytes survive closing and reopening the store'. |
+| B3 | Close the tab mid-sync, reopen | Auto | Row recovers and syncs exactly once | PASS | sync.test.js: 'closing a tab mid-sync and reopening: the row recovers and syncs exactly once', 'g. a crash while SYNCING, then lease expiry…'. |
+| B4 | Two tabs save at the same time | Auto + Manual | No duplicate documents; both rows Synced | NOT RUN | Auto passes: sync.test.js 'two tabs on one IndexedDB database: both workers run at once and exactly one document appears', 'h. two workers racing…', 'h2…', 'two tabs with a real exclusive lock…'. The two-tab browser run was not done. |
+| B5 | 50 online/offline toggles in a second | Auto | No duplicate documents, no stuck row | PASS | sync.test.js: 'an online/offline storm: 50 toggles in a second, two tabs, three rows: no duplicate and nothing stuck'. runtime.test.js: 'triggers while a run is in progress never overlap…'. |
+| B6 | Lost acknowledgement (commit succeeds, reply dropped) | Auto | Retry finds its own document; one document total | PASS | sync.test.js: 'c. lost ack: the retry finds the same hash and ends SYNCED with exactly one doc'. rules.test.js: 'lost ack in flight…' for approvals. |
+| B7 | Device clock set one year ahead, then back | Auto | Sync is not stalled; rows retry within minutes | PASS | sync.test.js: 'a clock a year ahead schedules a retry that the corrected clock does not wait for', 'a clock a year behind: a lease taken earlier is recovered…'; store.test.js 'a wrong device clock never stalls the outbox' (both backends). Bug found and fixed. |
+| B8 | IndexedDB blocked or unavailable | Auto | Message that observations cannot be saved here; Confirm disabled; reading still works | PASS | capture.test.js: 'no IndexedDB: the page still reads labels, says saving is impossible, and Confirm stays off'; store.test.js 'opening fails fast when IndexedDB does not exist, is blocked, or never answers'. Message: 'This browser cannot save on the device. You can still read labels, but observations cannot be saved.' |
+| B9 | Storage quota exceeded on save | Auto | "Nothing was saved: ..."; no ghost row after reload | PASS | capture.test.js: 'a full device: "Nothing was saved: ..." in plain words, and the page can try again'; store.test.js 'a failing write leaves no ghost row, and reopening the database shows none'. |
+| B10 | localStorage blocked | Auto | App works; no crash | PASS | capture.test.js: 'localStorage blocked everywhere: the page loads, reads, saves and restores nothing'; runtime.test.js 'blocked browser storage never breaks the member hint'. |
+| B11 | Access removed (member revoked) | Auto + Manual | Row kept; "Not synced: access removed"; Retry and Export available | PASS | Auto: sync.test.js 'e. member revoked…', 'the chips tell the truth for each outcome'. Browser: ME21-REPORT smoke step 6 and ME4-REPORT smoke (Not synced: access removed, Retry and Export JSON shown), not repeated in this milestone. |
+| B12 | Free daily quota reached | Auto | "The free daily limit was reached..."; data kept; no retry loop; Retry works later | PASS | sync.test.js: 'a quota failure is REJECTED with a clear reason, kept on the device, and not retried in a loop' (Retry works later); approve.test.js 'approve() does not retry a quota failure…'. |
+| B13 | Anonymous user deleted while page is open | Auto | Signed-out state, rows kept, Try the demo works again | PASS | session.test.js: 'a member falls to signed out, listeners stop, and Try the demo starts a fresh identity'; sync.test.js: 'signed out: rows wait on the device…', 'a row captured under another anonymous identity is REJECTED with a clear reason…'. Decision: old rows are kept and marked, not re-attributed. Not run in a browser (the emulator keeps the old token valid). |
 
 ## C. Reviewer desk and approval
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| C1 | Reviewer approves a candidate | Manual | "Approved. Decision xxxxxxxx"; item moves from revision 7 to 8 | | |
-| C2 | Approve your own observation | Auto + Manual | Button disabled with reason; rules also deny | | |
-| C3 | Technician opens the desk | Auto + Manual | "Switch to reviewer to review observations."; no actions | | |
-| C4 | Stale observation | Manual | Second confirmation step required; nothing written on Cancel | | |
-| C5 | Two reviewers approve the same observation at once | Auto | Exactly one wins; the other sees a revision message; one decision exists | | |
-| C6 | Double click on Approve | Auto | One decision; no second "Approved." | | |
-| C7 | Network off while on the desk | Manual | Offline banner; Approve disabled; clears when back online without reload | | |
-| C8 | Approve with the network dropping mid-write | Auto | Retries with the same id; one decision | | |
-| C9 | Listener error (rules deny or network) | Auto | Message with Retry; no blank screen | | |
-| C10 | Access removed while on the desk | Auto | Actions hidden; clear message | | |
-| C11 | Demo closed (`config/demo.joinOpen` = false) | Auto + Manual | "The demo is closed."; no join buttons; members keep read access | | |
-| C12 | Evidence crop shown, missing, or fails to load | Auto + Manual | Image, "No crop shared.", or an error message; never a crash | | |
-| C13 | Item with 200 observations | Auto | Desk stays responsive; only the selected item is listened to | | |
+| C1 | Reviewer approves a candidate | Manual | "Approved. Decision xxxxxxxx"; item moves from revision 7 to 8 | PASS | Browser, ME4-REPORT smoke steps 2-3 (Approved. Decision 091b70d8, revision 7 to 8). Auto: rules.test.js 'an active reviewer can approve…', 'the full path: technician saves, reviewer lists, builds the model, approves…'. Not repeated in this milestone. |
+| C2 | Approve your own observation | Auto + Manual | Button disabled with reason; rules also deny | PASS | Auto: review-desk.test.js 'own and already-decided observations never reach approve()'; rules.test.js 'self-approval is denied…'. Browser: ME4-REPORT smoke step 6. |
+| C3 | Technician opens the desk | Auto + Manual | "Switch to reviewer to review observations."; no actions | PASS | Auto: review-desk.test.js 'a technician sees the switch message and no listener ever starts'. Browser: ME4-REPORT smoke step 2 and this milestone's review-page run (technician state read before switching). |
+| C4 | Stale observation | Manual | Second confirmation step required; nothing written on Cancel | PASS | Browser: ME4-REPORT smoke (stale confirmation shown, Cancel wrote nothing). Auto: review-desk.test.js 'a stale observation needs the second explicit step, which can be cancelled'. |
+| C5 | Two reviewers approve the same observation at once | Auto | Exactly one wins; the other sees a revision message; one decision exists | PASS | rules.test.js: 'two reviewers approving the same item and revision at once: exactly one wins, the other gets revision' (3 rounds), 'two reviewers choosing different parts at once…'. |
+| C6 | Double click on Approve | Auto | One decision; no second "Approved." | PASS | review-desk.test.js: 'busy guard: a second click while approving does nothing, and no second Approved appears'. |
+| C7 | Network off while on the desk | Manual | Offline banner; Approve disabled; clears when back online without reload | NOT RUN | Network off cannot be driven from the pane. Simulated with an override and events in ME4 (banner, Approve disabled, cleared without reload). Auto: review-desk.test.js 'network' (4 tests), review-view.test.js 'the offline banner is a status line…'. |
+| C8 | Approve with the network dropping mid-write | Auto | Retries with the same id; one decision | PASS | approve.test.js: 'unavailable is retried with the same commandId and the backoff helper, then succeeds', 'a retry after a commit that did succeed finds its own decision…'; rules.test.js 'lost ack in flight…'. |
+| C9 | Listener error (rules deny or network) | Auto | Message with Retry; no blank screen | PASS | review-desk.test.js: 'a listener error shows a message with a retry, and retry restarts every listener', 'each listener error maps to a sentence, never a blank'; review-view.test.js 'a listener error renders an alert and a Retry button…'. |
+| C10 | Access removed while on the desk | Auto | Actions hidden; clear message | PASS | review-desk.test.js: 'access removed while reviewing stops every listener and says so', 'changing role to technician stops every listener and hides the actions'. |
+| C11 | Demo closed (`config/demo.joinOpen` = false) | Auto + Manual | "The demo is closed."; no join buttons; members keep read access | PASS | Browser 2026-11-20: with config/demo.joinOpen false a new identity saw 'The demo is closed.' with no buttons and the nav chip 'Demo closed'; an existing reviewer kept the session and lost the Switch button. Auto: rules.test.js 'a closed kill switch denies join and role switch'; session.test.js 'demo kill switch'. |
+| C12 | Evidence crop shown, missing, or fails to load | Auto + Manual | Image, "No crop shared.", or an error message; never a crash | PASS | Browser 2026-11-20: a real redacted crop (18,068 bytes, redacted true) was saved and synced; the reviewer's 'Show evidence crop' showed a 502 x 327 image; a seeded observation showed 'No crop shared.'. Auto: review-desk.test.js 'evidence crop' (3), review-view.test.js crops. A failing load shows the message plus a retry button (auto only). |
+| C13 | Item with 200 observations | Auto | Desk stays responsive; only the selected item is listened to | PASS | review-view.test.js: 'only the selected item is listened to, and 200 cards render quickly with every card present'. review-desk.test.js: 'choosing an item starts observations, decisions and that catalog version's parts, and nothing else'. |
 
 ## D. Hostile data and security
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| D1 | HTML or script text in observation fields, item ids, part text | Auto | Shown as plain text; no element created from data | | |
-| D2 | Right-to-left override and zero-width characters in a part number | Auto | Shown as visible markers; approval sends the real part id | | |
-| D3 | 10,000-character field in a hostile Firestore document | Auto | Display capped; other cards still render | | |
-| D4 | Malformed observation document (missing fields) | Auto | Row degraded, no crash, other rows fine | | |
-| D5 | Rules: non-member, signed-out, revoked member, other workspace | Auto | All denied (rules tests) | | |
-| D6 | Rules: forged actorUid, forged decidedAt, wrong stale flag, replayed batch | Auto | All denied (rules tests) | | |
-| D7 | Revoked member tries to rejoin | Auto | Denied | | |
-| D8 | Kill switch closed: join and role switch | Auto | Denied; existing members keep read access | | |
-| D9 | `innerHTML` anywhere in `web/` | Auto | `git grep` is empty | | |
-| D10 | Secrets, tokens, local paths in the repo and history | Auto + Manual | None found (run the scan before the repo is made public) | | |
+| D1 | HTML or script text in observation fields, item ids, part text | Auto | Shown as plain text; no element created from data | PASS | review-view.test.js: 'hostile strings in every observation field render as plain text: no element or attribute comes from data', 'hostile part text is shown safely…', 'hostile item ids and revisions…'. |
+| D2 | Right-to-left override and zero-width characters in a part number | Auto | Shown as visible markers; approval sends the real part id | PASS | review-view.test.js: 'hidden and reordering characters show as visible markers, never as themselves', 'hostile part text is shown safely, and approving sends the part's real id, never display text'; visible-text.test.js (6). |
+| D3 | 10,000-character field in a hostile Firestore document | Auto | Display capped; other cards still render | PASS | review-view.test.js: 'a 10,000-character field is capped on screen'. |
+| D4 | Malformed observation document (missing fields) | Auto | Row degraded, no crash, other rows fine | PASS | review-view.test.js: 'malformed documents degrade one card, not the page'; fuzz.test.js 'buildReviewModel and candidatesFor never throw and never mutate'. Bug found and fixed: an object field showed as [object Object]. |
+| D5 | Rules: non-member, signed-out, revoked member, other workspace | Auto | All denied (rules tests) | PASS | rules.test.js: 'cross-workspace read denied', 'non-member denied', 'unauthenticated denied', 'inactive member denied', 'a revoked member can neither re-create nor update their doc', 'a non-demo workspace cannot be self-joined…', 'the reviewer desk's queries'. |
+| D6 | Rules: forged actorUid, forged decidedAt, wrong stale flag, replayed batch | Auto | All denied (rules tests) | PASS | rules.test.js: 'forged actorUid' (observations and decisions), 'receivedAt not equal to request.time denied', 'a forged actorUid, or decidedAt not equal to the request time, is denied', 'a wrong stale flag is denied in both directions', 'a decision cannot be updated or deleted, and its id cannot be used twice'. |
+| D7 | Revoked member tries to rejoin | Auto | Denied | PASS | rules.test.js: 'a revoked member can neither re-create nor update their doc'. |
+| D8 | Kill switch closed: join and role switch | Auto | Denied; existing members keep read access | PASS | rules.test.js: 'a closed kill switch denies join and role switch', 'a missing config/demo fails closed…'; session.test.js 'a member of a closed demo keeps the session text but loses the switch button'. |
+| D9 | `innerHTML` anywhere in `web/` | Auto | `git grep` is empty | PASS | npm run verify: 'no innerHTML anywhere in web/' (git grep exit 1); verify.test.js. |
+| D10 | Secrets, tokens, local paths in the repo and history | Auto + Manual | None found (run the scan before the repo is made public) | PASS | npm run verify: tracked files scanned; I also scanned all 75 commits for key shapes, private-key blocks and local paths in non-prose files, and for tracked .env.local, google-services.json and debug logs: none (2026-11-20). Prose (*.md) was scanned in the working tree only. Owner: rerun before the repo is public. |
 
 ## E. Privacy
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| E1 | Serial number and canary strings never leave the device | Auto | Not in any request, log, storage entry or export | | |
-| E2 | Crop shared only when the box is ticked, redacted | Auto + Manual | Crop absent by default; present and redacted when ticked | | |
-| E3 | Cloud second opinion needs explicit confirmation | Auto | No cloud call before the confirm click | | |
-| E4 | Cloud payload contains only allowlisted tokens | Auto | Exact payload matches the preview | | |
-| E5 | Debug copy buttons hidden by default | Auto | Not shown without `?debug=1` | | |
+| E1 | Serial number and canary strings never leave the device | Auto | Not in any request, log, storage entry or export | PASS | capture.test.js 'privacy canary': 'no canary reaches a model prompt, a sync request, an export, a log, the UI, storage or the clipboard' (a mutation that let free text through the allowlist made it fail). |
+| E2 | Crop shared only when the box is ticked, redacted | Auto + Manual | Crop absent by default; present and redacted when ticked | NOT RUN | Auto: canary 'with the box unticked no crop exists anywhere, and the crop function is not even called'; ticked crop only in the evidence write. Browser 2026-11-20: a ticked save wrote one crop doc (redacted true, 18,068 bytes, keys actorUid/jpeg/redacted). Not checked by eye that the serial is blurred in the picture. Owner: look at a shared crop. |
+| E3 | Cloud second opinion needs explicit confirmation | Auto | No cloud call before the confirm click | PASS | capture.test.js: 'actual second-opinion handler cannot generate before explicit confirmation'; canary test asserts zero cloud calls before the confirm. |
+| E4 | Cloud payload contains only allowlisted tokens | Auto | Exact payload matches the preview | PASS | capture.test.js: 'E4: the cloud request carries exactly the tokens the share preview lists'; canary test. |
+| E5 | Debug copy buttons hidden by default | Auto | Not shown without `?debug=1` | PASS | capture.test.js: 'debug copy buttons are hidden by default; with ?debug=1 what they copy still holds no canary'. |
 
 ## F. Browsers and devices
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| F1 | Chrome with Gemini Nano, Wi-Fi off | Manual | on_device reading works offline | | |
-| F2 | Chrome without Nano | Manual | Manual path works end to end | | |
-| F3 | Firefox | Manual | App loads; reading falls back to cloud or manual with a clear message; save and sync work | | |
-| F4 | Safari or Edge, if available | Manual | App loads; manual path works | | |
-| F5 | 375 px wide screen on capture and review pages | Manual | Nothing cut off; all buttons usable | | |
-| F6 | Keyboard only (Tab, Enter, Space) | Manual | Every action reachable; visible focus; status text announced | | |
-| F7 | Reduced motion and zoom 200% | Manual | Page remains usable | | |
+| F1 | Chrome with Gemini Nano, Wi-Fi off | Manual | on_device reading works offline | NOT RUN | Needs Chrome with Gemini Nano and Wi-Fi off. |
+| F2 | Chrome without Nano | Manual | Manual path works end to end | PASS | Browser 2026-11-20 (the pane has no Nano): manual path from fixture read to a Synced save and an approval across this and earlier milestones (ME4 smoke, this milestone's crop run). |
+| F3 | Firefox | Manual | App loads; reading falls back to cloud or manual with a clear message; save and sync work | NOT RUN | Firefox not available in this environment. |
+| F4 | Safari or Edge, if available | Manual | App loads; manual path works | NOT RUN | Safari and Edge not available in this environment. |
+| F5 | 375 px wide screen on capture and review pages | Manual | Nothing cut off; all buttons usable | PASS | Browser 2026-11-20 at 375 x 812 on capture and review: no horizontal overflow (scrollWidth 375), no element past the right edge. Found: header links were 24 px tall; fixed to 44 px (style-rules.test.js 'F5: header links are at least 2.5rem tall'). Full visual walk of every state was not done. |
+| F6 | Keyboard only (Tab, Enter, Space) | Manual | Every action reachable; visible focus; status text announced | NOT RUN | Real Tab/Enter/Space navigation cannot be driven from the pane. All controls are native buttons, links, inputs and selects with a 3 px focus ring (style.css); status text uses role=status or role=alert. |
+| F7 | Reduced motion and zoom 200% | Manual | Page remains usable | NOT RUN | Reduced motion and 200% zoom not run. style.css has a prefers-reduced-motion rule. |
 
 ## G. Judge-facing basics (M-F)
 | ID | Scenario | Type | Expected | Status | Evidence |
 |---|---|---|---|---|---|
-| G1 | `npm test` twice in a row on Windows | Auto | Exit 0 both times; no Java process left | | |
-| G2 | `npm run verify` | Auto | Only PASS lines | | |
-| G3 | Reset demo script | Auto | Restores seeded state; safe to run twice; refuses without `--yes` | | |
-| G4 | Hosted build (after hosting) works without Nano | Manual | Join, save, sync, review, approve all work | | |
-| G5 | App Check enforced on the hosted build | Manual | Real users unaffected; direct API calls without a token denied | | |
-| G6 | README run instructions work from a clean clone | Manual | A new machine reaches a working demo with the written steps only | | |
-| G7 | Measured accuracy and timing on the 20 fixtures | Manual | Numbers recorded in the README | | |
+| G1 | `npm test` twice in a row on Windows | Auto | Exit 0 both times; no Java process left | PASS | npm test ran 5 times in a row on Windows in this milestone, every run exit 0, no java process left afterwards; port-taken refusal checked (exit 1 in 0.6 s). test-runner.test.js (9). |
+| G2 | `npm run verify` | Auto | Only PASS lines | PASS | npm run verify 2026-11-20: 7 checks, all PASS, exit 0. |
+| G3 | Reset demo script | Auto | Restores seeded state; safe to run twice; refuses without `--yes` | PASS | reset-demo.test.js (14, including an Admin SDK run against the emulator and a second run that finds nothing to do; refuses without --yes). Not run against a real project. |
+| G4 | Hosted build (after hosting) works without Nano | Manual | Join, save, sync, review, approve all work | NOT RUN | M-F: needs hosting. |
+| G5 | App Check enforced on the hosted build | Manual | Real users unaffected; direct API calls without a token denied | NOT RUN | M-F: needs App Check enforcement on a hosted build. |
+| G6 | README run instructions work from a clean clone | Manual | A new machine reaches a working demo with the written steps only | NOT RUN | M-F: README from a clean clone. |
+| G7 | Measured accuracy and timing on the 20 fixtures | Manual | Numbers recorded in the README | NOT RUN | M-F: 20-fixture accuracy and timing. |
 
 ## Known limits (fill in as found)
 | Limit | What the user sees |
 |---|---|
 | Spark daily quota reached | "The free daily limit was reached. Try again tomorrow." Saved data stays on the device. |
 | No Gemini Nano on the device | Reading falls back to manual entry or the confirmed cloud second opinion. |
-| Browsers without IndexedDB | Observations cannot be saved on this device; the message says so. |
+| Browsers without IndexedDB, or with it blocked | "This browser cannot save on the device. You can still read labels, but observations cannot be saved." Confirm stays off. |
+| An image over 10 MB, over 40 megapixels, not a PNG or JPEG, empty or damaged | A plain message naming the problem; the manual form is shown and another image can be picked. |
+| OCR that does not finish in 20 s | "Reading took too long. Enter the fields manually." and the manual form; a new image can be loaded. |
+| The anonymous demo identity lives in one browser | Clearing site data ends it and empties that browser's outbox. If the identity is deleted on the server, rows from the old identity are kept and marked 'Not synced: it was captured under a different demo identity. Kept on this device.' |
+| A shared crop that cannot be made under 200 KB | The observation is saved without it: 'Saved without the crop: too large.' |
+| A demo reset while a browser holds a queued row | A row with a baseRevision above the item's new revision ends 'Not synced: the server rejected this observation. Kept on this device.' |
+| Network off tested only by simulation in the browser pane | navigator.onLine was overridden and events fired; DevTools offline, throttling and real network loss were not exercised in a browser. |

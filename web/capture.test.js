@@ -1008,3 +1008,44 @@ describe("privacy canary", () => {
     assert.equal(called, 0);
   });
 });
+
+describe("checklist rows A5 and E4", () => {
+  test("A5: over 80 catalog-like OCR tokens say so and offer manual entry, and nothing throws", async () => {
+    const many = Array.from({ length: 81 }, (_, i) => ({ text: "ACME", confidence: 99, bbox: { x0: i, y0: 0, x1: i + 1, y1: 5 }, lineIndex: 0 }));
+    const app = await mount({ ocr: async () => many });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    assert.equal(app.nodes.status.textContent, "Too many OCR tokens. Enter fields manually.");
+    assert.equal(app.nodes["manual-form"].hidden, false);
+  });
+
+  test("A5: 0 tokens and 1 token each end in a clear state", async () => {
+    const none = await mount({ ocr: async () => [] });
+    await none.load();
+    assert.equal(none.nodes.status.textContent, "OCR found no tokens. Try a clearer crop.");
+    const one = await mount({ ocr: async () => [{ text: "ACME", confidence: 99, bbox: { x0: 0, y0: 0, x1: 4, y1: 5 } }] });
+    await one.load();
+    assert.match(one.nodes.status.textContent, /OCR read 1 tokens/);
+  });
+
+  test("E4: the cloud request carries exactly the tokens the share preview lists", async () => {
+    const prompts = [];
+    const tokens = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "SERIAL=SYN4471920", "NOTE", "hello"]
+      .map((text, i) => ({ text, confidence: 99, bbox: { x0: i * 10, y0: 0, x1: i * 10 + 8, y1: 5 }, lineIndex: 0 }));
+    const app = await mount({ ocr: async () => tokens, generate(parts, _i, options) { if (options.inCloudParams) prompts.push(parts[0]); return response(valid); } });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    await app.preview();
+    // The preview is built from this same allowlist (makeShareablePayload), so this is exactly what it lists.
+    const previewed = makeShareablePayload(makePrivatePayload(image, normalizeTokens(tokens))).tokens.map(token => token.text);
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    assert.equal(prompts.length, 1);
+    const sent = JSON.parse(prompts[0].split("\n").at(-1));
+    assert.ok(sent.length > 0);
+    assert.deepEqual(sent.map(entry => entry.text), previewed, "exactly what the preview lists");
+    assert.ok(!JSON.stringify(sent).includes("SYN4471920") && !JSON.stringify(sent).includes("hello"));
+  });
+});

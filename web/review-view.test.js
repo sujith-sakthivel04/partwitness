@@ -414,3 +414,29 @@ describe("hostile data on the reviewer desk", () => {
     assert.equal(calls[0].decidedPartId, "p01");
   });
 });
+
+describe("checklist row C13: an item with 200 observations", () => {
+  test("only the selected item is listened to, and 200 cards render quickly with every card present", () => {
+    const observations = Array.from({ length: 200 }, (_, i) => obs(`op-${i}`, { receivedAt: ts(1000 + i), manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: i % 2 ? "B" : "8" }));
+    const watchers = { obs: 0, dec: 0, parts: 0, items: 0 };
+    const d = createReviewDesk({
+      wid: "demo", getUid: () => "rev", approve: async () => ({}), approveMessage, loadCrop: async () => null,
+      watchItems: onData => { watchers.items++; watchers.onItems = onData; return () => {}; },
+      watchObservations: (_id, onData) => { watchers.obs++; watchers.onObs = onData; return () => {}; },
+      watchDecisions: (_id, onData) => { watchers.dec++; watchers.onDec = onData; return () => {}; },
+      watchParts: (_v, onData) => { watchers.parts++; watchers.onParts = onData; return () => {}; },
+    });
+    d.sessionChanged({ kind: "member", role: "reviewer" }, { text: "", buttons: [] });
+    watchers.onItems([{ itemId: "item-1", revision: 7, catalogVersion: "v1" }, { itemId: "item-2", revision: 7, catalogVersion: "v1" }, { itemId: "item-3", revision: 7, catalogVersion: "v1" }]);
+    d.selectItem("item-1");
+    watchers.onObs(observations); watchers.onDec([]); watchers.onParts(parts);
+    assert.deepEqual([watchers.items, watchers.obs, watchers.dec, watchers.parts], [1, 1, 1, 1], "one listener each: never all items' observations");
+    const started = Date.now();
+    const state = d.state;
+    const { root } = draw(state);
+    const ms = Date.now() - started;
+    assert.equal(root.find(node => node.tagName === "article").length, 200);
+    assert.ok(ms < 1500, `rendering 200 cards took ${ms} ms`);
+    assert.equal(state.rows[0].opId, "op-199", "newest first");
+  });
+});

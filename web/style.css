@@ -105,3 +105,6 @@ select, input[type="text"], input:not([type]) { font: inherit; min-height: 2.5re
 
 /* Text from documents is isolated, so one string cannot reorder its neighbours (bidi overrides). */
 .data, .desk button, .desk option, .outbox code, .desk select { unicode-bidi: isolate; }
+
+/* Header links are touch targets too. */
+nav#app-nav a { display: inline-block; padding: 0.55rem 0.25rem; min-height: 2.75rem; line-height: 1.6; }
