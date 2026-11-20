@@ -67,9 +67,9 @@
           <form id="manual-form" hidden>
             <h3>Enter fields manually</h3>
             <p>Check the OCR suggestions against the label before editing.</p>
-            <label class="file-control">Manufacturer <input name="manufacturer" autocomplete="off"></label>
-            <label class="file-control">Part number <input name="partNumber" autocomplete="off"></label>
-            <label class="file-control">Revision <input name="revision" autocomplete="off"></label>
+            <label class="file-control">Manufacturer <input name="manufacturer" autocomplete="off" maxlength="60"></label>
+            <label class="file-control">Part number <input name="partNumber" autocomplete="off" maxlength="40"></label>
+            <label class="file-control">Revision <input name="revision" autocomplete="off" maxlength="12"></label>
           </form>
           <h3>Catalog match</h3>
           <p id="match">—</p>

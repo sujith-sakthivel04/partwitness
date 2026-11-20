@@ -16,6 +16,21 @@ function expand({ x0, y0, x1, y1 }) {
   return { x0: x0 - PADDING, y0: y0 - PADDING, x1: x1 + PADDING, y1: y1 + PADDING };
 }
 
+export const CROP_QUALITIES = Object.freeze([0.9, 0.75, 0.6, 0.45, 0.3, 0.15]);
+export const CROP_SCALES = Object.freeze([1, 0.75, 0.5, 0.35]);
+
+// Tries JPEG quality from high to low at full size, then again at smaller sizes, until one fits
+// under the limit. `encode(scale, quality)` returns a Blob. Returns the first that fits, or null.
+export async function fitBlob(encode, { limit = MAX_CROP_BYTES, qualities = CROP_QUALITIES, scales = CROP_SCALES } = {}) {
+  for (const scale of scales) {
+    for (const quality of qualities) {
+      const blob = await encode(scale, quality);
+      if (blob?.type === "image/jpeg" && blob.size < limit) return blob;
+    }
+  }
+  return null;
+}
+
 export function cropGeometry(width, height, tokens, serialBoxes) {
   const words = tokens.map(token => clipBox(token.bbox, width, height)).filter(Boolean);
   if (!words.length) throw new Error("OCR bounds are required for a shareable crop.");
@@ -80,11 +95,16 @@ export async function makeRedactedCrop(image, tokens, serialBoxes) {
       rendered.filter = "blur(4px)";
       rendered.drawImage(clean, 0, 0);
     }
-    for (const quality of [0.9, 0.75, 0.6, 0.45, 0.3, 0.15]) {
-      const blob = await new Promise(resolve => output.toBlob(resolve, "image/jpeg", quality));
-      if (blob?.type === "image/jpeg" && blob.size < MAX_CROP_BYTES) return blob;
-    }
-    throw new Error("Could not encode a redacted JPEG below 200 KB.");
+    const blob = await fitBlob(async (scale, quality) => {
+      let source = output;
+      if (scale < 1) {
+        source = canvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+        source.getContext("2d").drawImage(output, 0, 0, source.width, source.height);
+      }
+      return new Promise(resolve => source.toBlob(resolve, "image/jpeg", quality));
+    });
+    if (!blob) throw Object.assign(new Error("Could not encode a redacted JPEG below 200 KB."), { code: "crop-too-large" });
+    return blob;
   } finally {
     bitmap.close();
   }

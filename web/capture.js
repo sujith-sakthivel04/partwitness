@@ -6,7 +6,8 @@ import { configuredRoute, createModelRegistry, modalities, modelEntries } from "
 import { readLabel } from "./ocr.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
-import { manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
+import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
+import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
 import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
@@ -42,6 +43,12 @@ let approval;
 let cloudFixture;
 let rawModelOutput;
 let manualSeeded = false;
+const OCR_TIMEOUT_MS = 20_000;        // a read that takes longer is stopped
+const RULES_CROP_LIMIT = 204_800;     // the Firestore rules refuse a bigger crop
+let loadToken = 0;                    // which image the page is currently reading
+let reading = false;
+let ocrController;
+let pastedCut = "";
 let outboxHandle;
 let confirmedVersion = -1;
 let confirming = false;
@@ -55,10 +62,12 @@ function readiness() {
 function updateButtons() {
   const state = readiness();
   const modelBusy = staleOpId !== null;
-  for (const id of ["clear", "worn", "file", "check"]) ui[id].disabled = busy;
+  // Loading another image is always allowed while reading: it replaces the read in progress.
+  for (const id of ["clear", "worn", "file"]) ui[id].disabled = busy && !reading;
+  ui.check.disabled = busy;
   ui.availability.textContent = state.text;
-  ui.prepare.disabled = busy || modelBusy || prepared || !state.canPrepare;
-  ui.interpret.disabled = busy || modelBusy || !prepared || !state.available || !tokens.length;
+  ui.prepare.disabled = busy || reading || modelBusy || prepared || !state.canPrepare;
+  ui.interpret.disabled = busy || reading || modelBusy || !prepared || !state.available || !tokens.length;
   ui["model-busy"].hidden = !modelBusy;
   ui["reset-model"].hidden = !modelBusy;
   ui["reset-model"].disabled = busy;
@@ -201,8 +210,13 @@ ui["share-preview"].addEventListener("toggle", async () => {
 });
 
 async function prepareLabelImage(blob) {
-  if (!["image/png", "image/jpeg"].includes(blob.type)) throw new Error("Choose a PNG or JPEG label.");
-  const bitmap = await createImageBitmap(blob);
+  await inspectImage(blob); // type, size, header and pixel limits, before anything is decoded
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(blob);
+  } catch {
+    throw new ImageProblem(IMAGE_MESSAGES.undecodable);
+  }
   try {
     const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
@@ -221,49 +235,91 @@ async function prepareLabelImage(blob) {
   }
 }
 
-function loadLabel(getBlob) {
-  perform("Reading label with local OCR…", async () => {
-    draft.draftVersion++;
-    resetProposal();
-    resetSharePreview();
-    manualSeeded = false;
-    ui["manual-form"].reset();
-    ui["manual-form"].hidden = true;
-    tokens = [];
-    image = undefined;
-    ui.tokens.replaceChildren();
-    ui.preview.hidden = true;
-    ui.preview.removeAttribute("src");
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = undefined;
-    }
+async function loadLabel(getBlob) {
+  const token = ++loadToken;
+  ocrController?.abort(); // an earlier read is abandoned: its result must never reach the page
+  const controller = new AbortController();
+  ocrController = controller;
+  const current = () => token === loadToken;
+  reading = true;
+  draft.draftVersion++;
+  resetProposal();
+  resetSharePreview();
+  manualSeeded = false;
+  ui["manual-form"].reset();
+  ui["manual-form"].hidden = true;
+  tokens = [];
+  image = undefined;
+  ui.tokens.replaceChildren();
+  ui.preview.hidden = true;
+  ui.preview.removeAttribute("src");
+  if (previewUrl) {
+    URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+  }
+  ui.error.hidden = true;
+  ui.status.textContent = "Reading label with local OCR…";
+  updateButtons();
 
-    const start = performance.now();
-    try {
-      image = await prepareLabelImage(await getBlob());
-      previewUrl = URL.createObjectURL(image);
-      ui.preview.src = previewUrl;
-      ui.preview.hidden = false;
-      tokens = normalizeTokens(await readLabel(image));
-    } catch (error) {
-      showManualEntry("failed");
-      throw error;
+  let timer;
+  let timedOut = false;
+  const start = performance.now();
+  try {
+    const blob = await getBlob();
+    if (!current()) return;
+    const prepared = await prepareLabelImage(blob);
+    if (!current()) return;
+    image = prepared;
+    previewUrl = URL.createObjectURL(image);
+    ui.preview.src = previewUrl;
+    ui.preview.hidden = false;
+    // The watchdog: a read that never finishes is stopped, and the manual form takes over.
+    timer = setTimeout(() => { timedOut = true; controller.abort(); }, OCR_TIMEOUT_MS);
+    const stopped = new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(Object.assign(new Error("Reading was stopped."), { name: "AbortError" })), { once: true }));
+    stopped.catch(() => {});
+    // Raced against the abort, so even a reader that ignores the signal cannot hold the page.
+    const read = await Promise.race([readLabel(image, { signal: controller.signal }), stopped]);
+    if (!current()) return;
+    tokens = normalizeTokens(read);
+  } catch (error) {
+    if (!current()) return; // superseded by a newer image, which owns the page now
+    tokens = [];
+    showManualEntry("failed");
+    if (timedOut || error?.name === "AbortError") {
+      ui.status.textContent = "Reading took too long. Enter the fields manually.";
+    } else if (error instanceof ImageProblem) {
+      ui.error.textContent = error.message;
+      ui.error.hidden = false;
+      ui.status.textContent = "Choose another image, or enter the fields manually.";
+    } else {
+      const code = error?.code == null ? "" : ` [${error.code}]`;
+      ui.error.textContent = `${error?.name ?? "Error"}${code}: ${error?.message ?? "unknown error"}`;
+      ui.error.hidden = false;
+      ui.status.textContent = "Could not read the label. Enter the fields manually.";
     }
-    ui.tokens.replaceChildren(...tokens.map(({ text, bbox }, index) => {
-      const item = document.createElement("li");
-      item.title = `OCR bounds (${bbox.x0}, ${bbox.y0})–(${bbox.x1}, ${bbox.y1})`;
-      const number = document.createElement("code");
-      number.textContent = `${index} `;
-      item.append(number, document.createTextNode(text));
-      return item;
-    }));
-    ui.status.textContent = tokens.length
-      ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
-      : "OCR found no tokens. Try a clearer crop.";
-    ui["share-preview"].hidden = !tokens.length;
-    if (readiness().manual) showManualEntry("unavailable");
-  });
+    return;
+  } finally {
+    clearTimeout(timer);
+    if (current()) {
+      reading = false;
+      if (ocrController === controller) ocrController = undefined;
+      updateButtons();
+    }
+  }
+  ui.tokens.replaceChildren(...tokens.map(({ text, bbox }, index) => {
+    const item = document.createElement("li");
+    if (bbox) item.title = `OCR bounds (${bbox.x0}, ${bbox.y0})–(${bbox.x1}, ${bbox.y1})`;
+    const number = document.createElement("code");
+    number.textContent = `${index} `;
+    item.append(number, document.createTextNode(text));
+    return item;
+  }));
+  ui.status.textContent = tokens.length
+    ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
+    : "OCR found no tokens. Try a clearer crop.";
+  ui["share-preview"].hidden = !tokens.length;
+  if (readiness().manual) showManualEntry("unavailable");
+  updateButtons();
 }
 
 function loadFixture(url) {
@@ -346,7 +402,11 @@ function showManualEntry(state) {
 // must not overwrite a status such as "Model timed out".
 function applyManualValues(message) {
   draft.draftVersion++;
-  const values = manualValues();
+  const { values, message: cutMessage } = clampManual(manualValues());
+  // Programmatic values (OCR suggestions, a restored draft) are not cut by maxlength, so cut them here.
+  if (cutMessage) for (const name of manualFields) ui["manual-form"].elements.namedItem(name).value = values[name];
+  message = pastedCut || cutMessage || message;
+  pastedCut = "";
   resetSecondOpinion();
   if (manualFields.every(name => !values[name].trim())) {
     localAssessment = undefined;
@@ -393,6 +453,15 @@ function showAppCheckFailure() {
 }
 
 ui["manual-form"].addEventListener("submit", event => event.preventDefault());
+// A paste into a field is cut by maxlength without a word. Say so.
+ui["manual-form"].addEventListener("paste", event => {
+  const field = event.target;
+  const limit = MANUAL_LIMITS[field?.name];
+  if (!limit) return;
+  const pasted = event.clipboardData?.getData?.("text") ?? "";
+  const kept = field.value.length - Math.max(0, (field.selectionEnd ?? 0) - (field.selectionStart ?? 0));
+  if (kept + pasted.length > limit) pastedCut = `Pasted text was too long and was cut to ${limit} characters.`;
+});
 ui["manual-form"].addEventListener("input", event => {
   if (!manualFields.includes(event.target.name)) return;
   applyManualValues("Manual fields updated.");
@@ -627,7 +696,20 @@ ui["confirm-observation"].addEventListener("click", async () => {
   updateButtons();
   try {
     const item = await outboxHandle.outbox.getItem(itemId);
-    const cropBytes = ui["share-crop"].checked ? await redactedCropBytes() : null;
+    // A crop that cannot be made or is too big must never turn a good observation into a failure.
+    let cropBytes = null;
+    let cropNote = "";
+    if (ui["share-crop"].checked) {
+      try {
+        cropBytes = await redactedCropBytes();
+        if (cropBytes.length >= RULES_CROP_LIMIT) throw Object.assign(new Error("crop too large"), { code: "crop-too-large" });
+      } catch (error) {
+        cropBytes = null;
+        cropNote = error?.code === "crop-too-large"
+          ? "Saved without the crop: too large."
+          : "Saved without the crop: it could not be prepared.";
+      }
+    }
     const row = await buildObservation({
       item, actorUid: uid, wid: workspaceId, fields: assessment.values, tokenRefs: assessment.tokenRefs,
       matchResult: assessment.match.kind, engine: assessment.engine, modelId: modelIdFor(assessment.engine),
@@ -638,7 +720,7 @@ ui["confirm-observation"].addEventListener("click", async () => {
     }
     await outboxHandle.outbox.enqueue({ ...row, cropBytes });
     confirmedVersion = version;
-    setConfirmStatus("Saved on this device.");
+    setConfirmStatus(cropNote ? `${cropNote} The observation is saved on this device.` : "Saved on this device.");
     outboxHandle.trigger();
   } catch (error) {
     setConfirmStatus(`Nothing was saved: ${error.message}`);
