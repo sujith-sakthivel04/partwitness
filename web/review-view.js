@@ -1,6 +1,7 @@
 // Draws the reviewer desk from the controller's state. createElement and textContent only:
 // no HTML strings. `doc` is the document (or a fake), `urls` makes and revokes blob URLs.
 import { staleMessage } from "./approve.js";
+import { visibleText } from "./visible-text.js";
 
 const el = (doc, tag, text, className) => {
   const node = doc.createElement(tag);
@@ -10,8 +11,10 @@ const el = (doc, tag, text, className) => {
 };
 
 const chip = (doc, text, kind) => el(doc, "span", text, `chip chip-${kind}`);
-const partText = part => `${part.manufacturer} ${part.partNumber} · Rev ${part.revision}`;
-const short = id => String(id ?? "").slice(0, 8);
+// Everything that comes from a document goes through visibleText, so hidden or reordering characters show as markers.
+const show = (value, max = 80) => visibleText(value, { max });
+const partText = part => `${show(part.manufacturer)} ${show(part.partNumber)} · Rev ${show(part.revision, 24)}`;
+const short = id => show(String(id ?? "").slice(0, 8), 16);
 
 function button(doc, label, onClick, { disabled = false, kind } = {}) {
   const node = el(doc, "button", label, kind);
@@ -29,14 +32,14 @@ function decisionText(row, state) {
   const { decision } = row;
   const part = state.parts.find(entry => entry.id === decision.decidedPartId);
   const who = decision.actorUid && decision.actorUid === row.currentUid ? "you" : "another reviewer";
-  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"} · revision ${decision.fromRevision} → ${decision.toRevision}`;
+  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"} · revision ${show(decision.fromRevision, 12)} → ${show(decision.toRevision, 12)}`;
 }
 
 function card(doc, row, state, handlers, urls) {
   const article = el(doc, "article", null, "card");
   const chips = el(doc, "div", null, "chips");
-  chips.append(chip(doc, `Engine: ${row.observation.engine ?? "unknown"}`, "engine"),
-    chip(doc, `Match: ${row.observation.matchResult ?? "unknown"}`, "match"));
+  chips.append(chip(doc, `Engine: ${show(row.observation.engine ?? "unknown", 24)}`, "engine"),
+    chip(doc, `Match: ${show(row.observation.matchResult ?? "unknown", 24)}`, "match"));
   // Once decided, the decision itself records whether it was stale; the chip is for open rows.
   if (row.stale && row.status === "pending") {
     chips.append(chip(doc, staleMessage(row.observation.baseRevision, state.item?.revision), "stale"));
@@ -47,7 +50,7 @@ function card(doc, row, state, handlers, urls) {
   const fields = el(doc, "dl", null, "fields");
   for (const [label, value] of [["Manufacturer", row.fields.manufacturer], ["Part number", row.fields.partNumber], ["Revision", row.fields.revision]]) {
     const group = el(doc, "div");
-    group.append(el(doc, "dt", label), el(doc, "dd", value || "—"));
+    group.append(el(doc, "dt", label), el(doc, "dd", show(value, 120) || "—", "data"));
     fields.append(group);
   }
   article.append(fields);
@@ -78,7 +81,7 @@ function card(doc, row, state, handlers, urls) {
     const list = el(doc, "ul", null, "candidates");
     for (const part of row.candidates) {
       const item = el(doc, "li");
-      item.append(el(doc, "span", partText(part)), approveButton(doc, row, part, handlers));
+      item.append(el(doc, "span", partText(part), "data"), approveButton(doc, row, part, handlers));
       list.append(item);
     }
     if (row.candidates.length) article.append(el(doc, "h4", "Candidate parts"), list);
@@ -89,7 +92,7 @@ function card(doc, row, state, handlers, urls) {
       const all = el(doc, "ul", null, "candidates");
       for (const part of state.parts) {
         const item = el(doc, "li");
-        item.append(el(doc, "span", partText(part)), approveButton(doc, row, part, handlers));
+        item.append(el(doc, "span", partText(part), "data"), approveButton(doc, row, part, handlers));
         all.append(item);
       }
       details.append(all);
@@ -163,7 +166,7 @@ export function renderDesk(doc, root, state, handlers, urls) {
       return node;
     };
     select.append(option("Choose an item…", ""), ...state.items.map(item =>
-      option(`${item.itemId} · revision ${item.revision}${item.state === "DECIDED" ? " · decided" : ""}`, item.itemId)));
+      option(`${show(item.itemId, 64)} · revision ${show(item.revision, 12)}${item.state === "DECIDED" ? " · decided" : ""}`, item.itemId)));
     select.value = state.selectedId ?? "";
     select.addEventListener("change", () => handlers.selectItem(select.value));
     label.append(select);

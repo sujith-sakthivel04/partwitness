@@ -4,6 +4,7 @@ import { mountNav, NAV_LINKS, roleChipText } from "./nav.js";
 import { createReviewDesk } from "./review-desk.js";
 import { approveMessage } from "./approve.js";
 import { renderDesk } from "./review-view.js";
+import { revisionMessage, staleMessage } from "./approve.js";
 
 // A minimal DOM: enough to render into, look inside, and click. Assigning HTML strings throws on purpose.
 class FakeEl {
@@ -64,7 +65,7 @@ function desk({ uid = "rev-uid-999999", observations = [obs("op-1")], decisions 
   });
   d.sessionChanged({ kind: "member", role: "reviewer" }, { text: "Demo session · reviewer · workspace demo", buttons: [] });
   watchers.items([item]);
-  d.selectItem("item-1");
+  d.selectItem(item.itemId);
   watchers.obs(observations);
   watchers.dec(decisions);
   watchers.parts(partList);
@@ -286,5 +287,130 @@ describe("shared header", () => {
     assert.equal(roleChipText({ kind: "loading" }), "Checking sign-in…");
     assert.equal(roleChipText({ kind: "error", base: { kind: "member", role: "reviewer" } }), "Role: reviewer");
     assert.equal(roleChipText(undefined), "Not joined");
+  });
+});
+
+describe("hostile data on the reviewer desk", () => {
+  const ALLOWED_TAGS = new Set(["div", "p", "span", "dl", "dt", "dd", "article", "ul", "li", "h4", "button", "details", "summary", "select", "option", "label"]);
+  const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+  const HOSTILE = [
+    "<img src=x onerror=alert(1)>", "\"><script>alert(1)</script>", "javascript:alert(document.cookie)", "'; DROP TABLE items;--",
+    "PSU-\u202e057-F4X0-USP", "ACME\u200b\u200d\ufeff", "e\u0301".repeat(60), "NUL\u0000BYTE", "X".repeat(10_000), "a\ud800b", "\u2028\u2029", "{{constructor.constructor('alert(1)')()}}",
+  ];
+
+  function everyText(root) {
+    return root.all().flatMap(node => [node._text, ...Object.values(node.attributes)]).filter(Boolean);
+  }
+
+  test("hostile strings in every observation field render as plain text: no element or attribute comes from data", () => {
+    const observations = HOSTILE.map((text, i) => obs(`op-${i}`, { manufacturer: text, partNumber: text, revision: text, engine: text, matchResult: text, receivedAt: ts(1000 + i) }));
+    const { d } = desk({ observations });
+    const { root } = draw(d.state);
+    for (const node of root.all()) assert.ok(ALLOWED_TAGS.has(node.tagName) || node === root, `unexpected element ${node.tagName}`);
+    for (const node of root.all()) {
+      for (const name of Object.keys(node.attributes)) assert.ok(["role", "aria-current"].includes(name), `unexpected attribute ${name}`);
+      assert.equal(node.src, undefined);
+      assert.equal(node.href, undefined);
+      assert.equal(node.onerror, undefined);
+    }
+    assert.equal(root.find(node => node.tagName === "article").length, HOSTILE.length, "every card still renders");
+    const text = root.text();
+    assert.ok(text.includes("<img src=x onerror=alert(1)>"), "markup is shown as text");
+    assert.ok(text.includes("javascript:alert(document.cookie)"));
+  });
+
+  test("hidden and reordering characters show as visible markers, never as themselves", () => {
+    const { d } = desk({ observations: [obs("op-1", { partNumber: "PSU-\u202e057-F4X0-USP", manufacturer: "ACME\u200b\u200d\ufeff", revision: "NUL\u0000BYTE" })] });
+    const { root } = draw(d.state);
+    for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), `a hidden character reached the page: ${JSON.stringify(text)}`);
+    const text = root.text();
+    assert.match(text, /PSU-⟨U\+202E⟩057-F4X0-USP/);
+    assert.match(text, /ACME⟨U\+200B⟩⟨U\+200D⟩⟨U\+FEFF⟩/);
+    assert.match(text, /NUL⟨U\+0000⟩BYTE/);
+  });
+
+  test("a 10,000-character field is capped on screen", () => {
+    const { d } = desk({ observations: [obs("op-1", { manufacturer: "X".repeat(10_000), partNumber: "Y".repeat(10_000), revision: "Z".repeat(10_000) })] });
+    const { root } = draw(d.state);
+    for (const node of root.all()) assert.ok(node.text().length < 2000, "no node carries a huge string");
+    assert.match(root.text(), /X{120}… \(9880 more characters\)/);
+  });
+
+  test("60 combining marks and emoji stay as written (nothing else is touched)", () => {
+    const marks = "e" + "\u0301".repeat(60);
+    const { d } = desk({ observations: [obs("op-1", { manufacturer: marks, partNumber: "😀-1" })] });
+    const { root } = draw(d.state);
+    assert.ok(root.text().includes(marks));
+    assert.ok(root.text().includes("😀-1"));
+  });
+
+  test("hostile part text is shown safely, and approving sends the part's real id, never display text", () => {
+    const spoof = { id: "p-real", manufacturer: "ACME", partNumber: "PSU-\u202e057-F4X0-USP", revision: "B\u200b" };
+    const second = { id: "p-two", manufacturer: "<b>ACME</b>", partNumber: "PSU-0X4F-750", revision: "8" };
+    const { d } = desk({ partList: [spoof, second], observations: [obs("op-1", { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B" })] });
+    const clicks = [];
+    const { root } = draw(d.state, { approveRow: (opId, partId) => clicks.push([opId, partId]) });
+    const labels = buttons(root).map(b => b.textContent).filter(label => label.startsWith("Approve "));
+    for (const label of labels) assert.ok(!HIDDEN.test(label), JSON.stringify(label));
+    assert.ok(root.find(node => node.tagName === "button").every(b => !/[\u202e\u200b]/.test(b.textContent)));
+    // The candidates come from the catalog bucket; open the full list through a read that has none.
+    const none = desk({ partList: [spoof, second], observations: [obs("op-1", { partNumber: "UNKNOWN" })] });
+    const full = draw(none.d.state, { approveRow: (opId, partId) => clicks.push([opId, partId]) }).root;
+    const spoofButton = buttons(full).find(b => b.textContent.includes("⟨U+202E⟩"));
+    assert.ok(spoofButton, "the spoofed part shows the marker");
+    spoofButton.click();
+    assert.deepEqual(clicks.at(-1), ["op-1", "p-real"], "the real part id, not the text");
+    assert.match(full.text(), /<b>ACME<\/b>/, "markup in a part is text");
+  });
+
+  test("hostile item ids and revisions in the picker and the stale chip are safe", () => {
+    const item = { itemId: "item\u202e1<script>", revision: "7\u200b", catalogVersion: "v1", state: "OPEN" };
+    const { d } = desk({ item, observations: [obs("op-1", { baseRevision: 1 })] });
+    const { root } = draw(d.state);
+    const select = root.find(node => node.tagName === "select")[0];
+    assert.equal(select.children[1].textContent, "item⟨U+202E⟩1<script> · revision 7⟨U+200B⟩");
+    for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), JSON.stringify(text));
+    assert.equal(select.children[1].value, "item\u202e1<script>", "the value is the real id, for lookups");
+  });
+
+  test("malformed documents degrade one card, not the page", () => {
+    const observations = [
+      obs("good", { receivedAt: ts(5) }),
+      { id: "empty", opId: "empty", receivedAt: ts(4) },
+      { id: "nums", opId: "nums", manufacturer: 42, partNumber: { a: 1 }, revision: [1, 2], baseRevision: "x", engine: 7, receivedAt: ts(3) },
+      { id: "n", opId: "n", manufacturer: null, partNumber: null, revision: null, receivedAt: null },
+      obs("tail", { receivedAt: ts(1) }),
+    ];
+    const { d } = desk({ observations });
+    const { root } = draw(d.state);
+    assert.equal(root.find(node => node.tagName === "article").length, 5);
+    assert.match(root.text(), /⟨object⟩/);
+    assert.match(root.text(), /Engine: 7/);
+  });
+
+  test("stale and revision messages that quote a hostile revision show markers and a capped length", () => {
+    assert.equal(staleMessage("5\u202e", "7\u200b"), "Based on revision 5⟨U+202E⟩ · current is 7⟨U+200B⟩. Confirm against the current revision.");
+    assert.equal(revisionMessage("9\u0000"), "Item changed to revision 9⟨U+0000⟩. Review again?");
+    assert.match(revisionMessage("9".repeat(5000)), /^Item changed to revision 9{12}… \(4988 more characters\)\. Review again\?$/);
+    assert.equal(staleMessage(1, 2), "Based on revision 1 · current is 2. Confirm against the current revision.");
+  });
+
+  test("a decided observation's decision text is safe too", () => {
+    const { d } = desk({
+      partList: [{ id: "p01", manufacturer: "A\u202eB", partNumber: "X", revision: "1" }],
+      decisions: [{ id: "x", opId: "op-1", decidedPartId: "p01", actorUid: "someone", fromRevision: "7\u202e", toRevision: 8 }],
+    });
+    const { root } = draw(d.state);
+    for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), JSON.stringify(text));
+    assert.match(root.text(), /Decided by another reviewer: A⟨U\+202E⟩B X · Rev 1 · revision 7⟨U\+202E⟩ → 8/);
+  });
+
+  test("approving a card whose text is hostile still sends the observation's real opId", async () => {
+    const { d, calls } = desk({ observations: [obs("op-real", { partNumber: "PSU-0X4F-750", manufacturer: "<img src=x onerror=1>" })] });
+    const { root } = draw(d.state, { approveRow: (opId, partId) => d.approveRow(opId, partId) });
+    await buttonByLabel(root, "Approve ACME PSU-0X4F-750 · Rev B").click();
+    assert.equal(calls[0].opId, "op-real");
+    assert.equal(calls[0].decidedPartId, "p01");
   });
 });

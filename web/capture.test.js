@@ -12,6 +12,7 @@ import { applyInterpretation, startInterpretation } from "./operation.js";
 import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
 import { describeStoreError } from "./outbox/store.js";
+import { visibleText } from "./visible-text.js";
 import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
@@ -70,7 +71,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
-    describeStoreError,
+    describeStoreError, visibleText,
     startOutbox: async options => { if (startFails) throw startFails; refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
     Option: function Option(label, value) { return { label, value }; }, Blob,
     localStorage: brokenStorage ?? { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },

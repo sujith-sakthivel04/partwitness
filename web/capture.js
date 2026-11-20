@@ -20,6 +20,7 @@ import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
+import { visibleText } from "./visible-text.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const nav = mountNav(document, ui["app-nav"], "capture");
@@ -772,14 +773,14 @@ async function refreshOutbox() {
   const items = await outbox.listItems();
   ui["item-picker"].replaceChildren(
     new Option("Choose an item…", ""),
-    ...items.map(({ itemId, revision }) => new Option(`${itemId} · revision ${revision}`, itemId)),
+    ...items.map(({ itemId, revision }) => new Option(`${visibleText(itemId, { max: 64 })} · revision ${visibleText(revision, { max: 12 })}`, itemId)),
   );
   ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
   const rows = (await outbox.list()).reverse().slice(0, 10);
   ui["outbox-list"].replaceChildren(...rows.map(row => {
     const item = document.createElement("li");
     const label = document.createElement("code");
-    label.textContent = `${row.itemId} · ${row.opId.slice(0, 8)}`;
+    label.textContent = `${visibleText(row.itemId, { max: 64 })} · ${visibleText(String(row.opId).slice(0, 8), { max: 16 })}`;
     const chip = document.createElement("span");
     chip.className = row.state === "REJECTED" ? "chip rejected" : "chip";
     chip.textContent = chipText(row);

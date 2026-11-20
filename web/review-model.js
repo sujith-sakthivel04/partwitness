@@ -8,7 +8,8 @@ export const REASONS = Object.freeze({
   decided: "Already decided.",
 });
 
-const text = value => (typeof value === "string" ? value : value == null ? "" : String(value));
+// A field from a document can be any type. Objects and arrays must not turn into "[object Object]".
+const text = value => (typeof value === "string" ? value : value == null ? "" : typeof value === "object" || typeof value === "function" || typeof value === "symbol" ? `⟨${typeof value}⟩` : String(value));
 
 // A Firestore Timestamp, a Date, a number, or nothing (a write whose server time is still pending).
 export function millisOf(value) {
