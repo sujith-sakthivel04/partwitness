@@ -21,6 +21,8 @@ import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
 import { visibleText } from "./visible-text.js";
+import { stripBox } from "./overlay.js";
+import { groupOf } from "./plate.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const nav = mountNav(document, ui["app-nav"], "capture");
@@ -64,7 +66,16 @@ function readiness() {
   return modelReadiness(availability, { online: navigator.onLine, progress: downloadProgress });
 }
 
+const STAGE_NAMES = ["Read the label", "Check the characters", "Confirm and save"];
+function setStage() {
+  const typed = manualFields.some(name => ui["manual-form"].elements.namedItem(name)?.value?.trim());
+  const stage = localAssessment ? 3 : (tokens.length || typed) ? 2 : 1;
+  ui.stages.setAttribute("data-stage", String(stage));
+  ui["stage-label"].textContent = `Step ${stage} of 3: ${STAGE_NAMES[stage - 1]}`;
+}
+
 function updateButtons() {
+  setStage();
   const state = readiness();
   const modelBusy = staleOpId !== null;
   // Loading another image is always allowed while reading: it replaces the read in progress.
@@ -156,6 +167,7 @@ function resetSecondOpinion() {
 }
 
 function resetMatch() {
+  ui["match-plate"].hidden = true;
   ui.match.textContent = "—";
   ui["near-match"].hidden = true;
   ui.choices.replaceChildren();
@@ -214,6 +226,30 @@ ui["share-preview"].addEventListener("toggle", async () => {
   }
 });
 
+// One strip per OCR word, positioned from its bounding box. The picture and the boxes share the
+// prepared image's pixel size, so percentages line up at any display size.
+function drawStrips() {
+  const size = { width: ui.preview.naturalWidth, height: ui.preview.naturalHeight };
+  const strips = tokens.map((token, index) => {
+    const box = stripBox(token.bbox, size);
+    if (!box) return null;
+    const strip = document.createElement("span");
+    strip.className = "strip";
+    strip.setAttribute("data-index", String(index));
+    strip.style.left = `${box.left}%`;
+    strip.style.top = `${box.top}%`;
+    strip.style.width = `${box.width}%`;
+    strip.style.height = `${box.height}%`;
+    return strip;
+  }).filter(Boolean);
+  ui.strips.replaceChildren(...strips);
+}
+ui.preview.addEventListener("load", drawStrips);
+
+function lightStrip(index, on) {
+  for (const strip of ui.strips.children ?? []) if (strip.getAttribute("data-index") === String(index)) strip.className = on ? "strip on" : "strip";
+}
+
 async function prepareLabelImage(blob) {
   await inspectImage(blob); // type, size, header and pixel limits, before anything is decoded
   let bitmap;
@@ -256,6 +292,7 @@ async function loadLabel(getBlob) {
   tokens = [];
   image = undefined;
   ui.tokens.replaceChildren();
+  ui.strips.replaceChildren();
   ui.preview.hidden = true;
   ui.preview.removeAttribute("src");
   if (previewUrl) {
@@ -311,9 +348,16 @@ async function loadLabel(getBlob) {
       updateButtons();
     }
   }
+  drawStrips();
   ui.tokens.replaceChildren(...tokens.map(({ text, bbox }, index) => {
     const item = document.createElement("li");
     if (bbox) item.title = `OCR bounds (${bbox.x0}, ${bbox.y0})–(${bbox.x1}, ${bbox.y1})`;
+    // Hovering or focusing a word lights its strip on the picture.
+    item.setAttribute("tabindex", "0");
+    item.addEventListener("mouseenter", () => lightStrip(index, true));
+    item.addEventListener("mouseleave", () => lightStrip(index, false));
+    item.addEventListener("focus", () => lightStrip(index, true));
+    item.addEventListener("blur", () => lightStrip(index, false));
     const number = document.createElement("code");
     number.textContent = `${index} `;
     item.append(number, document.createTextNode(text));
@@ -337,6 +381,24 @@ function loadFixture(url) {
 
 function entryText(row) {
   return `${row.manufacturer} ${row.partNumber} · Rev ${row.revision}`;
+}
+
+// The characters of the read value that belong to a confusable group get an orange ring,
+// so the doubt is shown where it is.
+function renderRings(fields, kind) {
+  const plate = ui["match-plate"];
+  if (kind !== "AMBIGUOUS" && kind !== "NEEDS_REVIEW") { plate.hidden = true; plate.replaceChildren(); return; }
+  const parts = [fields.partNumber, fields.revision].filter(Boolean);
+  plate.replaceChildren(...parts.flatMap((part, index) => [
+    ...[...part].map(char => {
+      const glyph = document.createElement("span");
+      glyph.className = groupOf(char) ? "ring" : "plain";
+      glyph.textContent = char;
+      return glyph;
+    }),
+    ...(index < parts.length - 1 ? [document.createTextNode("  ")] : []),
+  ]));
+  plate.hidden = false;
 }
 
 function renderMatch({ kind, candidates, read, catalogRow }) {
@@ -427,6 +489,7 @@ function applyManualValues(message) {
   ui.route.hidden = false;
   if (message) ui.status.textContent = message;
   renderMatch(match);
+  renderRings(values, match.kind);
   updateButtons();
 }
 
@@ -566,6 +629,7 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }, 
   const tokenRefs = [...new Set(fieldNames.flatMap(name => proposal[name].indices))].sort((a, b) => a - b);
   localAssessment = { values, match: matchCatalog(values), tokenRefs, engine: engineFrom(source, mode) };
   renderMatch(localAssessment.match);
+  renderRings(values, localAssessment.match.kind);
   ui.status.textContent = `Proposal validated in ${ms} ms.`;
 }
 

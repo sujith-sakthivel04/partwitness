@@ -12,6 +12,8 @@ import { applyInterpretation, startInterpretation } from "./operation.js";
 import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
 import { createMemoryBackend, createOutbox, describeStoreError } from "./outbox/store.js";
+import { stripBox } from "./overlay.js";
+import { groupOf } from "./plate.js";
 import { createSyncWorker } from "./outbox/sync.js";
 import { visibleText } from "./visible-text.js";
 import { modelReadiness } from "./readiness.js";
@@ -39,8 +41,9 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   let useReal = realInspect;
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
-    id, handlers: {}, hidden: true, value: "", textContent: "",
+    id, handlers: {}, hidden: true, value: "", textContent: "", attrs: {}, style: {}, className: "",
     addEventListener(name, handler) { this.handlers[name] = handler; },
+    setAttribute(name, value) { this.attrs[name] = String(value); }, getAttribute(name) { return this.attrs[name] ?? null; },
     replaceChildren(...children) { this.children = children; }, removeAttribute() {}, append() {},
   });
   const nodes = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, node(id)]));
@@ -73,7 +76,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
-    describeStoreError, visibleText,
+    describeStoreError, visibleText, stripBox, groupOf,
     startOutbox: async options => { if (startFails) throw startFails; refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
     Option: function Option(label, value) { return { label, value }; }, Blob,
     localStorage: brokenStorage ?? { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
@@ -1070,5 +1073,83 @@ describe("Try the demo on the landing page", () => {
     const app = await mount({ hash: "#demo", sessionState: { kind: "member", role: "technician" } });
     await sleep(10);
     assert.deepEqual(app.sessionCalls, []);
+  });
+});
+
+describe("the capture workbench", () => {
+  test("the stage indicator follows the page: read, then check, then confirm", async () => {
+    const app = await mount({ available: () => "unavailable" });
+    await flush();
+    assert.equal(app.nodes.stages.attrs["data-stage"], "1");
+    assert.equal(app.nodes["stage-label"].textContent, "Step 1 of 3: Read the label");
+    await app.load();
+    assert.equal(app.nodes.stages.attrs["data-stage"], "3", "a pre-filled manual form already has an assessment");
+    app.type("manufacturer", " ");
+    app.type("partNumber", " ");
+    app.type("revision", " ");
+    assert.equal(app.nodes.stages.attrs["data-stage"], "2", "blank fields: back to checking the characters");
+    app.type("manufacturer", "ACME");
+    assert.equal(app.nodes["stage-label"].textContent, "Step 3 of 3: Confirm and save");
+  });
+
+  test("highlighter strips are drawn over the label from the real OCR boxes, as percentages", async () => {
+    const app = await mount({});
+    app.nodes.preview.naturalWidth = 100;
+    app.nodes.preview.naturalHeight = 20;
+    await app.load();
+    const strips = app.nodes.strips.children;
+    assert.equal(strips.length, 7, "one per OCR word");
+    assert.deepEqual(strips[0].style.left, "0%");
+    assert.equal(strips[0].style.top, "0%");
+    assert.equal(strips[1].style.left, "5%");
+    assert.equal(strips[1].getAttribute("data-index"), "1");
+    assert.ok(strips.every(strip => strip.className === "strip"));
+  });
+
+  test("no strips are drawn until the image size is known, and a box without bounds draws nothing", async () => {
+    const app = await mount({});
+    await app.load();
+    assert.equal(app.nodes.strips.children.length, 0);
+    const bare = await mount({ ocr: async () => [{ text: "ACME", confidence: 99 }] });
+    bare.nodes.preview.naturalWidth = 100;
+    bare.nodes.preview.naturalHeight = 20;
+    await bare.load();
+    assert.equal(bare.nodes.strips.children.length, 0);
+  });
+
+  test("hovering or focusing a word's chip lights its strip, and leaving puts it out", async () => {
+    const app = await mount({});
+    app.nodes.preview.naturalWidth = 100;
+    app.nodes.preview.naturalHeight = 20;
+    await app.load();
+    const chip = app.nodes.tokens.children[2];
+    assert.equal(chip.attrs.tabindex, "0", "chips are reachable by keyboard");
+    const strip = () => app.nodes.strips.children.find(candidate => candidate.getAttribute("data-index") === "2");
+    chip.handlers.mouseenter();
+    assert.equal(strip().className, "strip on");
+    chip.handlers.mouseleave();
+    assert.equal(strip().className, "strip");
+    chip.handlers.focus();
+    assert.equal(strip().className, "strip on");
+    chip.handlers.blur();
+    assert.equal(strip().className, "strip");
+  });
+
+  test("an ambiguous read rings its look-alike characters; a unique read shows no rings", async () => {
+    const app = await mount({ available: () => "unavailable" });
+    await app.load();
+    const plate = app.nodes["match-plate"];
+    assert.equal(plate.hidden, false);
+    const classes = plate.children.filter(child => child.className).map(child => child.className + ":" + child.textContent);
+    assert.ok(classes.includes("ring:S"), "S can be 5");
+    assert.ok(classes.includes("ring:0"), "0 can be O");
+    assert.ok(classes.includes("plain:P"), "P has no look-alike");
+    app.type("manufacturer", "ACME");
+    app.type("partNumber", "FAN-24V-120");
+    app.type("revision", "A");
+    assert.equal(app.nodes.match.textContent, "Proposed match: ACME FAN-24V-120 · Rev A");
+    assert.equal(plate.hidden, true, "a unique, exact read has nothing to doubt");
+    app.type("partNumber", "ZZZ-999");
+    assert.equal(plate.hidden, true, "no catalog part: no rings either");
   });
 });
