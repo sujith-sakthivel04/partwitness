@@ -103,8 +103,9 @@ describe("contrast", () => {
     });
   }
 
-  test("safety orange is never text on concrete (it fails 3:1 there), only fill or ring", () => {
-    assert.ok(contrast(tokens.orange, tokens.concrete) < 3);
+  test("safety orange is a fill or a ring, never text; as a ring it clears 3:1 on concrete and paper", () => {
+    assert.ok(contrast(tokens.orange, tokens.concrete) >= 3);
+    assert.ok(contrast(tokens.orange, tokens.paper) >= 3);
     assert.doesNotMatch(css, /(^|[;{\s])color:\s*var\(--orange\)/);
   });
 });

@@ -19,10 +19,10 @@ Every value is computed (contrast ratios are re-computed by a test; hue and satu
 | Ink | `#161513` | 40, 8%, 8% | Type, plates, rules, the "synced" state |
 | Steel | `#5C5B57` | 48, 3%, 36% | Secondary text and structural rules. Neutral |
 | Highlighter | `#FFD60A` | 50, 100%, 52% | What the reader picked, selection, focus, a difference |
-| Safety orange | `#FF5A1F` | 16, 100%, 56% | Doubt: an ambiguous character, a warning. Fill or ring with ink text, never text on concrete (2.45:1) |
+| Safety orange | `#E44A00` | 19, 100%, 45% | Doubt: an ambiguous character, a warning. Fill or ring, never text. 3.13:1 against concrete (the 3:1 a ring needs), 4.59:1 under ink text. First draft was `#FF5A1F`, which rings at only 2.45:1 |
 | Oxblood | `#6B1A22` | 354, 61%, 26% | Decisions, rejections, the approval stamp |
 
-Pairs used for text: ink on concrete 14.5, ink on paper 16.5, steel on concrete 5.2, ink on highlighter 13.1, ink on orange 5.9, paper on oxblood 10.4, concrete on oxblood 9.2, concrete on ink 14.5 (plate glyphs). Success is never green: it is **ink** (solid tape, solid stamp), with yellow for what was picked out.
+Pairs used for text: ink on concrete 14.5, ink on paper 16.5, steel on concrete 5.2, ink on highlighter 13.1, ink on orange 4.6, paper on oxblood 10.4, concrete on oxblood 9.2, concrete on ink 14.5 (plate glyphs). Success is never green: it is **ink** (solid tape, solid stamp), with yellow for what was picked out.
 
 Changes from the starting values: concrete moved from `#E4E6E8` to `#E5E4E1` and ink from `#121417` to `#161513` because the originals have a cool cast (hue 210 to 216), which would sit on the edge of the blue ban. Steel `#8C929A` (3.1:1 on concrete) became `#5C5B57` so secondary text passes 4.5:1.
 
@@ -138,3 +138,10 @@ I wrote a first draft of the above, then checked it line by line against the tel
 - **Middle dots in message strings.** The brief bans middle-dot meta strings and also says to keep every asserted message string. Separators are presentation, so I will replace them in user-visible copy and update the matching test assertions, and list every such change in the report. Strings that carry meaning stay unchanged.
 - **Success is not green.** The sync tape's "Synced" is ink, the approval stamp is oxblood.
 - **`approve.js` and `session.js` text.** Only separator characters in message text may change there; no logic.
+
+## 8. Changes made while building
+
+- The landing plate is paper with an ink border, not the dark card first drawn: a dark plate cannot show the black bar of a redacted character. The double inset border on it was removed.
+- Orange darkened from `#FF5A1F` to `#E44A00` so rings pass 3:1 on concrete (see the palette table).
+- Middle dots were removed from every visible string, and the tests that asserted them were updated (see section 7).
+- Review desk: the oxblood "decided" mark first leaned 2 degrees like a rubber stamp. It now sits level; the tilt was decoration.
