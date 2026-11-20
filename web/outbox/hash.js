@@ -13,7 +13,9 @@ function compareCodePoints(a, b) {
   return left.length - right.length;
 }
 
-export function canonicalJson(value) {
+const MAX_DEPTH = 200;
+
+export function canonicalJson(value, ancestors = []) {
   if (value === null) return "null";
   switch (typeof value) {
     case "boolean": return value ? "true" : "false";
@@ -22,11 +24,21 @@ export function canonicalJson(value) {
       if (!Number.isSafeInteger(value)) throw new TypeError("Canonical JSON allows safe integers only.");
       return String(value === 0 ? 0 : value);
     case "object": {
-      if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+      if (ancestors.includes(value)) throw new TypeError("Canonical JSON cannot encode a cyclic structure.");
+      if (ancestors.length >= MAX_DEPTH) throw new TypeError("Canonical JSON is nested too deeply.");
+      const inner = [...ancestors, value];
+      if (Array.isArray(value)) {
+        const items = [];
+        for (let i = 0; i < value.length; i++) {
+          if (!(i in value)) throw new TypeError("Canonical JSON cannot encode a sparse array.");
+          items.push(canonicalJson(value[i], inner));
+        }
+        return `[${items.join(",")}]`;
+      }
       const proto = Object.getPrototypeOf(value);
       if (proto !== Object.prototype && proto !== null) throw new TypeError("Canonical JSON allows plain objects only.");
       const parts = Object.keys(value).sort(compareCodePoints)
-        .map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+        .map(key => `${JSON.stringify(key)}:${canonicalJson(value[key], inner)}`);
       return `{${parts.join(",")}}`;
     }
     default:

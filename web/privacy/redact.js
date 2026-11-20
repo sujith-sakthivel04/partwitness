@@ -5,10 +5,27 @@ const SERIAL_PREFIX = /^(S\/?N|SERIAL)\s*[:=#.]?$/i;
 const MERGED = /^(P\/?N|REV|S\/?N|SERIAL)\s*[:=#.]\s*(\S.+|\S)$/i;
 const SERIAL_PATTERN = /^SYN\d+$/i;
 
+// For each token: does the nearest earlier token that is not bare punctuation read S/N or SERIAL?
+// Computed once per token list, because walking back from every token made a page of 10,000
+// colons quadratic (7 s). A cache entry is reused only while the list has the same length.
+const serialPrefixCache = new WeakMap();
+
+function serialPrefixFlags(tokens) {
+  const cached = serialPrefixCache.get(tokens);
+  if (cached?.length === tokens.length) return cached.flags;
+  const flags = new Array(tokens.length);
+  let nearest = "";
+  for (let i = 0; i < tokens.length; i++) {
+    flags[i] = SERIAL_PREFIX.test(nearest);
+    const text = tokens[i]?.text.trim() ?? "";
+    if (!/^[:=#.]$/.test(text)) nearest = text;
+  }
+  serialPrefixCache.set(tokens, { length: tokens.length, flags });
+  return flags;
+}
+
 function followsSerialPrefix(tokens, index) {
-  let previous = index - 1;
-  while (/^[:=#.]$/.test(tokens[previous]?.text.trim() ?? "")) previous--;
-  return SERIAL_PREFIX.test(tokens[previous]?.text.trim() ?? "");
+  return index > 0 && serialPrefixFlags(tokens)[index] === true;
 }
 
 export function normalizeTokens(tokens) {
