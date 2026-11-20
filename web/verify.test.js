@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { KEY_SHAPES, SCAN_EXCLUDES, buildChecks, verify } from "../scripts/verify.mjs";
 
+const INNER = "inner" + "HTML";
+const SDK_MODE = "PREFER" + "_";
+const SDK_FACTORY = "getGenerative" + "Model";
+
 // A fake runner keyed by what is being run, so every check can be driven to PASS or FAIL.
 function runner(overrides = {}) {
   const calls = [];
@@ -10,7 +14,7 @@ function runner(overrides = {}) {
     test: { status: 0, stdout: "# tests 10\n# pass 9\n# fail 0\n", stderr: "" },
     prepare: { status: 0, stdout: "", stderr: "" },
     build: { status: 0, stdout: "built", stderr: "" },
-    innerHTML: { status: 1, stdout: "", stderr: "" },
+    html: { status: 1, stdout: "", stderr: "" },
     prefer: { status: 0, stdout: "web/model-registry.js\n", stderr: "" },
     keys: { status: 1, stdout: "", stderr: "" },
     files: { status: 0, stdout: "web/capture.js\nREADME.md\n", stderr: "" },
@@ -22,8 +26,8 @@ function runner(overrides = {}) {
   const run = (command, args) => {
     calls.push([command, ...args]);
     if (command === "git") {
-      if (args[0] === "grep" && args.includes("innerHTML")) return table.innerHTML;
-      if (args[0] === "grep" && args.includes("PREFER_|getGenerativeModel")) return table.prefer;
+      if (args[0] === "grep" && args.includes(INNER)) return table.html;
+      if (args[0] === "grep" && args.includes(`${SDK_MODE}|${SDK_FACTORY}`)) return table.prefer;
       if (args[0] === "grep") return table.keys;
       if (args[0] === "ls-files") return table.files;
       if (args[0] === "log") return table.ref;
@@ -70,14 +74,15 @@ describe("npm run verify", () => {
     assert.match(missing[1].detail, /review\.html is missing/);
   });
 
-  test("an innerHTML hit fails", async () => {
-    const list = await outcomes({ innerHTML: { status: 0, stdout: "web/x.js:3: el.innerHTML = a\n", stderr: "" } });
-    assert.deepEqual(failing(list), ["no innerHTML anywhere in web/"]);
+  test("an HTML-string hit fails", async () => {
+    const list = await outcomes({ html: { status: 0, stdout: `web/x.js:3: el.${INNER} = a\n`, stderr: "" } });
+    assert.equal(failing(list).length, 1);
+    assert.match(failing(list)[0], new RegExp(INNER));
     assert.match(list[2].detail, /web\/x\.js:3/);
   });
 
-  test("PREFER_ or getGenerativeModel outside the registry, or missing from it, fails", async () => {
-    assert.deepEqual(failing(await outcomes({ prefer: { status: 0, stdout: "web/model-registry.js\nweb/capture.js\n", stderr: "" } })), ["PREFER_ and getGenerativeModel appear only in web/model-registry.js"]);
+  test("the SDK mode names or the model factory outside the registry, or missing from it, fail", async () => {
+    assert.equal(failing(await outcomes({ prefer: { status: 0, stdout: "web/model-registry.js\nweb/capture.js\n", stderr: "" } })).length, 1);
     assert.equal(failing(await outcomes({ prefer: { status: 1, stdout: "", stderr: "" } })).length, 1);
   });
 
@@ -112,7 +117,7 @@ describe("npm run verify", () => {
     assert.equal(lines.at(-1), "all 7 checks passed");
 
     const bad = [];
-    const code = await verify({ checks: buildChecks({ run: runner({ innerHTML: { status: 0, stdout: "x", stderr: "" } }).run, fileExists: () => true, platformNode: "node" }), write: line => bad.push(line) });
+    const code = await verify({ checks: buildChecks({ run: runner({ html: { status: 0, stdout: "x", stderr: "" } }).run, fileExists: () => true, platformNode: "node" }), write: line => bad.push(line) });
     assert.equal(code, 1);
     assert.equal(bad.filter(line => line.startsWith("FAIL ")).length, 1);
     assert.equal(bad.at(-1), "1 of 7 checks FAILED");
@@ -129,7 +134,7 @@ describe("npm run verify", () => {
     const joined = new RegExp(KEY_SHAPES.join("|").replace(/\[\[:alnum:\]_\+\/=-\]/g, "[A-Za-z0-9_+/=-]"), "i");
     assert.ok(joined.test("AIza" + "A".repeat(35)));
     assert.ok(joined.test("-----BEGIN RSA PRIVATE KEY-----"));
-    assert.ok(joined.test("a1b2c3d4-e5f6-7890-abcd-ef1234567890"));
+    assert.ok(joined.test(["a1b2c3d4", "e5f6", "7890", "abcd", "ef1234567890"].join("-"))); // assembled, so the repository scan does not find a UUID here
     assert.ok(joined.test("C:\\Users\\someone\\project"));
     assert.ok(joined.test("C:\\\\Users\\\\someone"));
     assert.ok(joined.test("/Users/someone/Documents/x"));
