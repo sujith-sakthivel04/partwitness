@@ -15,6 +15,7 @@ export const REASONS = Object.freeze({
   rules: "the server rejected this observation",
   integrity: "the saved copy failed its integrity check",
   quota: "the free daily limit was reached",
+  otherIdentity: "it was captured under a different demo identity",
 });
 
 const TRANSIENT = new Set(["unavailable", "deadline-exceeded", "timeout", "network-request-failed"]);
@@ -49,6 +50,7 @@ export function createSyncWorker({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   onEvent = () => {},
+  getUid, // optional: the signed-in uid, or null when signed out
   leaseMs = LEASE_MS,
   commitTimeoutMs = COMMIT_TIMEOUT_MS,
 }) {
@@ -87,6 +89,9 @@ export function createSyncWorker({
 
   async function process(row) {
     const lease = row.leaseUntil;
+    // The rules require actorUid to be the signed-in user. A row captured under an earlier
+    // anonymous identity can never be written by this one: say so, keep it, never loop on it.
+    if (getUid && row.observation?.actorUid !== getUid()) return reject(row, REASONS.otherIdentity, lease);
     if ((await payloadHash(row.observation)) !== row.payloadHash) return reject(row, REASONS.integrity, lease);
     try {
       const remote = await transport.getObservation(row);
@@ -122,6 +127,7 @@ export function createSyncWorker({
     // Runs one pass when online, holding the cross-tab lock. Returns null when it did not run.
     async run() {
       if (!isOnline()) return null;
+      if (getUid && getUid() == null) return null; // signed out: rows wait on the device
       return locks.request(LOCK_NAME, { ifAvailable: true }, lock => (lock ? pass() : null));
     },
   };

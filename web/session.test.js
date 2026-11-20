@@ -436,3 +436,32 @@ describe("quota and listener failures", () => {
     assert.deepEqual(g.session.describe(), { text: "The demo is closed.", buttons: [] });
   });
 });
+
+describe("the anonymous user disappears while the page is open", () => {
+  test("a member falls to signed out, listeners stop, and Try the demo starts a fresh identity", async () => {
+    const h = harness();
+    h.user("u1");
+    h.member({ active: true, role: "technician" });
+    assert.equal(h.kind(), "member");
+    h.user(null); // the user was deleted or the token revoked
+    assert.equal(h.kind(), "signedOut");
+    assert.equal(h.members[0].stopped, true);
+    assert.equal(h.itemsOff, 1);
+    assert.deepEqual(h.session.describe().buttons.map(b => b.label), ["Try the demo"]);
+    await h.session.signIn();
+    assert.equal(h.signInCalls, 1);
+    h.user("u2"); // a new anonymous uid
+    assert.equal(h.kind(), "loading");
+    h.member(null);
+    assert.equal(h.kind(), "noMembership", "the new identity has to join again");
+  });
+
+  test("a stale snapshot from the deleted identity cannot make the new one a member", () => {
+    const h = harness();
+    h.user("u1");
+    h.user(null);
+    h.user("u2");
+    h.members[0].onData({ exists: true, data: { active: true, role: "reviewer" } });
+    assert.equal(h.kind(), "loading");
+  });
+});

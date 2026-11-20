@@ -402,3 +402,147 @@ describe("sync worker", () => {
     await assertFails(getDoc(doc(env.authenticatedContext("nobody").firestore(), obsPath("first"))));
   });
 });
+
+describe("clock, identity and lifecycle faults", () => {
+  const YEAR = 365 * 24 * 3600 * 1000;
+
+  test("a clock a year ahead schedules a retry that the corrected clock does not wait for", async () => {
+    await seed();
+    let fail = true;
+    const transport = transportFor("tech", { beforeGet: () => { if (fail) throw unavailable(); } });
+    const clock = { t: Date.now() + YEAR };
+    const { outbox, worker } = setup({ transport, clock });
+    await outbox.enqueue(await makeRow("op-clock"));
+    await worker.run();
+    const stuck = await outbox.get("op-clock");
+    assert.equal(stuck.state, "PENDING");
+    assert.ok(stuck.nextAttemptAt > Date.now() + YEAR - 1000, "scheduled by the wrong clock");
+
+    clock.t = Date.now(); // the clock is corrected
+    fail = false;
+    await worker.run();
+    assert.equal((await outbox.get("op-clock")).state, "SYNCED", "not stalled for a year");
+    assert.equal(await adminCount(), 1);
+  });
+
+  test("a clock a year behind: a lease taken earlier is recovered on the next pass", async () => {
+    await seed();
+    const clock = { t: Date.now() };
+    const { outbox, worker } = setup({ clock });
+    await outbox.enqueue(await makeRow("op-back"));
+    await outbox.claim("op-back", LEASE_MS, clock.t + 10 * YEAR); // a tab with a clock ten years ahead died holding it
+    const summary = await worker.run();
+    assert.equal(summary.recovered, 1);
+    assert.equal((await outbox.get("op-back")).state, "SYNCED");
+  });
+
+  test("a row captured under another anonymous identity is REJECTED with a clear reason, kept, and never retried", async () => {
+    await seed();
+    const { outbox, worker, transport } = setup({ getUid: () => "newcomer" });
+    await outbox.enqueue(await makeRow("op-old")); // actorUid "tech"
+    await worker.run();
+    const row = await outbox.get("op-old");
+    assert.equal(row.state, "REJECTED");
+    assert.equal(row.reason, "it was captured under a different demo identity");
+    assert.equal(chipText(row), "Not synced: it was captured under a different demo identity. Kept on this device.");
+    assert.equal(row.observation.manufacturer, "ACME");
+    assert.equal(transport.calls.get + transport.calls.commit, 0, "no network call for it");
+    assert.equal(await adminCount(), 0);
+  });
+
+  test("signed out: rows wait on the device with no attempts, and sync when the same user is back", async () => {
+    await seed();
+    let uid = null;
+    const { outbox, worker, transport } = setup({ getUid: () => uid });
+    await outbox.enqueue(await makeRow("op-out"));
+    assert.equal(await worker.run(), null);
+    assert.equal(transport.calls.get, 0);
+    const waiting = await outbox.get("op-out");
+    assert.deepEqual([waiting.state, waiting.attempts], ["PENDING", 0]);
+    uid = "tech";
+    await worker.run();
+    assert.equal((await outbox.get("op-out")).state, "SYNCED");
+  });
+
+  test("two tabs on one IndexedDB database: both workers run at once and exactly one document appears", async () => {
+    await seed();
+    const idb = new IDBFactory();
+    const tabA = await createIdbBackend({ name: "shared", idb });
+    const tabB = await createIdbBackend({ name: "shared", idb });
+    const clock = { t: 1_000_000 };
+    const one = setup({ backend: tabA, clock });
+    const two = setup({ backend: tabB, clock, transport: transportFor() });
+    for (const id of ["tab-1", "tab-2", "tab-3"]) await one.outbox.enqueue(await makeRow(id));
+    // No cross-tab lock here (the default pass-through), so only the IndexedDB claim keeps them apart.
+    await Promise.all([one.worker.run(), two.worker.run()]);
+    await one.worker.run();
+    assert.equal(await adminCount(), 3, "one document per row, none twice");
+    for (const row of await two.outbox.list()) assert.equal(row.state, "SYNCED");
+    assert.equal(one.transport.calls.commit + two.transport.calls.commit, 3, "each row was written exactly once");
+    tabA.close();
+    tabB.close();
+  });
+
+  test("two tabs with a real exclusive lock: the second pass is skipped while the first runs", async () => {
+    await seed();
+    let held = false;
+    const locks = { request: async (_name, options, callback) => {
+      if (held) return callback(null);
+      held = true;
+      try { return await callback({}); } finally { held = false; }
+    } };
+    const backend = createMemoryBackend();
+    const clock = { t: 1_000_000 };
+    const one = setup({ backend, clock, locks });
+    const two = setup({ backend, clock, locks, transport: transportFor() });
+    await one.outbox.enqueue(await makeRow("lock-1"));
+    const results = await Promise.all([one.worker.run(), two.worker.run()]);
+    assert.equal(results.filter(result => result === null).length, 1, "exactly one tab held the lock");
+    assert.equal(await adminCount(), 1);
+  });
+
+  test("closing a tab mid-sync and reopening: the row recovers and syncs exactly once", async () => {
+    await seed();
+    const idb = new IDBFactory();
+    const first = await createIdbBackend({ name: "reopen", idb });
+    const clock = { t: 1_000_000 };
+    const before = setup({ backend: first, clock });
+    await before.outbox.enqueue(await makeRow("op-close"));
+    await before.outbox.claim("op-close", LEASE_MS, clock.t); // the tab dies right after claiming
+    first.close();
+
+    const second = await createIdbBackend({ name: "reopen", idb });
+    clock.t += LEASE_MS + 1;
+    const after = setup({ backend: second, clock });
+    assert.equal((await after.outbox.get("op-close")).state, "SYNCING");
+    await after.worker.run();
+    await after.worker.run();
+    assert.equal((await after.outbox.get("op-close")).state, "SYNCED");
+    assert.equal(await adminCount(), 1);
+    second.close();
+  });
+
+  test("an online/offline storm: 50 toggles in a second, two tabs, three rows: no duplicate and nothing stuck", async () => {
+    await seed();
+    let online = true;
+    const backend = createMemoryBackend();
+    const clock = { t: 1_000_000 };
+    const gate = () => online;
+    const one = setup({ backend, clock, isOnline: gate });
+    const two = setup({ backend, clock, isOnline: gate, transport: transportFor() });
+    for (const id of ["storm-1", "storm-2", "storm-3"]) await one.outbox.enqueue(await makeRow(id));
+    const passes = [];
+    for (let i = 0; i < 50; i++) {
+      online = i % 2 === 0;
+      passes.push((i % 3 === 0 ? two : one).worker.run());
+    }
+    await Promise.all(passes);
+    online = true;
+    await one.worker.run();
+    await two.worker.run();
+    assert.equal(await adminCount(), 3);
+    const rows = await one.outbox.list();
+    assert.deepEqual(rows.map(row => row.state), ["SYNCED", "SYNCED", "SYNCED"]);
+    assert.equal(rows.filter(row => row.state === "SYNCING").length, 0);
+  });
+});

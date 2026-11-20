@@ -19,6 +19,7 @@ import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
+import { describeStoreError } from "./outbox/store.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const nav = mountNav(document, ui["app-nav"], "capture");
@@ -723,7 +724,7 @@ ui["confirm-observation"].addEventListener("click", async () => {
     setConfirmStatus(cropNote ? `${cropNote} The observation is saved on this device.` : "Saved on this device.");
     outboxHandle.trigger();
   } catch (error) {
-    setConfirmStatus(`Nothing was saved: ${error.message}`);
+    setConfirmStatus(`Nothing was saved: ${describeStoreError(error)}`);
   } finally {
     confirming = false;
     updateButtons();
@@ -807,7 +808,9 @@ startOutbox({ onChange: refreshOutbox }).then(handle => {
   outboxHandle = handle;
   return refreshOutbox();
 }).catch(() => {
-  setConfirmStatus("This browser cannot save on this device, so observations cannot be confirmed.");
+  // No storage: reading labels still works, saving does not. Confirm stays off because there is no outbox.
+  setConfirmStatus("This browser cannot save on the device. You can still read labels, but observations cannot be saved.");
+  updateButtons();
 });
 
 restoreManualDraft();

@@ -11,6 +11,7 @@ import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
+import { describeStoreError } from "./outbox/store.js";
 import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
@@ -31,7 +32,7 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage } = {}) {
   let useReal = realInspect;
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
@@ -59,7 +60,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     },
     outbox: {
       getItem: getItem ?? (async () => cached),
-      enqueue: async row => { enqueued.push(row); return row; },
+      enqueue: async row => { if (enqueueFails) throw enqueueFails; enqueued.push(row); return row; },
       listItems: async () => [cached], list: async () => [], retryNow: async () => null,
     },
   };
@@ -69,9 +70,10 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
-    startOutbox: async options => { refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
+    describeStoreError,
+    startOutbox: async options => { if (startFails) throw startFails; refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
     Option: function Option(label, value) { return { label, value }; }, Blob,
-    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    localStorage: brokenStorage ?? { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, sdkFactory: options => {
       const instance = ++instances;
       return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: parts => generate(parts, instance, options) };
@@ -732,6 +734,61 @@ describe("the evidence crop never costs the observation", () => {
   test("a crop that fits is attached", async () => {
     const app = await saveWithCrop(async () => new Blob([new Uint8Array(1000)], { type: "image/jpeg" }));
     assert.equal(app.enqueued[0].cropBytes.length, 1000);
+    assert.equal(app.nodes["confirm-status"].textContent, "Saved on this device.");
+  });
+});
+
+describe("storage and lifecycle faults on the capture page", () => {
+  const MESSAGE = "This browser cannot save on the device. You can still read labels, but observations cannot be saved.";
+
+  test("no IndexedDB: the page still reads labels, says saving is impossible, and Confirm stays off", async () => {
+    const app = await mount({ startFails: Object.assign(new Error("denied"), { name: "SecurityError" }) });
+    await sleep(10);
+    assert.equal(app.nodes["confirm-status"].textContent, MESSAGE);
+    await app.load();
+    assert.match(app.nodes.status.textContent, /OCR read \d+ tokens/);
+    app.type("manufacturer", "ACME");
+    app.nodes["item-picker"].value = "item-1";
+    assert.equal(app.nodes["confirm-observation"].disabled, true);
+    await app.click("confirm-observation");
+    await sleep(10);
+    assert.equal(app.enqueued.length, 0);
+    assert.equal(app.nodes["confirm-status"].textContent, MESSAGE, "nothing else overwrote the explanation");
+  });
+
+  test("a full device: 'Nothing was saved: ...' in plain words, and the page can try again", async () => {
+    const quota = Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError" });
+    const app = await mount({ enqueueFails: quota });
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    await sleep(10);
+    assert.equal(app.nodes["confirm-status"].textContent, "Nothing was saved: this device is out of storage space.");
+    assert.equal(app.enqueued.length, 0);
+    assert.equal(app.nodes["confirm-observation"].disabled, false, "the user can try again");
+  });
+
+  test("an unknown storage failure never shows the browser's own text", async () => {
+    const app = await mount({ enqueueFails: Object.assign(new Error("internal secret detail"), { name: "UnknownError" }) });
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    await sleep(10);
+    assert.equal(app.nodes["confirm-status"].textContent, "Nothing was saved: this browser could not write to its storage.");
+  });
+
+  test("localStorage blocked everywhere: the page loads, reads, saves and restores nothing", async () => {
+    const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+    const app = await mount({ storage: blocked });
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.type("partNumber", "PSU-0X4F-750");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    await sleep(10);
+    assert.equal(app.enqueued.length, 1);
     assert.equal(app.nodes["confirm-status"].textContent, "Saved on this device.");
   });
 });

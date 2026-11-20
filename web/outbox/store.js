@@ -44,13 +44,20 @@ function finished(tx) {
   });
 }
 
-export async function createIdbBackend({ name = "partwitness", idb = globalThis.indexedDB } = {}) {
+export async function createIdbBackend({ name = "partwitness", idb = globalThis.indexedDB, openTimeoutMs = 8000 } = {}) {
   const db = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Object.assign(new Error("Opening the database timed out."), { name: "TimeoutError" })), openTimeoutMs);
+    let done = false;
+    const settle = fn => value => { done = true; clearTimeout(timer); fn(value); };
+    resolve = settle(resolve);
+    reject = settle(reject);
     const open = idb.open(name, 1);
+    open.onblocked = () => reject(Object.assign(new Error("The database is blocked by another tab."), { name: "BlockedError" }));
     open.onupgradeneeded = () => {
       for (const [store, keyPath] of Object.entries(KEY_PATHS)) open.result.createObjectStore(store, { keyPath });
     };
-    open.onsuccess = () => resolve(open.result);
+    // An open that finishes after we gave up must not leave a connection behind.
+    open.onsuccess = () => { if (done) open.result.close(); else resolve(open.result); };
     open.onerror = () => reject(open.error);
   });
   return {
@@ -89,7 +96,25 @@ export async function createIdbBackend({ name = "partwitness", idb = globalThis.
   };
 }
 
+// A device clock can jump. A retry time further ahead than this is treated as due now, and a lease
+// further ahead than a lease can last is treated as expired, so a wrong clock never stalls sync.
+export const MAX_SKEW_MS = 5 * 60_000;
+export const LEASE_MAX_MS = 60_000;
+
+// What to tell the user when saving to the device fails. Never raw text from the browser.
+const STORAGE_FAILURES = new Set(["InvalidStateError", "SecurityError", "UnknownError", "NotFoundError", "AbortError",
+  "TransactionInactiveError", "DataError", "ConstraintError", "ReadOnlyError", "VersionError", "DataCloneError", "TimeoutError", "BlockedError"]);
+
+export function describeStoreError(error) {
+  if (error?.name === "QuotaExceededError") return "this device is out of storage space.";
+  if (STORAGE_FAILURES.has(error?.name)) return "this browser could not write to its storage.";
+  return String(error?.message ?? "unknown error"); // our own refusals (a limit, no item) already read as sentences
+}
+
 export const STATES = Object.freeze(["PENDING", "SYNCING", "SYNCED", "REJECTED"]);
+
+const isDue = (row, at) => row.nextAttemptAt <= at || row.nextAttemptAt - at > MAX_SKEW_MS;
+const leaseExpired = (row, at) => row.leaseUntil <= at || row.leaseUntil - at > LEASE_MAX_MS + MAX_SKEW_MS;
 
 export function createOutbox(backend, { now = () => Date.now() } = {}) {
   const outbox = backend.store(OUTBOX);
@@ -131,13 +156,13 @@ export function createOutbox(backend, { now = () => Date.now() } = {}) {
     },
 
     async due(at = now()) {
-      return (await this.list()).filter(row => row.state === "PENDING" && row.nextAttemptAt <= at);
+      return (await this.list()).filter(row => row.state === "PENDING" && isDue(row, at));
     },
 
     // Atomic lease. Returns the leased row, or null when someone else holds it or it is not due.
     claim(opId, leaseMs, at = now()) {
       return transition(opId,
-        row => row.state === "PENDING" && row.nextAttemptAt <= at,
+        row => row.state === "PENDING" && isDue(row, at),
         () => ({ state: "SYNCING", leaseUntil: at + leaseMs }));
     },
 
@@ -145,9 +170,9 @@ export function createOutbox(backend, { now = () => Date.now() } = {}) {
     async recoverExpired(at = now()) {
       let count = 0;
       for (const row of await outbox.list()) {
-        if (row.state !== "SYNCING" || row.leaseUntil > at) continue;
+        if (row.state !== "SYNCING" || !leaseExpired(row, at)) continue;
         const next = await transition(row.opId,
-          current => current.state === "SYNCING" && current.leaseUntil <= at,
+          current => current.state === "SYNCING" && leaseExpired(current, at),
           () => ({ state: "PENDING", leaseUntil: null }));
         if (next) count++;
       }
