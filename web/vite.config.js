@@ -9,7 +9,7 @@ export default defineConfig({
   },
   build: {
     rolldownOptions: {
-      input: ["index.html", "capture.html", "review.html"].map(page => fileURLToPath(new URL(page, import.meta.url))),
+      input: ["index.html", "proof.html", "capture.html", "review.html"].map(page => fileURLToPath(new URL(page, import.meta.url))),
     },
   },
 });

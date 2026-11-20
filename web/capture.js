@@ -47,6 +47,9 @@ let rawModelOutput;
 let manualSeeded = false;
 const OCR_TIMEOUT_MS = 20_000;        // a read that takes longer is stopped
 const RULES_CROP_LIMIT = 204_800;     // the Firestore rules refuse a bigger crop
+// "Try the demo" on the landing page links here with #demo: one explicit click there starts the demo.
+let demoRequested = location.hash === "#demo";
+if (demoRequested && typeof history !== "undefined") history.replaceState(null, "", location.pathname + location.search);
 let loadToken = 0;                    // which image the page is currently reading
 let reading = false;
 let ocrController;
@@ -804,6 +807,10 @@ async function refreshOutbox() {
   }));
   nav.setTape?.(all);
   renderSession();
+  if (demoRequested && outboxHandle.session.state.kind === "signedOut") {
+    demoRequested = false;
+    outboxHandle.session.signIn();
+  }
   updateButtons();
 }
 

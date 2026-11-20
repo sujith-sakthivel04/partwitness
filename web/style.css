@@ -196,3 +196,83 @@ dd { margin: 0; }
   button:active:not(:disabled) { transform: none; }
   .tape-bar::before { transform: none; }
 }
+
+/* ---- landing page and the label plate -------------------------------------------------------------- */
+.landing h1 { font-size: clamp(2.2rem, 4.2vw, 3.5rem); max-width: 32ch; }
+.lede { font-size: 1.2rem; margin: calc(var(--u) * 2) 0 calc(var(--u) * 4); }
+.stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: calc(var(--u) * 10); align-items: stretch; max-width: 70rem; }
+.plate-col { min-width: 0; }
+.plate {
+  position: relative; background: var(--paper); color: var(--ink);
+  border: 4px solid var(--ink); padding: calc(var(--u) * 4) calc(var(--u) * 6);
+  transform: rotate(-0.5deg);
+  /* one corner is chipped more than the others: the plate is worn */
+  clip-path: polygon(0 14px, 14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 38px), calc(100% - 38px) 100%, 14px 100%, 0 calc(100% - 14px));
+}
+.rivet { position: absolute; width: 14px; height: 14px; border: 3px solid var(--ink); border-radius: 50%; background: var(--concrete); }
+.rivet-tl { top: 18px; left: 22px; } .rivet-tr { top: 18px; right: 22px; }
+.rivet-bl { bottom: 18px; left: 22px; } .rivet-br { bottom: 26px; right: 30px; }
+.plate-line { position: relative; display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); align-items: center; margin: var(--u) 0; }
+.plate-key { font: 800 1rem/1 var(--data); color: var(--steel); }
+.plate-text { position: relative; isolation: isolate; width: fit-content; white-space: nowrap; font: 800 clamp(1.35rem, 3.3vw, 2.7rem)/1.2 var(--data); letter-spacing: 0.05em; padding: 0 0.15em; }
+.plate-line.picked .plate-text::before { content: ""; position: absolute; inset: 14% 0; z-index: -1; background: var(--hl); transform-origin: left center; }
+.glyph { display: inline-block; }
+button.glyph {
+  min-height: 0; min-width: 1.15em; padding: 0 0.05em; margin: 0 0.04em;
+  font: inherit; letter-spacing: 0; line-height: 1.15; color: inherit; background: transparent;
+  border: 3px solid var(--orange); border-radius: 50%; text-align: center;
+}
+button.glyph:hover:not(:disabled) { background: var(--orange); }
+button.glyph.changed { text-decoration: underline 4px var(--ink); text-underline-offset: 0.12em; }
+.scan { position: absolute; top: 0; bottom: 0; left: 0; width: 18px; background: var(--hl); border-right: 4px solid var(--ink); opacity: 0; pointer-events: none; }
+.line-serial .redact-bar { display: none; }
+.line-serial[data-removed="true"] .plate-text { display: none; }
+.line-serial[data-removed="true"] .redact-bar { display: inline-block; min-width: 9ch; padding: 0.05em 0.6em; background: var(--ink); color: var(--paper); font: 800 1rem/1.5 var(--data); }
+.plate-status { margin: calc(var(--u) * 3) 0 var(--u); font: 800 clamp(1.5rem, 2.6vw, 2.2rem)/1.1 var(--display); max-width: 30ch; }
+.plate-status[data-kind="AMBIGUOUS"], .plate-status[data-kind="NEEDS_REVIEW"] { border-left: 8px solid var(--orange); padding-left: var(--u); }
+.plate-status[data-kind="UNIQUE"] { border-left: 8px solid var(--ink); padding-left: var(--u); }
+.plate-status[data-kind="NONE"] { border-left: 8px dashed var(--steel); padding-left: var(--u); }
+.plate-candidates { list-style: none; margin: 0 0 var(--u); padding: 0; font-size: 0.95rem; }
+.plate-candidates li { padding: 2px 0; }
+.plate-controls { margin-top: var(--u); }
+
+.notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: space-between; gap: calc(var(--u) * 4); }
+.note { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: var(--u); align-items: start; }
+.note p { margin: 0; }
+.note-n { font: 800 2rem/1 var(--display); background: var(--ink); color: var(--concrete); text-align: center; padding: 0.2rem 0; }
+.leaders { position: absolute; inset: 0; pointer-events: none; }
+.leader { position: absolute; height: 0; border-top: 2px solid var(--ink); transform-origin: 0 0; }
+.leader-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--ink); }
+
+a.button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1.25rem; font-weight: 700; text-decoration: none; color: var(--concrete); background: var(--ink); border: 2px solid var(--ink); border-radius: 2px; }
+a.button:hover { background: var(--hl); color: var(--ink); }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 3); margin: calc(var(--u) * 6) 0 calc(var(--u) * 8); }
+.leave { max-width: 44rem; padding-top: calc(var(--u) * 3); border-top: 4px solid var(--ink); }
+.leave-list { list-style: none; display: flex; flex-wrap: wrap; gap: var(--u); padding: 0; margin: calc(var(--u) * 2) 0; }
+.leave-list li { display: inline-flex; align-items: center; gap: var(--u); }
+.leave-list .kept { padding: 0.1rem 0.5rem; background: var(--hl); border: 2px solid var(--ink); }
+.leave-list .bar { display: inline-block; width: 7ch; height: 1.6rem; background: var(--ink); }
+.leave-list .why { font-size: 0.85rem; color: var(--steel); }
+
+/* the entrance: one orchestrated pass when the plate loads, and again on Replay */
+.plate[data-play="true"] .scan { animation: scan-sweep 1.1s ease-in-out both; }
+.plate[data-play="true"] .plate-line.picked .plate-text::before { animation: mark-in 0.45s ease-out both; animation-delay: calc(0.9s + var(--n, 0) * 0.35s); }
+.plate[data-play="true"] .line-manufacturer { --n: 0; } .plate[data-play="true"] .line-partNumber { --n: 1; } .plate[data-play="true"] .line-revision { --n: 2; }
+.plate[data-play="true"] button.glyph { animation: ring-in 0.4s ease-out both; animation-delay: 2.1s; }
+.plate[data-play="true"] ~ .plate-status { animation: settle 0.5s ease-out both; animation-delay: 2.6s; }
+@keyframes scan-sweep { 0% { left: 0; opacity: 1; } 92% { opacity: 1; } 100% { left: calc(100% - 18px); opacity: 0; } }
+@keyframes mark-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ring-in { from { transform: scale(1.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 1000px) {
+  .stage { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 4); }
+  .leaders { display: none; }
+  .notes { gap: calc(var(--u) * 2); }
+  .plate { padding: calc(var(--u) * 4) calc(var(--u) * 3); }
+  .plate-line { grid-template-columns: 2.6rem minmax(0, 1fr); }
+}
+
+/* The landing page has no session and nothing to sync, so the rail leaves those out. */
+.landing nav#app-nav .chip-role, .landing .tape { display: none; }
+@media (max-width: 720px) { .plate-controls button { flex: 1 1 8rem; } }

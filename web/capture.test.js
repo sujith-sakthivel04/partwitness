@@ -34,7 +34,7 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "" } = {}) {
   const fetches = [];
   let useReal = realInspect;
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
@@ -103,7 +103,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     AbortController, clearTimeout, setTimeout: (fn, ms) => setTimeout(fn, ms === 20000 ? watchdogMs : ms),
     fetch: async url => { fetches.push(url); return { ok: true, blob: async () => image }; },
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
-    location: { search }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
+    location: { search, hash, pathname: "/capture.html" }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
     window: { addEventListener() {} }, LanguageModel: { availability: async () => available() },
     clearUrl: "clear", wornUrl: "worn", performance,
   });
@@ -1047,5 +1047,28 @@ describe("checklist rows A5 and E4", () => {
     assert.ok(sent.length > 0);
     assert.deepEqual(sent.map(entry => entry.text), previewed, "exactly what the preview lists");
     assert.ok(!JSON.stringify(sent).includes("SYN4471920") && !JSON.stringify(sent).includes("hello"));
+  });
+});
+
+describe("Try the demo on the landing page", () => {
+  test("the link carries #demo, and capture starts the demo once, on that explicit request", async () => {
+    const app = await mount({ hash: "#demo", sessionState: { kind: "signedOut" } });
+    await sleep(10);
+    assert.deepEqual(app.sessionCalls, ["signIn"]);
+    await app.refresh();
+    await sleep(10);
+    assert.deepEqual(app.sessionCalls, ["signIn"], "only once");
+  });
+
+  test("without #demo nothing signs in by itself", async () => {
+    const app = await mount({ sessionState: { kind: "signedOut" } });
+    await sleep(10);
+    assert.deepEqual(app.sessionCalls, []);
+  });
+
+  test("#demo does nothing when a session already exists", async () => {
+    const app = await mount({ hash: "#demo", sessionState: { kind: "member", role: "technician" } });
+    await sleep(10);
+    assert.deepEqual(app.sessionCalls, []);
   });
 });

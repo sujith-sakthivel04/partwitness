@@ -3,51 +3,60 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PartWitness | Chrome Runtime Proof</title>
+    <title>PartWitness | Catch the character you could mistake</title>
+    <meta name="description" content="PartWitness reads part labels on the device and flags look-alike characters. A person confirms which catalog part the label really shows.">
     <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/landing.js"></script>
   </head>
-  <body>
+  <body class="landing">
     <div class="shell">
       <header class="rail">
         <a class="wordmark" href="/">PartWitness</a>
         <nav id="app-nav" aria-label="Main"></nav>
       </header>
-    <main>
-      <h1>Chrome runtime proof</h1>
-      <p>The ONLY_ON_DEVICE route, run once on the synthetic label. <a href="/capture.html">Read a part label</a></p>
+      <main>
+        <h1>Reads part labels on the device and flags look-alike characters</h1>
+        <p class="lede">A person then confirms which catalog part the label really shows.</p>
 
-      <div class="workspace">
-        <section aria-labelledby="input-heading">
-          <h2 id="input-heading">Model input</h2>
-          <img id="label" width="800" height="480" alt="Synthetic ACME power supply part label">
-          <h3>Prompt</h3>
-          <p id="prompt" class="prompt"></p>
+        <div class="stage" id="stage">
+          <div class="plate-col">
+            <div id="plate-root"></div>
+            <div class="actions plate-controls">
+              <button id="plate-replay" type="button">Replay</button>
+              <button id="plate-sample" type="button">Try another label</button>
+            </div>
+          </div>
+          <ol class="notes" id="notes">
+            <li class="note" data-target="manufacturer">
+              <span class="note-n">1</span>
+              <p>The device reads the label. The photo never leaves it.</p>
+            </li>
+            <li class="note" data-target="look-alike">
+              <span class="note-n">2</span>
+              <p>Characters that can be mistaken for each other are ringed. Press one to see what else it could be.</p>
+            </li>
+            <li class="note" data-target="status">
+              <span class="note-n">3</span>
+              <p>A person confirms the part. The model only proposes.</p>
+            </li>
+          </ol>
+          <div class="leaders" id="leaders" aria-hidden="true"></div>
+        </div>
+
+        <p class="cta">
+          <a class="button primary" id="try-demo" href="/capture.html#demo">Try the demo</a>
+          <a href="/review.html">Open the reviewer desk</a>
+        </p>
+
+        <section class="leave" aria-labelledby="leave-heading">
+          <h2 id="leave-heading">What leaves the device</h2>
+          <p>Only text that looks like a catalog part can go to a cloud model, and only after you confirm. Serial numbers never leave. The label image stays on the device unless you tick Share crop for reviewers.</p>
+          <button id="leave-toggle" type="button" aria-pressed="false">Show what leaves the device</button>
+          <ul class="leave-list" id="leave-list" hidden aria-label="Tokens from the plate"></ul>
         </section>
 
-        <section aria-labelledby="run-heading">
-          <h2 id="run-heading">Run proof</h2>
-          <p class="readiness">Chrome multimodal model <output id="availability">Checking…</output></p>
-          <div class="actions">
-            <button id="check" disabled>Check readiness</button>
-            <button id="prepare" disabled>Prepare model</button>
-            <button id="run" disabled>Run inference</button>
-          </div>
-          <p id="status" role="status">Checking model and loading local inputs…</p>
-          <dl class="metrics">
-            <div><dt>Elapsed</dt><dd id="elapsed">—</dd></div>
-            <div id="source-row" hidden><dt>Inference source (SDK)</dt><dd id="source"></dd></div>
-            <div id="route-row" hidden><dt>Configured route</dt><dd>ONLY_ON_DEVICE</dd></div>
-          </dl>
-          <h3>Result</h3>
-          <pre id="result">—</pre>
-          <div id="error-row" hidden>
-            <h3 id="error-heading">Error</h3>
-            <pre id="error" role="alert" aria-labelledby="error-heading"></pre>
-          </div>
-        </section>
-      </div>
-    </main>
+        <p class="small">Checking that the model really runs on this device? Open the <a href="/proof.html">Chrome runtime proof</a>.</p>
+      </main>
     </div>
-    <script type="module" src="/main.js"></script>
   </body>
 </html>
