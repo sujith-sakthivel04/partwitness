@@ -11,7 +11,8 @@ import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
-import { describeStoreError } from "./outbox/store.js";
+import { createMemoryBackend, createOutbox, describeStoreError } from "./outbox/store.js";
+import { createSyncWorker } from "./outbox/sync.js";
 import { visibleText } from "./visible-text.js";
 import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
@@ -33,7 +34,8 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard } = {}) {
+  const fetches = [];
   let useReal = realInspect;
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
@@ -99,9 +101,9 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     }),
     inspectImage: blob => (useReal ? inspectImage(blob) : {}), ImageProblem, IMAGE_MESSAGES, MANUAL_LIMITS, clampManual,
     AbortController, clearTimeout, setTimeout: (fn, ms) => setTimeout(fn, ms === 20000 ? watchdogMs : ms),
-    fetch: async () => ({ ok: true, blob: async () => image }),
+    fetch: async url => { fetches.push(url); return { ok: true, blob: async () => image }; },
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
-    location: { search: "" }, URLSearchParams, navigator: { onLine: online },
+    location: { search }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
     window: { addEventListener() {} }, LanguageModel: { availability: async () => available() },
     clearUrl: "clear", wornUrl: "worn", performance,
   });
@@ -117,7 +119,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     return nodes["share-preview"].handlers.toggle();
   };
   const setRealInspect = value => { useReal = value; };
-  return { nodes, inputs, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
+  return { nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -791,5 +793,218 @@ describe("storage and lifecycle faults on the capture page", () => {
     await sleep(10);
     assert.equal(app.enqueued.length, 1);
     assert.equal(app.nodes["confirm-status"].textContent, "Saved on this device.");
+  });
+});
+
+// ---- M-E5 item 5: the privacy canary, end to end ------------------------------------------------
+// Distinctive strings are planted in the serial line, in a free-text OCR token and in the crop's
+// pixels. Every sink that can leave the device (model calls, sync requests, exports, logs, UI error
+// text, storage, clipboard) is recorded, and the canaries must not appear in any of them. The
+// redacted crop is the one allowed exception: only when the box is ticked, only in the evidence write.
+describe("privacy canary", () => {
+  const SERIAL = ["CANARYSERIAL5A7D", "CANARYSN9C21"];
+  const FREE = "CANARYFREE3E88";
+  const CROP_PIXELS = "CANARYCROPPIXELS0B1F";
+  const ALL = [...SERIAL, FREE, CROP_PIXELS];
+  const box = i => ({ x0: i * 10, y0: 0, x1: i * 10 + 8, y1: 5 });
+  const labelTokens = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", `SERIAL=${SERIAL[0]}`, "S/N:", SERIAL[1], FREE]
+    .map((text, i) => ({ text, confidence: 99, bbox: box(i), lineIndex: i < 5 ? 0 : 1 }));
+
+  // A fake redaction: the label's pixels carry the serial and some free pixels; blurred serial boxes vanish.
+  const fakeCrop = async (_image, _tokens, serialBoxes) =>
+    new Blob(["JPEGHEAD ", serialBoxes.length ? "[serial blurred]" : SERIAL[0], " ", CROP_PIXELS], { type: "image/jpeg" });
+
+  const bytesToText = bytes => (bytes ? Buffer.from(bytes).toString("latin1") : "");
+  const leaks = text => ALL.filter(canary => String(text).includes(canary));
+
+  function patchConsole() {
+    const seen = [];
+    const original = {};
+    for (const name of ["log", "info", "warn", "error", "debug", "trace"]) {
+      original[name] = console[name];
+      console[name] = (...args) => { seen.push(args.map(arg => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" ")); };
+    }
+    return { seen, restore() { for (const name of Object.keys(original)) console[name] = original[name]; } };
+  }
+
+  function uiText(app) {
+    const out = [];
+    for (const node of Object.values(app.nodes)) {
+      if (node.textContent) out.push(node.textContent);
+      if (typeof node.value === "string" && node.value) out.push(node.value);
+      for (const child of node.children ?? []) if (child?.textContent) out.push(child.textContent);
+    }
+    return out;
+  }
+
+  async function runWholeFlow({ search = "", clipboard, afterSecond } = {}) {
+    const calls = [];
+    const app = await mount({
+      search, clipboard, ocr: async () => labelTokens, crop: fakeCrop,
+      generate(parts, instance, options) {
+        calls.push({ cloud: Boolean(options.inCloudParams), prompt: JSON.stringify(parts) });
+        return options.inCloudParams ? { response: { text: () => valid, inferenceSource: "in_cloud" } } : response(valid);
+      },
+    });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    await app.preview();
+    const cloudBefore = calls.filter(call => call.cloud).length;
+    await app.click("second-opinion");
+    const cloudAfterRequest = calls.filter(call => call.cloud).length;
+    await app.click("confirm-second-opinion");
+    await afterSecond?.(app);
+
+    // Save once without the crop, once with it ticked.
+    app.nodes["item-picker"].value = "item-1";
+    await app.nodes["item-picker"].handlers.change();
+    await app.click("confirm-observation");
+    await sleep(20);
+    app.type("revision", "B");
+    app.nodes["share-crop"].checked = true;
+    await app.click("confirm-observation");
+    await sleep(20);
+    return { app, calls, cloudBefore, cloudAfterRequest };
+  }
+
+  test("no canary reaches a model prompt, a sync request, an export, a log, the UI, storage or the clipboard", async () => {
+    const logs = patchConsole();
+    try {
+      const { app, calls, cloudBefore, cloudAfterRequest } = await runWholeFlow();
+
+      // Models: the local model never sees the serial line or free text, and the cloud sees only the allowlist.
+      assert.ok(calls.some(call => !call.cloud), "the local model was called");
+      assert.ok(calls.some(call => call.cloud), "the cloud second opinion was called after the explicit confirm");
+      assert.equal(cloudBefore, 0, "no cloud call before the second-opinion request");
+      assert.equal(cloudAfterRequest, 0, "no cloud call until the preview is confirmed");
+      for (const call of calls) assert.deepEqual(leaks(call.prompt), [], `${call.cloud ? "cloud" : "local"} prompt leaked: ${call.prompt.slice(0, 200)}`);
+
+      // The outbox rows: fields only, and a crop only on the observation where the box was ticked.
+      assert.equal(app.enqueued.length, 2);
+      const [plain, withCrop] = app.enqueued;
+      assert.equal(plain.cropBytes, null, "the crop is off by default");
+      assert.ok(withCrop.cropBytes?.length > 0);
+      for (const row of app.enqueued) assert.deepEqual(leaks(JSON.stringify(row.observation)), [], "observation fields");
+      const cropText = bytesToText(withCrop.cropBytes);
+      assert.ok(cropText.includes(CROP_PIXELS), "the allowed exception: the crop's own pixels");
+      assert.ok(!cropText.includes(SERIAL[0]), "the serial was blurred out of the crop");
+
+      // Sync: record every request body the worker would send.
+      const bodies = [];
+      const outbox = createOutbox(createMemoryBackend());
+      for (const row of app.enqueued) await outbox.enqueue({ ...row, wid: "demo" });
+      const transport = {
+        getObservation: async () => ({ exists: false }),
+        commit: async row => { bodies.push({ observation: JSON.stringify({ ...row.observation, payloadHash: row.payloadHash }), crop: bytesToText(row.cropBytes) }); },
+      };
+      const worker = createSyncWorker({ outbox, transport, isOnline: () => true, getUid: () => "tech" });
+      await worker.run();
+      assert.equal(bodies.length, 2);
+      for (const body of bodies) assert.deepEqual(leaks(body.observation), [], "sync request body");
+      assert.equal(bodies.filter(body => body.crop).length, 1, "the crop is sent only for the ticked observation");
+      assert.deepEqual(leaks(bodies.find(body => body.crop).crop).sort(), [CROP_PIXELS], "and carries only its own pixels");
+
+      // Export JSON, for every state a row can be in.
+      for (const row of await outbox.list()) {
+        for (const state of ["PENDING", "SYNCED", "REJECTED"]) assert.deepEqual(leaks(exportJson({ ...row, state, reason: "x" })), [], `export JSON (${state})`);
+      }
+      assert.ok(!exportJson((await outbox.list())[1]).includes("jpeg"), "exports leave the crop out");
+
+      // Logs, UI text and storage.
+      assert.deepEqual(leaks(logs.seen.join("\n")), [], "console output");
+      for (const text of uiText(app).filter(text => !app.nodes.tokens.children.some(child => child.textContent === text))) {
+        if (text === app.inputs.manufacturer.value) continue;
+        assert.deepEqual(leaks(text), [], `UI text: ${text.slice(0, 120)}`);
+      }
+      for (const [key, value] of app.storage) assert.deepEqual(leaks(value), [], `localStorage ${key}`);
+      for (const url of app.fetches) assert.deepEqual(leaks(String(url)), [], "request URL");
+    } finally {
+      logs.restore();
+    }
+  });
+
+  test("the share preview lists only allowlisted tokens and names removals by index, never by text", async () => {
+    const { app } = await runWholeFlow();
+    const removed = app.nodes["share-preview-removed"].textContent;
+    assert.match(removed, /Removed from normalized OCR: .*serial-like/);
+    assert.deepEqual(leaks(removed), []);
+    const shown = app.nodes["share-preview-tokens"].children.map(child => child.textContent ?? "").join(" ");
+    assert.deepEqual(leaks(shown), []);
+  });
+
+  test("a cloud error that echoes its request back shows nothing private", async () => {
+    const logs = patchConsole();
+    try {
+      const app = await mount({
+        ocr: async () => labelTokens, crop: fakeCrop,
+        generate(parts, _instance, options) {
+          if (options.inCloudParams) throw new Error(`400 Bad Request: could not process ${JSON.stringify(parts)}`);
+          return response(valid);
+        },
+      });
+      await app.load();
+      await app.click("prepare");
+      await app.click("interpret");
+      await app.preview();
+      await app.click("second-opinion");
+      await app.click("confirm-second-opinion");
+      for (const text of uiText(app).filter(text => !app.nodes.tokens.children.some(child => child.textContent === text))) assert.deepEqual(leaks(text), [], text.slice(0, 120));
+      assert.deepEqual(leaks(logs.seen.join("\n")), []);
+    } finally {
+      logs.restore();
+    }
+  });
+
+  test("an App Check rejection saves a draft that holds only the manual fields", async () => {
+    const app = await mount({
+      ocr: async () => labelTokens,
+      refreshAttestation: async () => {},
+      generate(_parts, _instance, options) {
+        if (options.inCloudParams) throw Object.assign(new Error("[403 Forbidden] PERMISSION_DENIED"), { customErrorData: { status: 403 } });
+        return response(valid);
+      },
+    });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    await app.preview();
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    assert.ok(app.storage.size > 0, "a draft was saved");
+    for (const [key, value] of app.storage) assert.deepEqual(leaks(value), [], key);
+  });
+
+  test("debug copy buttons are hidden by default; with ?debug=1 what they copy still holds no canary", async () => {
+    const plain = await mount({ ocr: async () => labelTokens });
+    assert.equal(plain.nodes["copy-output"].hidden, true);
+    assert.equal(plain.nodes["cloud-copy-tools"].hidden, true);
+    assert.equal(plain.nodes["copy-raw"].disabled, true);
+
+    const copied = [];
+    const { app } = await runWholeFlow({
+      search: "?debug=1", clipboard: { writeText: async text => { copied.push(text); } },
+      afterSecond: async page => {
+        assert.equal(page.nodes["copy-output"].hidden, false);
+        assert.equal(page.nodes["cloud-copy-tools"].hidden, false);
+        await page.click("copy-raw");
+        await page.click("copy-cloud-raw");
+        await page.click("copy-cloud-tokens");
+      },
+    });
+    assert.equal(copied.length, 3, "the raw model output, the raw cloud reply and the redacted token list were copied");
+    for (const text of copied) assert.deepEqual(leaks(text), [], "clipboard");
+  });
+
+  test("with the box unticked no crop exists anywhere, and the crop function is not even called", async () => {
+    let called = 0;
+    const app = await mount({ ocr: async () => labelTokens, crop: async (...args) => { called++; return fakeCrop(...args); } });
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    await sleep(20);
+    assert.equal(app.enqueued[0].cropBytes, null);
+    assert.equal(called, 0);
   });
 });
