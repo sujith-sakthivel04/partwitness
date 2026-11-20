@@ -776,7 +776,8 @@ async function refreshOutbox() {
     ...items.map(({ itemId, revision }) => new Option(`${visibleText(itemId, { max: 64 })} · revision ${visibleText(revision, { max: 12 })}`, itemId)),
   );
   ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
-  const rows = (await outbox.list()).reverse().slice(0, 10);
+  const all = await outbox.list();
+  const rows = all.slice().reverse().slice(0, 10);
   ui["outbox-list"].replaceChildren(...rows.map(row => {
     const item = document.createElement("li");
     const label = document.createElement("code");
@@ -801,6 +802,7 @@ async function refreshOutbox() {
     }
     return item;
   }));
+  nav.setTape?.(all);
   renderSession();
   updateButtons();
 }

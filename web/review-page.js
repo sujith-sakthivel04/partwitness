@@ -40,6 +40,7 @@ const render = state => renderDesk(document, root, state, handlers, urls);
 function syncSession() {
   if (!handle || !desk) return;
   nav.setRole(handle.session.state);
+  handle.outbox.list().then(rows => nav.setTape(rows), () => {});
   desk.sessionChanged(handle.session.state, handle.session.describe());
 }
 

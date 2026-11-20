@@ -7,11 +7,14 @@
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <main>
-      <header>
-        <h1>PartWitness</h1>
-        <p>Chrome runtime proof · <code>ONLY_ON_DEVICE</code> · <a href="/capture.html">Read a part label</a></p>
+    <div class="shell">
+      <header class="rail">
+        <a class="wordmark" href="/">PartWitness</a>
+        <nav id="app-nav" aria-label="Main"></nav>
       </header>
+    <main>
+      <h1>Chrome runtime proof</h1>
+      <p>The ONLY_ON_DEVICE route, run once on the synthetic label. <a href="/capture.html">Read a part label</a></p>
 
       <div class="workspace">
         <section aria-labelledby="input-heading">
@@ -44,6 +47,7 @@
         </section>
       </div>
     </main>
+    </div>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

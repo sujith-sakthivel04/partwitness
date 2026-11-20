@@ -8,12 +8,13 @@
     <script type="module" src="/capture.js"></script>
   </head>
   <body>
-    <main>
-      <header>
-        <h1>PartWitness</h1>
+    <div class="shell">
+      <header class="rail">
+        <a class="wordmark" href="/">PartWitness</a>
         <nav id="app-nav" aria-label="Main"></nav>
-        <p>Read a part label · <a href="/">Chrome runtime proof</a></p>
       </header>
+    <main>
+      <h1>Read a label</h1>
       <div class="workspace">
         <section aria-labelledby="capture-heading">
           <h2 id="capture-heading">1. Capture and read</h2>
@@ -116,5 +117,6 @@
         <ul id="outbox-list" class="outbox" aria-label="Saved observations"></ul>
       </section>
     </main>
+    </div>
   </body>
 </html>
