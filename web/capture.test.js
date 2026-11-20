@@ -368,8 +368,8 @@ const panelStates = [
   [{ kind: "signingIn" }, "Signing in…", [["Try the demo", true]]],
   [{ kind: "noMembership" }, "Signed in. Choose a role to join the demo workspace.", [["Join as technician", false], ["Join as reviewer", false]]],
   [{ kind: "joining" }, "Joining…", [["Join as technician", true], ["Join as reviewer", true]]],
-  [{ kind: "member", role: "technician" }, "Demo session · technician · workspace demo", [["Switch to reviewer", false]]],
-  [{ kind: "member", role: "reviewer" }, "Demo session · reviewer · workspace demo", [["Switch to technician", false]]],
+  [{ kind: "member", role: "technician" }, "Demo session: technician, workspace demo", [["Switch to reviewer", false]]],
+  [{ kind: "member", role: "reviewer" }, "Demo session: reviewer, workspace demo", [["Switch to technician", false]]],
   [{ kind: "inactive", role: "technician" }, "Access removed for this session.", []],
   [{ kind: "error", message: "Too many join attempts. Try again in an hour.", base: { kind: "noMembership" } },
     "Too many join attempts. Try again in an hour.", [["Join as technician", false], ["Join as reviewer", false]]],
@@ -452,7 +452,7 @@ test("seeding does not overwrite what the user typed, and a later edit still upd
   const app = await timeOut();
   app.type("revision", "C");
   assert.equal(app.nodes.status.textContent, "Manual fields updated.");
-  assert.equal(app.nodes.match.textContent, "Proposed match: ACME PSU-0X4F-750 · Rev C");
+  assert.equal(app.nodes.match.textContent, "Proposed match: ACME PSU-0X4F-750 Rev C");
   assert.equal(app.inputs.revision.value, "C");
 });
 
@@ -460,7 +460,7 @@ test("a restored draft shows its match and enables Confirm once an item is chose
   const app = await mount({ savedDraft: { manufacturer: "ACME", partNumber: "FAN-24V-120", revision: "A" } });
   await flush();
   assert.equal(app.nodes["manual-form"].hidden, false);
-  assert.equal(app.nodes.match.textContent, "Proposed match: ACME FAN-24V-120 · Rev A");
+  assert.equal(app.nodes.match.textContent, "Proposed match: ACME FAN-24V-120 Rev A");
   app.nodes["item-picker"].value = "item-1";
   await app.nodes["item-picker"].handlers.change();
   assert.equal(app.nodes["confirm-observation"].disabled, false);
@@ -1147,7 +1147,7 @@ describe("the capture workbench", () => {
     app.type("manufacturer", "ACME");
     app.type("partNumber", "FAN-24V-120");
     app.type("revision", "A");
-    assert.equal(app.nodes.match.textContent, "Proposed match: ACME FAN-24V-120 · Rev A");
+    assert.equal(app.nodes.match.textContent, "Proposed match: ACME FAN-24V-120 Rev A");
     assert.equal(plate.hidden, true, "a unique, exact read has nothing to doubt");
     app.type("partNumber", "ZZZ-999");
     assert.equal(plate.hidden, true, "no catalog part: no rings either");

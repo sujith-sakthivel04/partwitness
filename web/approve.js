@@ -21,7 +21,7 @@ export const APPROVE_MESSAGES = Object.freeze({
 // These quote revision numbers from documents, so a hostile value shows as visible markers, capped.
 const num = value => visibleText(value, { max: 12 });
 export const revisionMessage = current => `Item changed to revision ${num(current)}. Review again?`;
-export const staleMessage = (base, current) => `Based on revision ${num(base)} · current is ${num(current)}. Confirm against the current revision.`;
+export const staleMessage = (base, current) => `Based on revision ${num(base)}, current is ${num(current)}. Confirm against the current revision.`;
 
 export class ApproveError extends Error {
   constructor(reason, details = {}) {

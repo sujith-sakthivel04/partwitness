@@ -2,6 +2,10 @@
 // no HTML strings. `doc` is the document (or a fake), `urls` makes and revokes blob URLs.
 import { staleMessage } from "./approve.js";
 import { visibleText } from "./visible-text.js";
+import { compareText, describeDiff } from "./char-diff.js";
+
+// Stamps that already played, so a re-render does not press the same stamp twice.
+const stamped = new Set();
 
 const el = (doc, tag, text, className) => {
   const node = doc.createElement(tag);
@@ -13,7 +17,7 @@ const el = (doc, tag, text, className) => {
 const chip = (doc, text, kind) => el(doc, "span", text, `chip chip-${kind}`);
 // Everything that comes from a document goes through visibleText, so hidden or reordering characters show as markers.
 const show = (value, max = 80) => visibleText(value, { max });
-const partText = part => `${show(part.manufacturer)} ${show(part.partNumber)} · Rev ${show(part.revision, 24)}`;
+const partText = part => `${show(part.manufacturer)} ${show(part.partNumber)} Rev ${show(part.revision, 24)}`;
 const short = id => show(String(id ?? "").slice(0, 8), 16);
 
 function button(doc, label, onClick, { disabled = false, kind } = {}) {
@@ -25,14 +29,37 @@ function button(doc, label, onClick, { disabled = false, kind } = {}) {
 }
 
 function approveButton(doc, row, part, handlers) {
-  return button(doc, `Approve ${partText(part)}`, () => handlers.approveRow(row.opId, part.id), { disabled: !row.canAct });
+  return button(doc, `Approve ${partText(part)}`, () => handlers.approveRow(row.opId, part.id), { disabled: !row.canAct, kind: "stamp" });
+}
+
+// Observed characters above, the candidate's below. Yellow marks a real difference, an orange ring
+// a look-alike pair. The cells are for the eye; the sentence beside them is for everything else.
+function compareBlock(doc, row, part) {
+  const rows = [["Part number", row.fields.partNumber, part.partNumber], ["Revision", row.fields.revision, part.revision]];
+  const wrap = el(doc, "div", null, "compare");
+  for (const [label, observed, candidate] of rows) {
+    const line = el(doc, "div", null, "compare-row");
+    line.append(el(doc, "span", label, "compare-label"));
+    const cells = el(doc, "span", null, "compare-cells");
+    cells.setAttribute("aria-hidden", "true");
+    for (const cell of compareText(observed, candidate)) {
+      const node = el(doc, "span", null, `cell cell-${cell.kind}`);
+      node.append(el(doc, "span", cell.observed == null ? "" : show(cell.observed, 4), "cell-o"),
+        el(doc, "span", cell.candidate == null ? "" : show(cell.candidate, 4), "cell-c"));
+      cells.append(node);
+    }
+    line.append(cells);
+    wrap.append(line);
+  }
+  wrap.append(el(doc, "span", describeDiff(rows.map(([label, a, b]) => [label, show(a, 40), show(b, 40)])), "sr-only"));
+  return wrap;
 }
 
 function decisionText(row, state) {
   const { decision } = row;
   const part = state.parts.find(entry => entry.id === decision.decidedPartId);
   const who = decision.actorUid && decision.actorUid === row.currentUid ? "you" : "another reviewer";
-  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"} · revision ${show(decision.fromRevision, 12)} → ${show(decision.toRevision, 12)}`;
+  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"}, revision ${show(decision.fromRevision, 12)} to ${show(decision.toRevision, 12)}`;
 }
 
 function card(doc, row, state, handlers, urls) {
@@ -46,6 +73,9 @@ function card(doc, row, state, handlers, urls) {
   }
   if (row.status === "decided") chips.append(chip(doc, "Decided", "decided"));
   article.append(chips);
+  const observed = el(doc, "div", null, "observed");
+  const proposals = el(doc, "div", null, "proposals");
+  article.append(observed, proposals);
 
   const fields = el(doc, "dl", null, "fields");
   for (const [label, value] of [["Manufacturer", row.fields.manufacturer], ["Part number", row.fields.partNumber], ["Revision", row.fields.revision]]) {
@@ -53,10 +83,14 @@ function card(doc, row, state, handlers, urls) {
     group.append(el(doc, "dt", label), el(doc, "dd", show(value, 120) || "—", "data"));
     fields.append(group);
   }
-  article.append(fields);
-  article.append(el(doc, "p", row.own ? "Captured by you." : "Captured by another user.", "small"));
-  if (row.catalogChanged) article.append(el(doc, "p", "Read against an older catalog version.", "small"));
-  if (row.decision) article.append(el(doc, "p", decisionText(row, state), "decision"));
+  observed.append(fields);
+  observed.append(el(doc, "p", row.own ? "Captured by you." : "Captured by another user.", "small"));
+  if (row.catalogChanged) observed.append(el(doc, "p", "Read against an older catalog version.", "small"));
+  if (row.decision) {
+    const fresh = row.result?.kind === "approved" && !stamped.has(row.opId);
+    if (row.result?.kind === "approved") stamped.add(row.opId);
+    proposals.append(el(doc, "p", decisionText(row, state), fresh ? "decision stamp-mark fresh" : "decision stamp-mark"));
+  }
 
   // Evidence crop: one read on demand.
   const crop = el(doc, "div", null, "crop");
@@ -74,18 +108,18 @@ function card(doc, row, state, handlers, urls) {
     image.src = urls.create(row.crop.bytes);
     crop.append(image);
   }
-  article.append(crop);
+  observed.append(crop);
 
   // Candidates, or the full catalog when there are none.
   if (row.status === "pending") {
     const list = el(doc, "ul", null, "candidates");
     for (const part of row.candidates) {
       const item = el(doc, "li");
-      item.append(el(doc, "span", partText(part), "data"), approveButton(doc, row, part, handlers));
+      item.append(el(doc, "span", partText(part), "data"), compareBlock(doc, row, part), approveButton(doc, row, part, handlers));
       list.append(item);
     }
-    if (row.candidates.length) article.append(el(doc, "h4", "Candidate parts"), list);
-    else article.append(el(doc, "p", "No catalog candidate matches this read.", "small"));
+    if (row.candidates.length) proposals.append(el(doc, "h4", "Candidate parts"), list);
+    else proposals.append(el(doc, "p", "No catalog candidate matches this read.", "small"));
     if (!row.candidates.length && state.parts.length) {
       const details = el(doc, "details");
       details.append(el(doc, "summary", "Choose from the full catalog"));
@@ -96,12 +130,12 @@ function card(doc, row, state, handlers, urls) {
         all.append(item);
       }
       details.append(all);
-      article.append(details);
+      proposals.append(details);
     }
   }
 
   // The reason the actions are off, always visible. Never a silently dead button.
-  if (row.status === "pending" && row.disabledReason) article.append(el(doc, "p", row.disabledReason, "reason"));
+  if (row.status === "pending" && row.disabledReason) proposals.append(el(doc, "p", row.disabledReason, "reason"));
 
   // A stale observation needs a second explicit step.
   if (row.confirming) {
@@ -111,7 +145,7 @@ function card(doc, row, state, handlers, urls) {
       button(doc, "Confirm approval", () => handlers.confirmStale()),
       button(doc, "Cancel", () => handlers.cancelStale()),
     );
-    article.append(confirm);
+    proposals.append(confirm);
   }
 
   const status = el(doc, "p", null, "result");
@@ -166,7 +200,7 @@ export function renderDesk(doc, root, state, handlers, urls) {
       return node;
     };
     select.append(option("Choose an item…", ""), ...state.items.map(item =>
-      option(`${show(item.itemId, 64)} · revision ${show(item.revision, 12)}${item.state === "DECIDED" ? " · decided" : ""}`, item.itemId)));
+      option(`${show(item.itemId, 64)}, revision ${show(item.revision, 12)}${item.state === "DECIDED" ? ", decided" : ""}`, item.itemId)));
     select.value = state.selectedId ?? "";
     select.addEventListener("change", () => handlers.selectItem(select.value));
     label.append(select);
@@ -174,6 +208,12 @@ export function renderDesk(doc, root, state, handlers, urls) {
   }
 
   if (state.showRows) {
+    const decided = state.rows.filter(row => row.status === "decided" && row.decision);
+    if (decided.length) {
+      const ledger = el(doc, "ul", null, "ledger");
+      for (const row of decided) ledger.append(el(doc, "li", decisionText({ ...row, currentUid: state.uid }, state), "data"));
+      children.push(el(doc, "h4", "Decided so far"), ledger);
+    }
     const list = el(doc, "div", null, "cards");
     for (const row of state.rows) list.append(card(doc, { ...row, currentUid: state.uid }, state, handlers, urls));
     children.push(list);

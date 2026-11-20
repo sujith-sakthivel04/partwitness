@@ -380,7 +380,7 @@ function loadFixture(url) {
 }
 
 function entryText(row) {
-  return `${row.manufacturer} ${row.partNumber} · Rev ${row.revision}`;
+  return `${row.manufacturer} ${row.partNumber} Rev ${row.revision}`;
 }
 
 // The characters of the read value that belong to a confusable group get an orange ring,
@@ -444,7 +444,7 @@ function renderFields(fields) {
     const value = document.createElement("dd");
     label.textContent = fieldLabels[name];
     const field = fields[name];
-    value.textContent = field.indices.length ? `${field.value} · [${field.indices.join(", ")}]` : "Unreadable";
+    value.textContent = field.indices.length ? `${field.value} (tokens ${field.indices.join(", ")})` : "Unreadable";
     group.append(label, value);
     ui.fields.append(group);
   }
@@ -622,7 +622,7 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }, 
     return;
   }
   ui["manual-form"].hidden = true;
-  ui.route.textContent = source ? `Read on device (source: ${source})` : `Configured route · ${configuredRoute}`;
+  ui.route.textContent = source ? `Read on device (source: ${source})` : `Configured route: ${configuredRoute}`;
   ui.route.hidden = false;
   renderFields(proposal);
   const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
@@ -677,7 +677,7 @@ function renderSecondOpinion(reference, payload, result, mode) {
   const values = Object.fromEntries(fieldNames.map(name => [name, result.proposal[name].value]));
   const second = { values, match: matchCatalog(values) };
   const disagrees = catalogDisagrees(reference.match, second.match);
-  ui["second-opinion-heading"].textContent = disagrees ? "Engine disagreement · Needs review" : "Second opinion";
+  ui["second-opinion-heading"].textContent = disagrees ? "Engine disagreement: needs review" : "Second opinion";
   ui["second-opinion-engine"].textContent = engineLabel(result.source, mode);
   ui["second-opinion-local"].textContent = assessmentText(reference);
   ui["second-opinion-reference"].hidden = !disagrees;
@@ -840,7 +840,7 @@ async function refreshOutbox() {
   const items = await outbox.listItems();
   ui["item-picker"].replaceChildren(
     new Option("Choose an item…", ""),
-    ...items.map(({ itemId, revision }) => new Option(`${visibleText(itemId, { max: 64 })} · revision ${visibleText(revision, { max: 12 })}`, itemId)),
+    ...items.map(({ itemId, revision }) => new Option(`${visibleText(itemId, { max: 64 })}, revision ${visibleText(revision, { max: 12 })}`, itemId)),
   );
   ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
   const all = await outbox.list();
@@ -848,7 +848,7 @@ async function refreshOutbox() {
   ui["outbox-list"].replaceChildren(...rows.map(row => {
     const item = document.createElement("li");
     const label = document.createElement("code");
-    label.textContent = `${visibleText(row.itemId, { max: 64 })} · ${visibleText(String(row.opId).slice(0, 8), { max: 16 })}`;
+    label.textContent = `${visibleText(row.itemId, { max: 64 })} (${visibleText(String(row.opId).slice(0, 8), { max: 16 })})`;
     const chip = document.createElement("span");
     chip.className = row.state === "REJECTED" ? "chip rejected" : "chip";
     chip.textContent = chipText(row);

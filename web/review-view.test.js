@@ -63,7 +63,7 @@ function desk({ uid = "rev-uid-999999", observations = [obs("op-1")], decisions 
     approveMessage,
     isOnline: () => true,
   });
-  d.sessionChanged({ kind: "member", role: "reviewer" }, { text: "Demo session · reviewer · workspace demo", buttons: [] });
+  d.sessionChanged({ kind: "member", role: "reviewer" }, { text: "Demo session: reviewer, workspace demo", buttons: [] });
   watchers.items([item]);
   d.selectItem(item.itemId);
   watchers.obs(observations);
@@ -85,13 +85,13 @@ describe("reviewer desk view", () => {
     const text = root.text();
     assert.match(text, /Engine: manual/);
     assert.match(text, /Match: AMBIGUOUS/);
-    assert.match(text, /Based on revision 5 · current is 7\. Confirm against the current revision\./);
+    assert.match(text, /Based on revision 5, current is 7\. Confirm against the current revision\./);
     assert.match(text, /Manufacturer ACME Part number PSU-0X4F-750 Revision B/);
     assert.match(text, /Captured by another user\./);
     assert.doesNotMatch(text, /tech-uid|rev-uid/);
-    assert.ok(buttonByLabel(root, "Approve ACME PSU-0X4F-750 · Rev B"));
-    assert.ok(buttonByLabel(root, "Approve ACME PSU-0X4F-750 · Rev 8"));
-    assert.equal(buttonByLabel(root, "Approve ACME FAN-24V-120 · Rev A"), undefined, "only the ambiguous bucket");
+    assert.ok(buttonByLabel(root, "Approve ACME PSU-0X4F-750 Rev B"));
+    assert.ok(buttonByLabel(root, "Approve ACME PSU-0X4F-750 Rev 8"));
+    assert.equal(buttonByLabel(root, "Approve ACME FAN-24V-120 Rev A"), undefined, "only the ambiguous bucket");
   });
 
   test("an own observation shows 'Captured by you.', disabled approve buttons and the reason", () => {
@@ -105,7 +105,7 @@ describe("reviewer desk view", () => {
   test("a decided observation shows the decision and no candidate buttons", () => {
     const { d } = desk({ decisions: [{ id: "x", opId: "op-1", decidedPartId: "p02", actorUid: "rev-uid-999999", fromRevision: 7, toRevision: 8 }] });
     const { root } = draw(d.state);
-    assert.match(root.text(), /Decided by you: ACME PSU-0X4F-750 · Rev 8 · revision 7 → 8/);
+    assert.match(root.text(), /Decided by you: ACME PSU-0X4F-750 Rev 8, revision 7 to 8/);
     assert.equal(buttons(root).filter(b => b.textContent.startsWith("Approve ")).length, 0);
   });
 
@@ -116,11 +116,37 @@ describe("reviewer desk view", () => {
     assert.match(root.text(), /Decided/);
   });
 
+  test("each candidate shows a character comparison: look-alikes ringed, differences marked, in words too", () => {
+    const { d } = desk({ observations: [obs("op-1", { revision: "B" })] });
+    const { root } = draw(d.state);
+    const cells = root.find(node => /^cell cell-/.test(node.className));
+    const kinds = new Set(cells.map(node => node.className.split(" ")[1]));
+    assert.ok(kinds.has("cell-same") && kinds.has("cell-lookalike"), "B against 8 is a look-alike");
+    assert.ok(root.find(node => node.className === "compare-cells").every(node => node.attributes["aria-hidden"] === "true"));
+    assert.match(root.text(), /Revision: B against 8 can be mistaken for each other/);
+  });
+
+  test("approve buttons are stamps, and the proposals sit beside the observed plate", () => {
+    const { d } = desk();
+    const { root } = draw(d.state);
+    assert.ok(buttons(root).filter(b => b.textContent.startsWith("Approve ")).every(b => b.className === "stamp"));
+    const card = root.find(node => node.className === "card")[0];
+    assert.deepEqual(card.children.map(node => node.className), ["chips", "observed", "proposals", "result"]);
+  });
+
+  test("decided rows get an oxblood mark with the revision change, and a ledger line", () => {
+    const { d } = desk({ decisions: [{ id: "x", opId: "op-1", decidedPartId: "p02", actorUid: "rev-uid-999999", fromRevision: 7, toRevision: 8 }] });
+    const { root } = draw(d.state);
+    assert.equal(root.find(node => /stamp-mark/.test(node.className)).length, 1);
+    const ledger = root.find(node => node.className === "ledger")[0];
+    assert.match(ledger.text(), /revision 7 to 8/);
+  });
+
   test("clicking Approve calls the controller with the opId and the part doc id", () => {
     const { d, calls } = desk();
     const clicks = [];
     const { root } = draw(d.state, { approveRow: (opId, partId) => clicks.push([opId, partId]) });
-    buttonByLabel(root, "Approve ACME PSU-0X4F-750 · Rev 8").click();
+    buttonByLabel(root, "Approve ACME PSU-0X4F-750 Rev 8").click();
     assert.deepEqual(clicks, [["op-1", "p02"]]);
     assert.equal(calls.length, 0);
   });
@@ -129,7 +155,7 @@ describe("reviewer desk view", () => {
     const { d, calls } = desk({ observations: [obs("op-1", { baseRevision: 5 })] });
     const handlers = { approveRow: (o, p) => d.approveRow(o, p), confirmStale: () => d.confirmStale(), cancelStale: () => d.cancelStale() };
     let { root } = draw(d.state, handlers);
-    await buttonByLabel(root, "Approve ACME PSU-0X4F-750 · Rev B").click();
+    await buttonByLabel(root, "Approve ACME PSU-0X4F-750 Rev B").click();
     ({ root } = draw(d.state, handlers));
     assert.match(root.text(), /Approve anyway\?/);
     assert.equal(calls.length, 0);
@@ -220,7 +246,7 @@ describe("reviewer desk view", () => {
       wid: "demo", getUid: () => "t", approve: async () => ({}), approveMessage, loadCrop: async () => null,
       watchItems: () => () => {}, watchObservations: () => () => {}, watchDecisions: () => () => {}, watchParts: () => () => {},
     });
-    d.sessionChanged({ kind: "member", role: "technician" }, { text: "Demo session · technician · workspace demo", buttons: [{ label: "Switch to reviewer", action: "reviewer", disabled: false }] });
+    d.sessionChanged({ kind: "member", role: "technician" }, { text: "Demo session: technician, workspace demo", buttons: [{ label: "Switch to reviewer", action: "reviewer", disabled: false }] });
     const actions = [];
     const { root } = draw(d.state, { sessionAction: action => actions.push(action) });
     assert.match(root.text(), /Switch to reviewer to review observations\./);
@@ -245,7 +271,7 @@ describe("reviewer desk view", () => {
     const picked = [];
     const { root } = draw(d.state, { selectItem: id => picked.push(id) });
     const select = root.find(node => node.tagName === "select")[0];
-    assert.deepEqual(select.children.map(option => option.textContent), ["Choose an item…", "item-1 · revision 7"]);
+    assert.deepEqual(select.children.map(option => option.textContent), ["Choose an item…", "item-1, revision 7"]);
     assert.equal(select.value, "item-1");
     select.value = "";
     select.listeners.change();
@@ -309,7 +335,7 @@ describe("hostile data on the reviewer desk", () => {
     const { root } = draw(d.state);
     for (const node of root.all()) assert.ok(ALLOWED_TAGS.has(node.tagName) || node === root, `unexpected element ${node.tagName}`);
     for (const node of root.all()) {
-      for (const name of Object.keys(node.attributes)) assert.ok(["role", "aria-current"].includes(name), `unexpected attribute ${name}`);
+      for (const name of Object.keys(node.attributes)) assert.ok(["role", "aria-current", "aria-hidden"].includes(name), `unexpected attribute ${name}`);
       assert.equal(node.src, undefined);
       assert.equal(node.href, undefined);
       assert.equal(node.onerror, undefined);
@@ -369,7 +395,7 @@ describe("hostile data on the reviewer desk", () => {
     const { d } = desk({ item, observations: [obs("op-1", { baseRevision: 1 })] });
     const { root } = draw(d.state);
     const select = root.find(node => node.tagName === "select")[0];
-    assert.equal(select.children[1].textContent, "item⟨U+202E⟩1<script> · revision 7⟨U+200B⟩");
+    assert.equal(select.children[1].textContent, "item⟨U+202E⟩1<script>, revision 7⟨U+200B⟩");
     for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), JSON.stringify(text));
     assert.equal(select.children[1].value, "item\u202e1<script>", "the value is the real id, for lookups");
   });
@@ -390,10 +416,10 @@ describe("hostile data on the reviewer desk", () => {
   });
 
   test("stale and revision messages that quote a hostile revision show markers and a capped length", () => {
-    assert.equal(staleMessage("5\u202e", "7\u200b"), "Based on revision 5⟨U+202E⟩ · current is 7⟨U+200B⟩. Confirm against the current revision.");
+    assert.equal(staleMessage("5\u202e", "7\u200b"), "Based on revision 5⟨U+202E⟩, current is 7⟨U+200B⟩. Confirm against the current revision.");
     assert.equal(revisionMessage("9\u0000"), "Item changed to revision 9⟨U+0000⟩. Review again?");
     assert.match(revisionMessage("9".repeat(5000)), /^Item changed to revision 9{12}… \(4988 more characters\)\. Review again\?$/);
-    assert.equal(staleMessage(1, 2), "Based on revision 1 · current is 2. Confirm against the current revision.");
+    assert.equal(staleMessage(1, 2), "Based on revision 1, current is 2. Confirm against the current revision.");
   });
 
   test("a decided observation's decision text is safe too", () => {
@@ -403,13 +429,13 @@ describe("hostile data on the reviewer desk", () => {
     });
     const { root } = draw(d.state);
     for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), JSON.stringify(text));
-    assert.match(root.text(), /Decided by another reviewer: A⟨U\+202E⟩B X · Rev 1 · revision 7⟨U\+202E⟩ → 8/);
+    assert.match(root.text(), /Decided by another reviewer: A⟨U\+202E⟩B X Rev 1, revision 7⟨U\+202E⟩ to 8/);
   });
 
   test("approving a card whose text is hostile still sends the observation's real opId", async () => {
     const { d, calls } = desk({ observations: [obs("op-real", { partNumber: "PSU-0X4F-750", manufacturer: "<img src=x onerror=1>" })] });
     const { root } = draw(d.state, { approveRow: (opId, partId) => d.approveRow(opId, partId) });
-    await buttonByLabel(root, "Approve ACME PSU-0X4F-750 · Rev B").click();
+    await buttonByLabel(root, "Approve ACME PSU-0X4F-750 Rev B").click();
     assert.equal(calls[0].opId, "op-real");
     assert.equal(calls[0].decidedPartId, "p01");
   });

@@ -385,7 +385,7 @@ describe("rows and approval", () => {
   test("each approve failure shows its documented message and clears the busy flag", async () => {
     const cases = [
       [new ApproveError("self"), "You can't approve your own observation."],
-      [new ApproveError("stale", { baseRevision: 5, currentRevision: 7 }), "Based on revision 5 · current is 7. Confirm against the current revision."],
+      [new ApproveError("stale", { baseRevision: 5, currentRevision: 7 }), "Based on revision 5, current is 7. Confirm against the current revision."],
       [new ApproveError("offline"), "Approving needs a connection"],
       [Object.assign(new Error("x"), { code: "permission-denied" }), "Only reviewers can approve."],
       [Object.assign(new Error("secret"), { code: "internal" }), "Could not approve: internal"],

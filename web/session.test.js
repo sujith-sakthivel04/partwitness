@@ -85,7 +85,7 @@ describe("session states", () => {
     await pending;
     h.member({ active: true, role: "technician", source: "joinDemoWorkspace" });
     assert.equal(h.kind(), "member");
-    assert.equal(h.session.describe().text, "Demo session · technician · workspace demo");
+    assert.equal(h.session.describe().text, "Demo session: technician, workspace demo");
     assert.deepEqual(h.joinCalls, [{ kind: "create", role: "technician" }]);
     assert.equal(h.itemsOn, 1);
     assert.equal(h.triggers, 1);
@@ -105,7 +105,7 @@ describe("session states", () => {
     await pending;
     h.member({ active: true, role: "reviewer" });
     assert.equal(h.kind(), "member");
-    assert.equal(h.session.describe().text, "Demo session · reviewer · workspace demo");
+    assert.equal(h.session.describe().text, "Demo session: reviewer, workspace demo");
     assert.equal(h.session.describe().buttons[0].label, "Switch to technician");
     assert.deepEqual(h.joinCalls, [{ kind: "switch", role: "reviewer" }], "a role switch is an update, not a create");
     assert.deepEqual(h.states.map(s => s.kind).filter(k => k === "joining" || k === "member"), ["member", "joining", "member"]);
@@ -179,7 +179,7 @@ describe("session states", () => {
     h.user("u1");
     h.member(null, true);
     assert.equal(h.kind(), "member");
-    assert.equal(h.session.describe().text, "Demo session · technician · workspace demo");
+    assert.equal(h.session.describe().text, "Demo session: technician, workspace demo");
   });
 
   test("member snapshots are remembered per uid", () => {
@@ -274,7 +274,7 @@ describe("demo kill switch", () => {
     assert.equal(h.session.describe().buttons.length, 1);
     h.demo({ joinOpen: false });
     assert.equal(h.kind(), "member");
-    assert.deepEqual(h.session.describe(), { text: "Demo session · technician · workspace demo", buttons: [] });
+    assert.deepEqual(h.session.describe(), { text: "Demo session: technician, workspace demo", buttons: [] });
   });
 
   test("a uid change stops the old config/demo listener", () => {

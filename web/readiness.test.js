@@ -7,7 +7,7 @@ test("maps Chrome status, connectivity, and optional progress to readiness chips
     ["unavailable", {}, "Unavailable", false, false],
     ["downloadable", {}, "Downloadable", true, false],
     ["downloading", {}, "Downloading", true, false],
-    ["downloading", { progress: 0.36 }, "Downloading · 36%", true, false],
+    ["downloading", { progress: 0.36 }, "Downloading 36%", true, false],
     ["downloading", { progress: NaN }, "Downloading", true, false],
     ["downloadable", { online: false }, "offline: can't download", false, false],
     ["available", { online: false }, "Available", true, true],

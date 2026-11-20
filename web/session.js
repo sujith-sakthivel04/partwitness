@@ -54,7 +54,7 @@ export function describeState(state, wid) {
         : joinButtons(true);
       break;
     case "member":
-      text = `Demo session · ${base.role} · workspace ${wid}`;
+      text = `Demo session: ${base.role}, workspace ${wid}`;
       // A closed demo denies role switches too, so the button is not offered.
       buttons = base.demoClosed ? [] : [{ label: `Switch to ${other}`, action: other, disabled: false }];
       break;

@@ -11,6 +11,6 @@ export function catalogDisagrees(first, second) {
 export function engineLabel(source, configuredRoute) {
   if (source === "in_cloud") return "Read in cloud (redacted) (source: in_cloud)";
   if (source === "on_device") return "Read on device (source: on_device)";
-  if (source) return `Inference source (SDK) · ${source}`;
-  return `Configured route · ${configuredRoute}`;
+  if (source) return `Inference source (SDK): ${source}`;
+  return `Configured route: ${configuredRoute}`;
 }
