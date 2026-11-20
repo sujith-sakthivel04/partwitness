@@ -7,11 +7,12 @@
     "start": "vite --host localhost --port 5173 --strictPort",
     "prebuild": "node prepare-ocr.mjs",
     "build": "vite build",
-    "test": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\"",
+    "test": "node ../scripts/test.mjs",
     "test:unit": "node --test --test-skip-pattern=rules",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-partwitness",
     "seed": "node ../scripts/seed-emulator.js",
-    "seed:project": "node ../scripts/seed-project.js"
+    "seed:project": "node ../scripts/seed-project.js",
+    "test:exec": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\""
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",
