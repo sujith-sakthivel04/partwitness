@@ -14,7 +14,9 @@
     "seed:project": "node ../scripts/seed-project.js",
     "test:exec": "firebase emulators:exec --only firestore --project demo-partwitness \"node --test\"",
     "verify": "node ../scripts/verify.mjs",
-    "reset:demo": "node ../scripts/reset-demo.js"
+    "reset:demo": "node ../scripts/reset-demo.js",
+    "dev:all": "powershell -NoProfile -ExecutionPolicy Bypass -File ../start.ps1",
+    "dev:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File ../stop.ps1"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "1.0.0",
