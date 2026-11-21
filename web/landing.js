@@ -120,3 +120,17 @@ drawSample();
 document.getElementById("proof-groups").textContent = String(GROUPS.length);
 document.getElementById("proof-chars").textContent = String(GROUPS.reduce((sum, group) => sum + group.length, 0));
 document.getElementById("proof-parts").textContent = String(catalog.length);
+
+// ---- the scroll-progress laser: scaleX only, and not at all for people who ask for less motion ----------
+const progress = document.getElementById("scroll-progress");
+if (progress && !reduced?.matches) {
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    const max = document.documentElement.scrollHeight - globalThis.innerHeight;
+    progress.style.transform = `scaleX(${max > 0 ? Math.min(1, globalThis.scrollY / max) : 0})`;
+  };
+  addEventListener("scroll", () => { if (!frame) frame = requestAnimationFrame(update); }, { passive: true });
+  addEventListener("resize", update);
+  update();
+}

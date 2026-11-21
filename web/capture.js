@@ -23,6 +23,7 @@ import { describeStoreError } from "./outbox/store.js";
 import { visibleText } from "./visible-text.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
+import { describeResolution, tokenResolution } from "./token-resolve.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const nav = mountNav(document, ui["app-nav"], "capture");
@@ -64,6 +65,23 @@ const draftStorageKey = "partwitness-manual-draft";
 
 function readiness() {
   return modelReadiness(availability, { online: navigator.onLine, progress: downloadProgress });
+}
+
+// The characters of a word, with the look-alike ones in their own element so the page can underline them.
+function wordNodes(text) {
+  const nodes = [];
+  let run = "";
+  for (const char of String(text)) {
+    if (groupOf(char.toUpperCase())) {
+      if (run) { nodes.push(document.createTextNode(run)); run = ""; }
+      const mark = document.createElement("span");
+      mark.className = "look";
+      mark.textContent = char;
+      nodes.push(mark);
+    } else run += char;
+  }
+  if (run) nodes.push(document.createTextNode(run));
+  return nodes;
 }
 
 const STAGE_NAMES = ["Read the label", "Check the characters", "Confirm and save"];
@@ -359,13 +377,15 @@ async function loadLabel(getBlob) {
     if (bbox) item.title = `OCR bounds (${bbox.x0}, ${bbox.y0})–(${bbox.x1}, ${bbox.y1})`;
     // Hovering or focusing a word lights its strip on the picture.
     item.setAttribute("tabindex", "0");
-    item.addEventListener("mouseenter", () => lightStrip(index, true));
-    item.addEventListener("mouseleave", () => lightStrip(index, false));
-    item.addEventListener("focus", () => lightStrip(index, true));
-    item.addEventListener("blur", () => lightStrip(index, false));
+    // The real resolution of this word: its look-alike characters and the catalog part numbers that read like it.
+    const resolve = on => { if (ui["token-resolve"]) ui["token-resolve"].textContent = on ? `[${index}] ${describeResolution(tokenResolution(text))}` : ""; };
+    item.addEventListener("mouseenter", () => { lightStrip(index, true); resolve(true); });
+    item.addEventListener("mouseleave", () => { lightStrip(index, false); resolve(false); });
+    item.addEventListener("focus", () => { lightStrip(index, true); resolve(true); });
+    item.addEventListener("blur", () => { lightStrip(index, false); resolve(false); });
     const number = document.createElement("code");
     number.textContent = `${index} `;
-    item.append(number, document.createTextNode(text));
+    item.append(number, ...wordNodes(text));
     return item;
   }));
   ui.status.textContent = tokens.length

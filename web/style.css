@@ -147,7 +147,11 @@ img { display: block; max-width: 100%; height: auto; }
 #preview, #label { width: 100%; border-radius: var(--r-data); }
 .tokens { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; padding: var(--s2); margin: var(--s2) 0 var(--s4); background: var(--surface-2); box-shadow: var(--well); border-radius: var(--r-data); }
 .tokens li { max-width: 100%; overflow-wrap: anywhere; padding: 0.1rem 0.5rem; font: 500 0.85rem/1.5 var(--mono); border: 1px solid var(--line-strong); border-radius: var(--r-data); background: var(--surface-3); }
-.tokens code { font-weight: 600; margin-right: 0.35rem; color: var(--text-mute); }
+.tokens code { display: inline-block; font-weight: 600; margin-right: 0.35rem; color: var(--text-mute); }
+.tokens code::before { content: "["; }
+.tokens code::after { content: "]"; }
+.tokens .look { border-bottom: 1px solid var(--laser); }
+#token-resolve { min-height: 2.6em; max-width: none; }
 .readiness { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s2); }
 #status, [role="status"].status { min-height: 2.6em; }
 .metrics { margin: 0 0 var(--s2); padding: var(--s2) 0; border-block: 1px solid var(--line-strong); }
@@ -231,7 +235,12 @@ button.stamp:disabled { background: transparent; color: var(--text-mute); border
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   button:active:not(:disabled) { transform: none; }
+  .progress { display: none; }
 }
+
+/* the scroll-progress laser: a 2px line at the top of the landing page, moved with transform only */
+.progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 60; pointer-events: none; }
+.progress span { display: block; height: 100%; background: var(--laser); box-shadow: var(--glow); transform-origin: left; transform: scaleX(0); }
 
 /* ---- the live plate (landing hero) -------------------------------------------------------------------------------- */
 .lede { font-size: 1.15rem; color: var(--text-mute); margin: var(--s4) 0 var(--s6); max-width: 38ch; }

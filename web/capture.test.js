@@ -14,6 +14,7 @@ import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
 import { createMemoryBackend, createOutbox, describeStoreError } from "./outbox/store.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
+import { describeResolution, tokenResolution } from "./token-resolve.js";
 import { createSyncWorker } from "./outbox/sync.js";
 import { visibleText } from "./visible-text.js";
 import { modelReadiness } from "./readiness.js";
@@ -76,7 +77,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
-    describeStoreError, visibleText, stripBox, groupOf,
+    describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
     startOutbox: async options => { if (startFails) throw startFails; refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
     Option: function Option(label, value) { return { label, value }; }, Blob,
     localStorage: brokenStorage ?? { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
@@ -1133,6 +1134,23 @@ describe("the capture workbench", () => {
     assert.equal(strip().className, "strip on");
     chip.handlers.blur();
     assert.equal(strip().className, "strip");
+  });
+
+  test("hovering a chip shows the real resolution of that word, and leaving clears it; look-alike characters get their own element", async () => {
+    const app = await mount({});
+    app.nodes.preview.naturalWidth = 100;
+    app.nodes.preview.naturalHeight = 20;
+    await app.load();
+    const chip = app.nodes.tokens.children[2];
+    chip.handlers.mouseenter();
+    assert.equal(app.nodes["token-resolve"].textContent, `[2] ${describeResolution(tokenResolution("PSU-0X4F-750"))}`);
+    assert.match(app.nodes["token-resolve"].textContent, /Catalog: ACME PSU-0X4F-750 Rev B/);
+    chip.handlers.mouseleave();
+    assert.equal(app.nodes["token-resolve"].textContent, "");
+    chip.handlers.focus();
+    assert.match(app.nodes["token-resolve"].textContent, /^\[2\] /);
+    chip.handlers.blur();
+    assert.equal(app.nodes["token-resolve"].textContent, "");
   });
 
   test("an ambiguous read rings its look-alike characters; a unique read shows no rings", async () => {
