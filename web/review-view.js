@@ -97,7 +97,8 @@ function card(doc, row, state, handlers, urls) {
   }
 
   // Evidence crop: one read on demand.
-  const crop = el(doc, "div", null, "crop");
+  const crop = el(doc, "div", null, "crop brackets");
+  for (const corner of ["tl", "tr", "bl", "br"]) crop.append(el(doc, "span", null, `bk bk-${corner}`));
   if (!row.crop) {
     crop.append(button(doc, "Show evidence crop", () => handlers.showCrop(row.opId)));
   } else if (row.crop.status === "loading") {

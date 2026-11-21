@@ -26,8 +26,8 @@ export const COLUMNS = Object.freeze([
   { key: "by", label: "Captured by" },
 ]);
 
-// Pill kinds draw only on the palette: attention is orange (doubt, used for the match only), flagged is
-// oxblood, done is ink, neutral is ink on paper.
+// Pill kinds draw only on the theme tokens: attention is a laser outline (ambiguous), review an amber one,
+// matched and done are bone fills with a check, flagged is hatched laser tape, neutral is a dashed outline.
 // Every pill carries its text, so colour is never the only signal.
 export function summarize(row) {
   const decided = row.status === "decided";
@@ -40,7 +40,7 @@ export function summarize(row) {
     manufacturer: show(row.fields?.manufacturer, 40),
     revision: show(row.fields?.revision, 12),
     match: show(match, 24),
-    matchKind: match === "AMBIGUOUS" || match === "NEEDS_REVIEW" ? "attention" : "neutral",
+    matchKind: match === "AMBIGUOUS" ? "attention" : match === "NEEDS_REVIEW" ? "review" : match === "UNIQUE" ? "matched" : "neutral",
     status: decided ? "Decided" : stale ? "Stale" : "Pending",
     statusKey: decided ? "decided" : stale ? "stale" : "pending",
     statusKind: decided ? "done" : stale ? "flagged" : "neutral",

@@ -154,3 +154,27 @@ A brief asked for a scroll story, a bento, a live product preview and a proof st
 - **Numbers:** counted from `contracts/confusable-map.json` and the catalog, not invented.
 - **Plate tilt:** pointer tilt up to 8 degrees, mouse and pen only, off under reduced motion. No moving shine, because that needs a gradient.
 - **Left out on purpose:** frosted nav and scrim (blur), emboss shadows, a graph-paper grid (gradient), a serif display face (needs a new font file and breaks the plan's type roles), all-caps status text, thin numerals (the display face has one weight), invented proof figures.
+
+## 10. Scanline theme (supersedes the label-plate look; FRONTEND-THEME-PLAN.md is the source)
+The label-plate theme (concrete, ink, highlighter, orange, oxblood) is replaced by "Scanline": a barcode scanner's red laser over a dark inspection bench. Warm near-black surfaces, bone type, one signal colour. Tokens live in `web/tokens.css` and nothing else may hold a colour. Fonts are three self-hosted OFL families (Instrument Serif regular and italic, Geist variable, Geist Mono variable), Latin subsets, 83 KB in all, licences beside them.
+
+**Rules amended on purpose (old rule, new rule, test that enforces the new rule).** Nothing was removed silently.
+
+| Old rule | New rule | Enforced by (`design-rules.test.js`) |
+|---|---|---|
+| Palette: concrete, paper, ink, steel, highlighter, orange, oxblood | Scanline tokens only; no colour literal outside `tokens.css`; the old colours and variable names are gone | "Scanline tokens", "no colour literal outside tokens.css" |
+| No blue, purple, teal or green | Unchanged, now also checked on rgba literals and the theme's own tokens | "no colour literal ... has a hue from 75 to 290", "warm families" |
+| No blur or glass | Only the floating nav pill (`.landing .rail`), the drawer scrim and the sticky action bar; 12px at most; solid fallback in `@supports` | "blur and glass only on ..." |
+| No gradients | Only for the laser (scan glow, hatched stale tape) or a mask; never decorative | "gradients are only for the laser" |
+| No soft or emboss shadows | Only lit edges, readout wells (inset) and the laser glow; no drop-shadow | "shadows are only lit edges ..." |
+| No new fonts, one display face | Three self-hosted OFL families, 150 KB budget | "three self-hosted OFL families" |
+| No all-caps labels | Only `.stamp-mark` and `.sc-stamp` (small mono, tracked, 11px or larger) | "capitals only on ..." |
+| Ink-rule borders | 1px hairlines in `--line` and `--line-strong` | by construction; no test |
+
+**Unchanged and still tested:** AA contrast on every token pair (`PAIRS`), tabular numerals on data, no emoji, no external URL, reduced motion (every animation and transition off), 44px touch targets and the narrow-screen shell (`style-rules.test.js`), and now also: only transform and opacity move, UI transitions are 160ms, the one longer motion is the hero sweep (0.9s), nothing loops.
+
+**Deviations from the plan, with the reason**
+- Nav links keep a 44px hit height (`style-rules.test.js` and the touch-target rule), so the app bar is 44px, not 40px.
+- The "Decided" stamp is drawn in capitals by CSS, but its text stays "Decided" (a message string tests depend on), so it does not read "WITNESSED".
+- The ambiguous pill uses a "/" glyph for "split" because the Geist subset has no half-filled circle; the check glyph is drawn with borders because Geist has no check mark.
+- The hero's index chips and real candidate hover are P1.

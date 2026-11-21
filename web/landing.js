@@ -2,7 +2,7 @@
 // "what leaves the device" demonstration. All DOM is built with createElement and textContent.
 import { mountNav } from "./nav.js";
 import { mountPlate } from "./plate-view.js";
-import { GROUPS } from "./plate.js";
+import { GROUPS, plateStatus } from "./plate.js";
 import { catalog } from "./catalog.js";
 import { createSampleDesk } from "./sample-desk.js";
 import { renderDesk } from "./review-view.js";
@@ -37,12 +37,22 @@ function drawLeave(redaction) {
   }));
 }
 
-let ready = false; // the plate calls back while it is being built, before the leader helpers exist
+// The readout under the plate: values from the real run on this page. The matcher is timed as it answers.
+function drawHud(fields, redaction) {
+  const start = performance.now();
+  plateStatus(fields);
+  const elapsed = performance.now() - start;
+  document.getElementById("hud-engine").textContent = "catalog matcher";
+  document.getElementById("hud-tokens").textContent = String(redaction.length);
+  document.getElementById("hud-elapsed").textContent = `${elapsed.toFixed(2)} ms`;
+}
+
 const plate = mountPlate(document, document.getElementById("plate-root"), {
   reduceMotion: () => Boolean(reduced?.matches),
-  onChange: ({ redaction }) => { drawLeave(redaction); if (ready) drawLeaders(); },
+  onChange: ({ fields, redaction }) => { drawLeave(redaction); drawHud(fields, redaction); },
 });
 
+document.documentElement.style.setProperty("--label", `url("${wornUrl}")`);
 document.getElementById("plate-replay").addEventListener("click", () => plate.play());
 document.getElementById("plate-sample").addEventListener("click", () => plate.nextSample());
 toggle.addEventListener("click", () => {
@@ -51,54 +61,6 @@ toggle.addEventListener("click", () => {
   toggle.textContent = on ? "Hide what leaves the device" : "Show what leaves the device";
   leaveList.hidden = !on;
 });
-
-// ---- leader lines: a real line from each note to what it talks about ---------------------------------
-// Drawn with positioned boxes (a rotated rule and a dot), so no graphics namespace is needed.
-const stage = document.getElementById("stage");
-const leaders = document.getElementById("leaders");
-
-function targetFor(kind) {
-  // The last ringed glyph of the part number: the one nearest the notes, so the line crosses the least text.
-  if (kind === "look-alike") return plate.glyphButtons().filter(button => button.getAttribute("data-line") === "partNumber").at(-1);
-  if (kind === "status") return document.getElementById("plate-status");
-  return stage.querySelector(`.plate-line[data-line="${kind}"] .plate-text`);
-}
-
-function segment(x1, y1, x2, y2) {
-  const rule = document.createElement("span");
-  rule.className = "leader";
-  rule.style.left = `${x1}px`;
-  rule.style.top = `${y1}px`;
-  rule.style.width = `${Math.hypot(x2 - x1, y2 - y1)}px`;
-  rule.style.transform = `rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)`;
-  return rule;
-}
-
-function drawLeaders() {
-  leaders.replaceChildren();
-  if (globalThis.innerWidth < 1000) return; // notes sit below the plate on narrow screens
-  const box = stage.getBoundingClientRect();
-  for (const note of stage.querySelectorAll(".note")) {
-    const target = targetFor(note.getAttribute("data-target"));
-    if (!target) continue;
-    const from = note.getBoundingClientRect();
-    const to = target.getBoundingClientRect();
-    const x1 = from.left - box.left;
-    const y1 = from.top - box.top + 20;
-    const x2 = to.right - box.left + 8;
-    const y2 = to.top - box.top + to.height / 2;
-    const dot = document.createElement("span");
-    dot.className = "leader-dot";
-    dot.style.left = `${x2}px`;
-    dot.style.top = `${y2}px`;
-    leaders.append(segment(x1 - 24, y1, x1, y1), segment(x2, y2, x1 - 24, y1), dot);
-  }
-}
-
-ready = true;
-addEventListener("resize", drawLeaders);
-if (document.fonts?.ready) document.fonts.ready.then(drawLeaders);
-drawLeaders();
 
 // ---- the plate tilts toward the pointer: perspective, 8 degrees at most, mouse and pen only -----------
 const plateRoot = document.getElementById("plate-root");
@@ -114,7 +76,6 @@ plateRoot.addEventListener("pointerleave", () => { plateRoot.style.transform = "
 
 // ---- the scroll story -----------------------------------------------------------------------------------
 const scene = document.getElementById("story-scene");
-scene.style.setProperty("--label", `url("${wornUrl}")`);
 mountStory(scene, [...document.querySelectorAll("#story-steps li")]);
 const facts = storyFacts();
 document.getElementById("story-pair-a").textContent = facts.pair[0];

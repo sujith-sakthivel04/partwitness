@@ -6,6 +6,9 @@
     <title>PartWitness | Catch the character you could mistake</title>
     <meta name="description" content="PartWitness reads part labels on the device and flags look-alike characters. A person confirms which catalog part the label really shows.">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/geist-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/tokens.css">
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/landing.js"></script>
   </head>
@@ -16,40 +19,35 @@
         <nav id="app-nav" aria-label="Main"></nav>
       </header>
       <main>
-        <h1>Reads part labels on the device and flags look-alike characters</h1>
-        <p class="lede">A person then confirms which catalog part the label really shows.</p>
+        <section class="hero" aria-labelledby="hero-heading">
+          <div class="hero-copy">
+            <h1 id="hero-heading">Reads part labels on the device and flags <em>look-alike</em> characters</h1>
+            <p class="lede">A person then confirms which catalog part the label really shows.</p>
+            <p class="cta">
+              <a class="button primary" id="try-demo" href="/capture.html#demo">Try the demo</a>
+              <a href="/review.html">Open the reviewer desk</a>
+            </p>
+          </div>
 
-        <p class="cta">
-          <a class="button primary" id="try-demo" href="/capture.html#demo">Try the demo</a>
-          <a href="/review.html">Open the reviewer desk</a>
-        </p>
-
-        <div class="stage" id="stage">
-          <div class="plate-col">
-            <div id="plate-root"></div>
-            <div class="actions plate-controls">
-              <button id="plate-replay" type="button">Replay</button>
-              <button id="plate-sample" type="button">Try another label</button>
+          <div class="viewfinder brackets" id="stage">
+            <i class="bk bk-tl"></i><i class="bk bk-tr"></i><i class="bk bk-bl"></i><i class="bk bk-br"></i>
+            <div class="frame"><div class="photo-wide" role="img" aria-label="A worn part label, as photographed"></div></div>
+            <div class="plate-col">
+              <div id="plate-root"></div>
+              <p class="hud" id="plate-hud" role="status" aria-label="Readout for the plate"><span>engine <b id="hud-engine">–</b></span><span>tokens <b id="hud-tokens">–</b></span><span>elapsed <b id="hud-elapsed">–</b></span></p>
+              <div class="actions plate-controls">
+                <button id="plate-replay" type="button">Replay</button>
+                <button id="plate-sample" type="button">Try another label</button>
+              </div>
             </div>
           </div>
-          <ol class="notes" id="notes">
-            <li class="note" data-target="manufacturer">
-              <span class="note-n">1</span>
-              <p>The device reads the label. The photo never leaves it.</p>
-            </li>
-            <li class="note" data-target="look-alike">
-              <span class="note-n">2</span>
-              <p>Characters that can be mistaken for each other are ringed. Press one to see what else it could be.</p>
-            </li>
-            <li class="note" data-target="status">
-              <span class="note-n">3</span>
-              <p>A person confirms the part. The model only proposes.</p>
-            </li>
-          </ol>
-          <div class="leaders" id="leaders" aria-hidden="true"></div>
-        </div>
+        </section>
 
-
+        <ol class="notes" id="notes">
+          <li class="note"><span class="note-n">1</span><p>The device reads the label. The photo never leaves it.</p></li>
+          <li class="note"><span class="note-n">2</span><p>Characters that can be mistaken for each other are underlined. Press one to see what else it could be.</p></li>
+          <li class="note"><span class="note-n">3</span><p>A person confirms the part. The model only proposes.</p></li>
+        </ol>
 
         <section class="story" aria-labelledby="story-heading">
           <h2 id="story-heading">From a label to a witnessed record</h2>

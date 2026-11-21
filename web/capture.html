@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PartWitness | Read a label</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/geist-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/tokens.css">
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/capture.js"></script>
   </head>
@@ -30,7 +32,8 @@
             <button id="worn">Worn fixture</button>
           </div>
           <label class="file-control">Load a PNG or JPEG label <input id="file" type="file" accept="image/png,image/jpeg"></label>
-          <div class="image-stage">
+          <div class="image-stage brackets">
+            <i class="bk bk-tl"></i><i class="bk bk-tr"></i><i class="bk bk-bl"></i><i class="bk bk-br"></i>
             <img id="preview" alt="Selected label crop" hidden>
             <div id="strips" class="strips" aria-hidden="true"></div>
             <div class="plate plate-empty" aria-hidden="true">
