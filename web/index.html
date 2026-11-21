@@ -49,11 +49,81 @@
           <a href="/review.html">Open the reviewer desk</a>
         </p>
 
+
+        <section class="story" aria-labelledby="story-heading">
+          <h2 id="story-heading">From a label to a witnessed record</h2>
+          <div class="story-grid">
+            <div class="story-scene" id="story-scene" data-step="1" aria-hidden="true">
+              <div class="sc sc-label"><div class="sc-bars"></div><p class="sc-caption">Label</p></div>
+              <div class="sc sc-read"><p class="sc-text data"></p><p class="sc-caption">Read on the device</p></div>
+              <div class="sc sc-record"><p class="sc-ledger data">Decided by you: ACME PSU-0X4F-750 Rev 8, revision 7 to 8</p><p class="sc-stamp">Decided</p></div>
+            </div>
+            <ol class="story-steps" id="story-steps">
+              <li><h3>Capture</h3><p>A technician photographs the label. The photo stays on the device.</p></li>
+              <li><h3>Read</h3><p>The device reads the text. Nothing needs a connection.</p></li>
+              <li><h3>Verify</h3><p>Characters that look alike are ringed, so a doubtful B or 8 is seen, not guessed.</p></li>
+              <li><h3>Witness</h3><p>A second person picks the catalog part. The decision is written once and never edited.</p></li>
+            </ol>
+          </div>
+        </section>
+
+        <section class="bento-section" aria-labelledby="bento-heading">
+          <h2 id="bento-heading">What the record keeps</h2>
+          <div class="bento">
+            <article class="b-ocr">
+              <h3>Read on the device</h3>
+              <p>The model only points at the text it saw. Code rebuilds the fields from those positions.</p>
+              <p class="mini data" aria-hidden="true"><mark>ACME</mark> <mark>PSU-0X4F-750</mark> <mark>B</mark></p>
+            </article>
+            <article class="b-look">
+              <h3>Look-alikes ringed</h3>
+              <p>B and 8, O and 0, S and 5.</p>
+              <p class="mini data" aria-hidden="true"><span class="look">B</span><span class="look">8</span><span class="look">O</span><span class="look">0</span></p>
+            </article>
+            <article class="b-audit">
+              <h3>An audit trail</h3>
+              <p>What was seen never changes. A decision is a new entry.</p>
+              <ul class="mini ledger-mini data" aria-hidden="true"><li>Seen: PSU-OX4F-750 B</li><li>Decided: PSU-0X4F-750 Rev 8</li></ul>
+            </article>
+            <article class="b-offline">
+              <h3>Offline capture</h3>
+              <p>Saved on this device first, sent when the connection is back.</p>
+              <div class="mini tape-mini" aria-hidden="true"></div>
+            </article>
+            <article class="b-queue">
+              <h3>A review queue</h3>
+              <p>Every observation waits as pending, stale or decided, and each state is written out in words.</p>
+              <p class="mini" aria-hidden="true"><span class="pill pill-neutral">Pending</span> <span class="pill pill-flagged">Stale</span> <span class="pill pill-done">Decided</span></p>
+            </article>
+          </div>
+        </section>
+
+        <section class="preview-section" aria-labelledby="preview-heading">
+          <h2 id="preview-heading">The reviewer desk</h2>
+          <p class="small">Sample data. Approvals here are not saved and go nowhere. The matching is the real matcher.</p>
+          <div id="sample-desk" class="desk"></div>
+        </section>
+
+        <section class="proof" aria-labelledby="proof-heading">
+          <h2 id="proof-heading" class="sr-only">In numbers</h2>
+          <dl class="proof-strip">
+            <div><dt>groups of look-alike characters watched</dt><dd id="proof-groups">0</dd></div>
+            <div><dt>characters that can be mistaken for another</dt><dd id="proof-chars">0</dd></div>
+            <div><dt>catalog parts in this demo</dt><dd id="proof-parts">0</dd></div>
+          </dl>
+        </section>
+
         <section class="leave" aria-labelledby="leave-heading">
           <h2 id="leave-heading">What leaves the device</h2>
           <p>Only text that looks like a catalog part can go to a cloud model, and only after you confirm. Serial numbers never leave. The label image stays on the device unless you tick Share crop for reviewers.</p>
           <button id="leave-toggle" type="button" aria-pressed="false">Show what leaves the device</button>
           <ul class="leave-list" id="leave-list" hidden aria-label="Tokens from the plate"></ul>
+        </section>
+
+
+        <section class="closing" aria-labelledby="closing-heading">
+          <h2 id="closing-heading">Try it on a label.</h2>
+          <p><a class="button primary" href="/capture.html#demo">Try the demo</a></p>
         </section>
 
         <p class="small">Checking that the model really runs on this device? Open the <a href="/proof.html">Chrome runtime proof</a>.</p>

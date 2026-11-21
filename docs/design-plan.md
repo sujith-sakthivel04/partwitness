@@ -145,3 +145,12 @@ I wrote a first draft of the above, then checked it line by line against the tel
 - Orange darkened from `#FF5A1F` to `#E44A00` so rings pass 3:1 on concrete (see the palette table).
 - Middle dots were removed from every visible string, and the tests that asserted them were updated (see section 7).
 - Review desk: the oxblood "decided" mark first leaned 2 degrees like a rubber stamp. It now sits level; the tilt was decoration.
+
+## 9. Landing story, bento, sample desk and numbers (added later)
+A brief asked for a scroll story, a bento, a live product preview and a proof strip. Built within the rules above:
+- **Scroll story** (Capture, Read, Verify, Witness): a sticky specimen whose layers change with `data-step`; only opacity and transform move, 160 ms. Bars are drawn from the characters of the part number and are decoration; the page says "label", never "barcode", because the product reads text, not barcodes.
+- **Bento:** five cells of different sizes with ink borders, each with a micro-visual made of real text, rings and pills. No icons.
+- **Sample desk:** the real `renderDesk` over four made-up rows, labelled as sample data. The match kinds and candidates come from the real matcher; approving changes this page's copy only.
+- **Numbers:** counted from `contracts/confusable-map.json` and the catalog, not invented.
+- **Plate tilt:** pointer tilt up to 8 degrees, mouse and pen only, off under reduced motion. No moving shine, because that needs a gradient.
+- **Left out on purpose:** frosted nav and scrim (blur), emboss shadows, a graph-paper grid (gradient), a serif display face (needs a new font file and breaks the plan's type roles), all-caps status text, thin numerals (the display face has one weight), invented proof figures.

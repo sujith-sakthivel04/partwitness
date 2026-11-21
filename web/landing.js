@@ -2,6 +2,11 @@
 // "what leaves the device" demonstration. All DOM is built with createElement and textContent.
 import { mountNav } from "./nav.js";
 import { mountPlate } from "./plate-view.js";
+import { GROUPS } from "./plate.js";
+import { catalog } from "./catalog.js";
+import { createSampleDesk } from "./sample-desk.js";
+import { renderDesk } from "./review-view.js";
+import { mountStory } from "./story.js";
 
 const nav = mountNav(document, document.getElementById("app-nav"), "landing");
 nav.setRole({ kind: "signedOut" });
@@ -92,3 +97,35 @@ ready = true;
 addEventListener("resize", drawLeaders);
 if (document.fonts?.ready) document.fonts.ready.then(drawLeaders);
 drawLeaders();
+
+// ---- the plate tilts toward the pointer: perspective, 8 degrees at most, mouse and pen only -----------
+const plateRoot = document.getElementById("plate-root");
+const MAX_TILT = 8;
+plateRoot.addEventListener("pointermove", event => {
+  if (event.pointerType === "touch" || reduced?.matches) return;
+  const box = plateRoot.getBoundingClientRect();
+  const x = (event.clientX - box.left) / box.width - 0.5;
+  const y = (event.clientY - box.top) / box.height - 0.5;
+  plateRoot.style.transform = `perspective(900px) rotateX(${(-y * 2 * MAX_TILT).toFixed(2)}deg) rotateY(${(x * 2 * MAX_TILT).toFixed(2)}deg)`;
+});
+plateRoot.addEventListener("pointerleave", () => { plateRoot.style.transform = ""; });
+
+// ---- the scroll story -----------------------------------------------------------------------------------
+mountStory(document, document.getElementById("story-scene"), [...document.querySelectorAll("#story-steps li")]);
+
+// ---- the sample desk: the real desk view over made-up rows ----------------------------------------------
+const sample = createSampleDesk();
+const sampleRoot = document.getElementById("sample-desk");
+const sampleUrls = { create: () => "", revokeAll() {} };
+const drawSample = () => renderDesk(document, sampleRoot, sample.state(), sampleHandlers, sampleUrls);
+const sampleHandlers = {
+  selectItem() {}, retry() {}, confirmStale() {}, cancelStale() {}, sessionAction() {},
+  approveRow: (opId, partId) => { if (sample.approve(opId, partId)) drawSample(); },
+  showCrop: opId => { sample.showCrop(opId); drawSample(); },
+};
+drawSample();
+
+// ---- the numbers on the page are counted from the same files the matcher reads --------------------------
+document.getElementById("proof-groups").textContent = String(GROUPS.length);
+document.getElementById("proof-chars").textContent = String(GROUPS.reduce((sum, group) => sum + group.length, 0));
+document.getElementById("proof-parts").textContent = String(catalog.length);
