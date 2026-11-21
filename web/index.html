@@ -55,46 +55,38 @@
           <h2 id="story-heading">From a label to a witnessed record</h2>
           <div class="story-grid">
             <div class="story-scene" id="story-scene" data-step="1" aria-hidden="true">
-              <div class="sc sc-label"><div class="sc-bars"></div><p class="sc-caption">Label</p></div>
-              <div class="sc sc-read"><p class="sc-text data"></p><p class="sc-caption">Read on the device</p></div>
-              <div class="sc sc-record"><p class="sc-ledger data">Decided by you: ACME PSU-0X4F-750 Rev 8, revision 7 to 8</p><p class="sc-stamp">Decided</p></div>
+              <div class="sc sc-label"><div class="photo"></div><p class="sc-caption">The label as photographed</p></div>
+              <div class="sc sc-read"><div class="zoom"></div><p class="sc-caption">Its Rev, at the pixels the reader gets</p></div>
+              <div class="sc sc-verify"><div class="zoom ringed"></div><p class="sc-pair data"><span class="look" id="story-pair-a"></span><span class="look" id="story-pair-b"></span></p><p class="sc-caption" id="story-status"></p></div>
+              <div class="sc sc-record"><p class="sc-ledger data" id="story-ledger"></p><p class="sc-stamp">Decided</p></div>
             </div>
             <ol class="story-steps" id="story-steps">
               <li><h3>Capture</h3><p>A technician photographs the label. The photo stays on the device.</p></li>
-              <li><h3>Read</h3><p>The device reads the text. Nothing needs a connection.</p></li>
-              <li><h3>Verify</h3><p>Characters that look alike are ringed, so a doubtful B or 8 is seen, not guessed.</p></li>
+              <li><h3>Read</h3><p>The device reads the text. On a worn label a scratch can turn a B into something like an 8.</p></li>
+              <li><h3>Verify</h3><p>The doubtful character is ringed (B or 8) and the catalog is asked. Two parts fit, Rev B and Rev 8, so the device cannot choose.</p></li>
               <li><h3>Witness</h3><p>A second person picks the catalog part. The decision is written once and never edited.</p></li>
             </ol>
           </div>
         </section>
 
         <section class="bento-section" aria-labelledby="bento-heading">
-          <h2 id="bento-heading">What the record keeps</h2>
+          <h2 id="bento-heading">Three checks, shown from the product's own code</h2>
           <div class="bento">
-            <article class="b-ocr">
-              <h3>Read on the device</h3>
-              <p>The model only points at the text it saw. Code rebuilds the fields from those positions.</p>
-              <p class="mini data" aria-hidden="true"><mark>ACME</mark> <mark>PSU-0X4F-750</mark> <mark>B</mark></p>
+            <article class="b-near">
+              <h3>A near miss is not a match</h3>
+              <p>One character off, and the part is flagged for review, never accepted.</p>
+              <p class="artifact data" id="near-read"></p>
+              <p class="artifact-result" id="near-status"></p>
             </article>
-            <article class="b-look">
-              <h3>Look-alikes ringed</h3>
-              <p>B and 8, O and 0, S and 5.</p>
-              <p class="mini data" aria-hidden="true"><span class="look">B</span><span class="look">8</span><span class="look">O</span><span class="look">0</span></p>
-            </article>
-            <article class="b-audit">
-              <h3>An audit trail</h3>
-              <p>What was seen never changes. A decision is a new entry.</p>
-              <ul class="mini ledger-mini data" aria-hidden="true"><li>Seen: PSU-OX4F-750 B</li><li>Decided: PSU-0X4F-750 Rev 8</li></ul>
-            </article>
-            <article class="b-offline">
-              <h3>Offline capture</h3>
-              <p>Saved on this device first, sent when the connection is back.</p>
-              <div class="mini tape-mini" aria-hidden="true"></div>
+            <article class="b-stale">
+              <h3>Old reads are called out</h3>
+              <p>If the item changed after the label was read, approving takes a second, explicit step.</p>
+              <p class="artifact"><span class="chip chip-stale" id="stale-chip"></span></p>
             </article>
             <article class="b-queue">
-              <h3>A review queue</h3>
-              <p>Every observation waits as pending, stale (the item has changed since it was read) or decided, and each state is written out in words.</p>
-              <p class="mini" aria-hidden="true"><span class="pill pill-neutral">Pending</span> <span class="pill pill-flagged">Stale</span> <span class="pill pill-done">Decided</span></p>
+              <h3>The queue says how many are open</h3>
+              <p>The queue counts what is still open and what is decided, each in words.</p>
+              <p class="artifact" id="queue-pills"></p>
             </article>
           </div>
         </section>
@@ -123,8 +115,8 @@
 
 
         <section class="closing" aria-labelledby="closing-heading">
-          <h2 id="closing-heading">Try it on a label.</h2>
-          <p><a class="button primary" href="/capture.html#demo">Try the demo</a></p>
+          <h2 id="closing-heading">The plate above is live.</h2>
+          <p>Press a ringed character and watch the catalog answer. <a href="#plate-root" id="to-plate">Go to the plate</a></p>
         </section>
 
         <p class="small">Checking that the model really runs on this device? Open the <a href="/proof.html">Chrome runtime proof</a>.</p>

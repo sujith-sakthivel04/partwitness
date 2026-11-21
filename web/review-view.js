@@ -56,7 +56,7 @@ function compareBlock(doc, row, part) {
   return wrap;
 }
 
-function decisionText(row, state) {
+export function decisionText(row, state) {
   const { decision } = row;
   const part = state.parts.find(entry => entry.id === decision.decidedPartId);
   const who = decision.actorUid && decision.actorUid === row.currentUid ? "you" : "another reviewer";

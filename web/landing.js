@@ -7,6 +7,8 @@ import { catalog } from "./catalog.js";
 import { createSampleDesk } from "./sample-desk.js";
 import { renderDesk } from "./review-view.js";
 import { mountStory } from "./story.js";
+import wornUrl from "./fixtures/worn.png";
+import { nearMiss, queueCase, staleCase, storyFacts } from "./landing-artifacts.js";
 
 const nav = mountNav(document, document.getElementById("app-nav"), "landing");
 nav.setRole({ kind: "signedOut" });
@@ -111,7 +113,35 @@ plateRoot.addEventListener("pointermove", event => {
 plateRoot.addEventListener("pointerleave", () => { plateRoot.style.transform = ""; });
 
 // ---- the scroll story -----------------------------------------------------------------------------------
-mountStory(document, document.getElementById("story-scene"), [...document.querySelectorAll("#story-steps li")]);
+const scene = document.getElementById("story-scene");
+scene.style.setProperty("--label", `url("${wornUrl}")`);
+mountStory(scene, [...document.querySelectorAll("#story-steps li")]);
+const facts = storyFacts();
+document.getElementById("story-pair-a").textContent = facts.pair[0];
+document.getElementById("story-pair-b").textContent = facts.pair[1];
+document.getElementById("story-status").textContent = facts.status.text;
+document.getElementById("story-ledger").textContent = facts.ledger;
+
+// ---- the three bento artifacts, each from the product's own code ---------------------------------------
+const miss = nearMiss();
+document.getElementById("near-read").textContent = `Read: ${miss.fields.partNumber}, Rev ${miss.fields.revision}`;
+document.getElementById("near-status").textContent = `${miss.text} (${miss.candidates[0].partNumber}, Rev ${miss.candidates[0].revision})`;
+document.getElementById("stale-chip").textContent = staleCase().text;
+const queue = queueCase();
+const pills = document.getElementById("queue-pills");
+for (const [label, kind, count] of [["Pending", "neutral", queue.counts.pending], ["Stale", "flagged", queue.counts.stale], ["Decided", "done", queue.counts.decided]]) {
+  const pill = document.createElement("span");
+  pill.className = `pill pill-${kind}`;
+  pill.textContent = `${label} ${count}`;
+  pills.append(pill, " ");
+}
+
+// ---- the closing line points at the live plate -----------------------------------------------------------
+document.getElementById("to-plate").addEventListener("click", event => {
+  event.preventDefault();
+  plateRoot.scrollIntoView({ behavior: reduced?.matches ? "auto" : "smooth", block: "center" });
+  plate.glyphButtons()[0]?.focus({ preventScroll: true });
+});
 
 // ---- the sample desk: the real desk view over made-up rows ----------------------------------------------
 const sample = createSampleDesk();
