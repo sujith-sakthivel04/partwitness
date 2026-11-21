@@ -89,7 +89,10 @@ function card(doc, row, state, handlers, urls) {
   if (row.decision) {
     const fresh = row.result?.kind === "approved" && !stamped.has(row.opId);
     if (row.result?.kind === "approved") stamped.add(row.opId);
-    proposals.append(el(doc, "p", decisionText(row, state), fresh ? "decision stamp-mark fresh" : "decision stamp-mark"));
+    // The sentence lives in the ledger. Here: the approved part, how it compares, and the stamp.
+    const approved = state.parts.find(entry => entry.id === row.decision.decidedPartId);
+    if (approved) proposals.append(el(doc, "h4", "Approved part"), el(doc, "p", partText(approved), "data"), compareBlock(doc, row, approved));
+    proposals.append(el(doc, "p", "Decided", fresh ? "stamp-mark fresh" : "stamp-mark"));
   }
 
   // Evidence crop: one read on demand.

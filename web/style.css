@@ -79,7 +79,7 @@ button {
 }
 button:hover:not(:disabled) { background: var(--hl); }
 button:active:not(:disabled) { transform: translateY(1px); }
-button:disabled { color: var(--steel); border-style: dashed; border-color: var(--steel); cursor: default; }
+button:disabled { color: var(--steel); background: var(--concrete); border-style: solid; border-color: #c9c8c4; cursor: not-allowed; }
 button.primary, #confirm-observation, #run, #prepare:not(:disabled) { background: var(--ink); color: var(--concrete); }
 button.primary:hover:not(:disabled), #confirm-observation:hover:not(:disabled), #run:hover:not(:disabled), #prepare:hover:not(:disabled) { background: var(--hl); color: var(--ink); }
 #confirm-observation:disabled { background: transparent; color: var(--steel); }
@@ -332,3 +332,13 @@ fieldset#choices label:has(input:checked) { background: var(--hl); }
 .confirm .actions { margin-top: calc(var(--u) * 2); }
 .file-control { grid-template-columns: minmax(0, 1fr); }
 .file-control input { width: 100%; min-width: 0; }
+
+/* capture: the empty plate, and the three model steps in the order they are used */
+.image-stage .plate-empty { opacity: 0.55; transform: none; padding: calc(var(--u) * 8) calc(var(--u) * 6); text-align: center; }
+.image-stage img:not([hidden]) ~ .plate-empty { display: none; }
+.plate-empty-text { margin: 0; font: 800 1.6rem/1.1 var(--display); letter-spacing: 0.03em; color: var(--steel); }
+.steps { counter-reset: step; }
+.steps button { counter-increment: step; display: inline-flex; align-items: center; gap: var(--u); }
+.steps button:is(#check, #prepare, #interpret)::before { content: counter(step); display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; background: var(--ink); color: var(--paper); font: 800 1rem/1 var(--display); }
+.steps button:disabled::before { background: var(--steel); }
+#model-reason:empty { display: none; }

@@ -33,6 +33,10 @@
           <div class="image-stage">
             <img id="preview" alt="Selected label crop" hidden>
             <div id="strips" class="strips" aria-hidden="true"></div>
+            <div class="plate plate-empty" aria-hidden="true">
+              <span class="rivet rivet-tl"></span><span class="rivet rivet-tr"></span><span class="rivet rivet-bl"></span><span class="rivet rivet-br"></span>
+              <p class="plate-empty-text">Load a label to begin</p>
+            </div>
           </div>
           <h3>OCR tokens <small>(zero-based)</small></h3>
           <ol id="tokens" start="0" class="tokens"></ol>
@@ -54,12 +58,13 @@
         <section aria-labelledby="interpret-heading">
           <h2 id="interpret-heading">What it read</h2>
           <p class="readiness">Chrome multimodal model <output id="availability">Checking…</output></p>
-          <div class="actions">
+          <div class="actions steps">
             <button id="check">Check readiness</button>
             <button id="prepare" disabled>Prepare model</button>
             <button id="interpret" disabled>Interpret tokens</button>
             <button id="reset-model" hidden>Reset model session</button>
           </div>
+          <p id="model-reason" class="small"></p>
           <p id="status" role="status">Checking model…</p>
           <p id="model-busy" role="status" hidden>Model busy</p>
           <div class="actions">

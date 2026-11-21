@@ -142,6 +142,16 @@ describe("reviewer desk view", () => {
     assert.match(ledger.text(), /revision 7 to 8/);
   });
 
+  test("a decided card shows the approved part and its comparison, and the sentence only in the ledger", () => {
+    const { d } = desk({ decisions: [{ id: "x", opId: "op-1", decidedPartId: "p02", actorUid: "rev-uid-999999", fromRevision: 7, toRevision: 8 }] });
+    const { root } = draw(d.state);
+    assert.equal(root.text().split("Decided by you:").length - 1, 1, "the sentence appears once");
+    const card = root.find(node => node.className === "card")[0];
+    assert.match(card.text(), /Approved part ACME PSU-0X4F-750 Rev 8/);
+    assert.ok(card.find(node => /^cell cell-/.test(node.className)).length > 0);
+    assert.equal(card.find(node => node.className === "stamp-mark").length, 1);
+  });
+
   test("clicking Approve calls the controller with the opId and the part doc id", () => {
     const { d, calls } = desk();
     const clicks = [];

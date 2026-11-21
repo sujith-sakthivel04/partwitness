@@ -84,6 +84,11 @@ function updateButtons() {
   ui.availability.textContent = state.text;
   ui.prepare.disabled = busy || reading || modelBusy || prepared || !state.canPrepare;
   ui.interpret.disabled = busy || reading || modelBusy || !prepared || !state.available || !tokens.length;
+  // Why a step is off, in one line, so a dimmed button is never a mystery.
+  let reason = "";
+  if (ui.prepare.disabled && !prepared && !busy && !reading) reason = state.canPrepare ? "" : "Check readiness first.";
+  else if (ui.interpret.disabled && !busy && !reading && !modelBusy) reason = !prepared ? "Prepare the model first." : !tokens.length ? "Load a label first." : "";
+  ui["model-reason"].textContent = reason;
   ui["model-busy"].hidden = !modelBusy;
   ui["reset-model"].hidden = !modelBusy;
   ui["reset-model"].disabled = busy;
