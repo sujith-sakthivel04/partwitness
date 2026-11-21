@@ -363,7 +363,7 @@ table.rows th[aria-sort="ascending"] .sorter::after { content: " \2191"; }
 table.rows th[aria-sort="descending"] .sorter::after { content: " \2193"; }
 table.rows tbody tr { border-bottom: 1px solid var(--steel); cursor: pointer; transition: background-color 120ms ease-out; }
 table.rows tbody tr:hover { background: var(--paper); }
-table.rows tbody tr.is-open { background: var(--hl); box-shadow: inset 6px 0 0 var(--ink); }
+table.rows tbody tr.is-open { background: var(--hl); }
 .num { font-family: var(--data); font-variant-numeric: tabular-nums; }
 .count, .kpi dd, .ledger, .cell, .compare-cells, .data { font-variant-numeric: tabular-nums; }
 
