@@ -3,6 +3,7 @@
 import { staleMessage } from "./approve.js";
 import { visibleText } from "./visible-text.js";
 import { compareText, describeDiff } from "./char-diff.js";
+import { buildWorkbench, skeleton } from "./review-table.js";
 
 // Stamps that already played, so a re-render does not press the same stamp twice.
 const stamped = new Set();
@@ -162,7 +163,29 @@ function card(doc, row, state, handlers, urls) {
   return article;
 }
 
+// View-only state per desk: what is filtered, sorted and open. The review model knows nothing of it.
+const views = new WeakMap();
+const FOCUSABLE = "button:not([disabled]), summary, select, input, a[href], [tabindex]:not([tabindex='-1'])";
+const focusables = (doc, drawer) => [...(drawer?.querySelectorAll?.(FOCUSABLE) ?? [])]
+  .filter(node => node.offsetParent !== null || node === doc.activeElement);
+
+function viewFor(root) {
+  if (!views.has(root)) {
+    views.set(root, { status: "all", query: "", sort: { key: null, dir: 1 }, openOpId: null, cursor: null, fresh: false, focus: null, ctx: null, drawer: null });
+  }
+  return views.get(root);
+}
+
 export function renderDesk(doc, root, state, handlers, urls) {
+  const view = viewFor(root);
+  view.ctx = [doc, root, state, handlers, urls];
+  const redraw = () => renderDesk(...view.ctx);
+
+  // Where focus was inside the drawer, so a re-render (a result arriving, say) keeps it there.
+  if (!view.focus && view.drawer && doc.activeElement && view.drawer.contains?.(doc.activeElement)) {
+    view.focus = { kind: "drawer-index", index: focusables(doc, view.drawer).indexOf(doc.activeElement) };
+  }
+
   urls.revokeAll(); // every card is rebuilt below, so last render's blob URLs are done
   const children = [];
 
@@ -192,6 +215,7 @@ export function renderDesk(doc, root, state, handlers, urls) {
   }
   if (state.error) children.push(button(doc, "Retry", () => handlers.retry()));
 
+  let leading = null;
   if (state.access === "reviewer" && state.items.length) {
     const label = el(doc, "label", "Item ", "field");
     const select = doc.createElement("select");
@@ -205,21 +229,64 @@ export function renderDesk(doc, root, state, handlers, urls) {
     select.append(option("Choose an item…", ""), ...state.items.map(item =>
       option(`${show(item.itemId, 64)}, revision ${show(item.revision, 12)}${item.state === "DECIDED" ? ", decided" : ""}`, item.itemId)));
     select.value = state.selectedId ?? "";
-    select.addEventListener("change", () => handlers.selectItem(select.value));
+    select.addEventListener("change", () => {
+      view.openOpId = null;
+      view.cursor = null;
+      view.focus = { kind: "item" };
+      handlers.selectItem(select.value);
+    });
     label.append(select);
-    children.push(label);
+    leading = label;
   }
 
+  let bench = null;
+  const ids = new Set(state.rows.map(row => row.opId));
+  if (view.openOpId && !ids.has(view.openOpId)) view.openOpId = null; // the row went away
   if (state.showRows) {
+    const cards = new Map(state.rows.map(row => [row.opId, card(doc, { ...row, currentUid: state.uid }, state, handlers, urls)]));
+    const open = opId => { view.openOpId = opId; view.cursor = opId; view.fresh = true; view.focus = { kind: "drawer-first" }; redraw(); };
+    const close = () => { const was = view.openOpId; view.openOpId = null; view.focus = { kind: "row", key: was }; redraw(); };
+    bench = buildWorkbench({ doc, state, view, redraw, cards, leading, open, close });
+    children.push(...bench.nodes);
+
     const decided = state.rows.filter(row => row.status === "decided" && row.decision);
     if (decided.length) {
       const ledger = el(doc, "ul", null, "ledger");
       for (const row of decided) ledger.append(el(doc, "li", decisionText({ ...row, currentUid: state.uid }, state), "data"));
       children.push(el(doc, "h4", "Decided so far"), ledger);
     }
-    const list = el(doc, "div", null, "cards");
-    for (const row of state.rows) list.append(card(doc, { ...row, currentUid: state.uid }, state, handlers, urls));
-    children.push(list);
+    bench.drawer.addEventListener("keydown", event => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation?.(); close(); return; }
+      if (event.key !== "Tab") return;
+      const list = focusables(doc, bench.drawer);
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
+    view.fresh = false;
+  } else {
+    if (leading) {
+      const bar = el(doc, "div", null, "filterbar");
+      bar.append(leading);
+      children.push(bar);
+    }
+    if (state.access === "reviewer" && /^Loading/.test(state.message ?? "")) children.push(skeleton(doc));
   }
+
+  view.drawer = bench?.drawer ?? null;
   root.replaceChildren(...children);
+
+  // Put focus back where the person was, after the rebuild.
+  const focus = view.focus;
+  view.focus = null;
+  if (!focus) return;
+  if (focus.kind === "row") bench?.rowEls.get(focus.key)?.focus?.();
+  else if (focus.kind === "sort") bench?.sortButtons.get(focus.key)?.focus?.();
+  else if (focus.kind === "status") bench?.status.focus?.();
+  else if (focus.kind === "item") root.querySelector?.("#review-item")?.focus?.();
+  else if (focus.kind === "search") { bench?.search.focus?.(); bench?.search.setSelectionRange?.(focus.pos, focus.pos); }
+  else if (focus.kind === "drawer-first") bench?.closeButton.focus?.();
+  else if (focus.kind === "drawer-index") (focusables(doc, bench?.drawer)[focus.index] ?? bench?.closeButton)?.focus?.();
 }

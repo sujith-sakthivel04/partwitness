@@ -299,6 +299,115 @@ describe("reviewer desk view", () => {
   });
 });
 
+describe("reviewer desk table and drawer", () => {
+  const many = [
+    obs("op-1", { partNumber: "PSU-0X4F-750" }),
+    obs("op-2", { partNumber: "FAN-24V-120", revision: "A", matchResult: "UNIQUE" }),
+    obs("op-3", { partNumber: "RLY-5S10-24", actorUid: "rev-uid-999999" }),
+  ];
+  const mount = (over = {}) => {
+    const { d } = desk({ observations: many, ...over });
+    const root = new FakeEl("div");
+    const handlers = {};
+    const redraw = () => renderDesk(fakeDoc, root, d.state, handlers, urls());
+    redraw();
+    return { root, redraw, d };
+  };
+  const rowsOf = root => root.find(node => node.tagName === "tr" && /^row/.test(node.className));
+  const cellText = tr => tr.children.map(td => td.text());
+  const key = (node, name, extra = {}) => node.listeners.keydown({ key: name, target: node, preventDefault() {}, ...extra });
+
+  test("one row per observation, with counts, status pills that carry their text, and a result count", () => {
+    const { root } = mount();
+    assert.equal(rowsOf(root).length, 3);
+    assert.match(root.find(node => node.className === "kpis")[0].text(), /Pending 3 Stale 0 Decided 0/);
+    assert.match(root.find(node => node.className === "count")[0].text(), /3 of 3 observations/);
+    const pills = root.find(node => /^pill /.test(node.className));
+    assert.ok(pills.length >= 6 && pills.every(node => node.text().length > 0));
+  });
+
+  test("sorting by a header orders the rows, a second click reverses, and aria-sort says which", () => {
+    const { root, redraw } = mount();
+    const header = label => root.find(node => node.className === "sorter" && node.textContent === label)[0];
+    header("Part number").click();
+    redraw();
+    assert.deepEqual(rowsOf(root).map(tr => cellText(tr)[1]), ["FAN-24V-120", "PSU-0X4F-750", "RLY-5S10-24"]);
+    assert.equal(root.find(node => node.tagName === "th" && node.attributes["aria-sort"] === "ascending").length, 1);
+    header("Part number").click();
+    redraw();
+    assert.deepEqual(rowsOf(root).map(tr => cellText(tr)[1]), ["RLY-5S10-24", "PSU-0X4F-750", "FAN-24V-120"]);
+  });
+
+  test("the status filter and the search narrow the rows, and zero results say so with a way back", () => {
+    const { root, redraw } = mount();
+    root.find(node => node.id === "row-search")[0].value = "fan";
+    root.find(node => node.id === "row-search")[0].listeners.input();
+    redraw();
+    assert.equal(rowsOf(root).length, 1);
+    assert.match(root.find(node => node.className === "count")[0].text(), /1 of 3 observations/);
+    root.find(node => node.id === "row-search")[0].value = "zzz";
+    root.find(node => node.id === "row-search")[0].listeners.input();
+    redraw();
+    assert.equal(rowsOf(root).length, 0);
+    assert.match(root.text(), /No observations match these filters\./);
+    buttonByLabel(root, "Clear filters").click();
+    redraw();
+    assert.equal(rowsOf(root).length, 3);
+  });
+
+  test("filtering never touches the model: the same rows still hold their cards", () => {
+    const { root, redraw, d } = mount();
+    root.find(node => node.id === "status-filter")[0].value = "decided";
+    root.find(node => node.id === "status-filter")[0].listeners.change();
+    redraw();
+    assert.equal(rowsOf(root).length, 0);
+    assert.equal(root.find(node => node.className === "card").length, d.state.rows.length);
+  });
+
+  test("Enter opens the drawer on that row, Escape closes it, and arrows move between rows", () => {
+    const { root, redraw } = mount();
+    const body = root.find(node => node.tagName === "tbody")[0];
+    let rows = rowsOf(root);
+    assert.equal(rows[0].attributes.tabindex, "0");
+    key(body, "ArrowDown", { target: rows[0] });
+    assert.deepEqual(rowsOf(root).map(tr => tr.attributes.tabindex), ["-1", "0", "-1"]);
+    key(body, "Enter", { target: rows[1] });
+    redraw();
+    const layer = () => root.find(node => /^drawer-layer/.test(node.className))[0];
+    assert.equal(layer().hidden, false);
+    const open = root.find(node => node.className === "card" && node.hidden === false);
+    assert.equal(open.length, 1);
+    assert.match(open[0].text(), /FAN-24V-120/);
+    assert.equal(rowsOf(root)[1].className, "row is-open");
+    const drawer = root.find(node => node.attributes.role === "dialog")[0];
+    drawer.listeners.keydown({ key: "Escape", preventDefault() {} });
+    redraw();
+    assert.equal(layer().hidden, true);
+    assert.equal(rowsOf(root).every(tr => tr.className === "row"), true);
+  });
+
+  test("the drawer names itself as a modal dialog and the open row's controls are in it", () => {
+    const { root, redraw } = mount();
+    rowsOf(root)[0].click();
+    redraw();
+    const drawer = root.find(node => node.attributes.role === "dialog")[0];
+    assert.equal(drawer.attributes["aria-modal"], "true");
+    assert.match(drawer.className, /^drawer/);
+    assert.equal(root.find(node => /^scrim/.test(node.className)).length, 1);
+    assert.ok(buttons(drawer).some(b => b.textContent === "Close"));
+    assert.ok(buttons(drawer).some(b => b.textContent.startsWith("Approve ")));
+  });
+
+  test("while loading, skeleton rows stand in for the table", () => {
+    const { d } = desk();
+    const state = { ...d.state, showRows: false, rows: [], message: "Loading observations…" };
+    const root = new FakeEl("div");
+    renderDesk(fakeDoc, root, state, {}, urls());
+    assert.equal(root.find(node => node.className === "skeleton").length, 1);
+    assert.equal(root.find(node => node.tagName === "table").length, 0);
+  });
+});
+
 describe("shared header", () => {
   test("links to both pages, marks the current page and shows the role chip", () => {
     for (const current of ["capture", "review"]) {
@@ -327,7 +436,7 @@ describe("shared header", () => {
 });
 
 describe("hostile data on the reviewer desk", () => {
-  const ALLOWED_TAGS = new Set(["div", "p", "span", "dl", "dt", "dd", "article", "ul", "li", "h4", "button", "details", "summary", "select", "option", "label"]);
+  const ALLOWED_TAGS = new Set(["div", "p", "span", "dl", "dt", "dd", "article", "ul", "li", "h4", "button", "details", "summary", "select", "option", "label", "input", "table", "thead", "tbody", "tr", "th", "td"]);
   const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
   const HOSTILE = [
@@ -345,7 +454,7 @@ describe("hostile data on the reviewer desk", () => {
     const { root } = draw(d.state);
     for (const node of root.all()) assert.ok(ALLOWED_TAGS.has(node.tagName) || node === root, `unexpected element ${node.tagName}`);
     for (const node of root.all()) {
-      for (const name of Object.keys(node.attributes)) assert.ok(["role", "aria-current", "aria-hidden"].includes(name), `unexpected attribute ${name}`);
+      for (const name of Object.keys(node.attributes)) assert.ok(["role", "aria-current", "aria-hidden", "aria-sort", "aria-modal", "aria-label", "tabindex"].includes(name), `unexpected attribute ${name}`);
       assert.equal(node.src, undefined);
       assert.equal(node.href, undefined);
       assert.equal(node.onerror, undefined);
