@@ -134,6 +134,19 @@ describe("colour rules", () => {
     }
   });
 
+  test("the ambiguous pill is a bone outline with a laser split glyph, so a dense table does not fill with laser outlines", () => {
+    const pill = rules.find(rule => rule.selector === ".pill-attention");
+    assert.match(pill.body, /border-color:\s*var\(--bone\)/);
+    const glyph = rules.find(rule => rule.selector === ".pill-attention::before");
+    assert.match(glyph.body, /content:\s*"\/"/);
+    assert.match(glyph.body, /color:\s*var\(--laser\)/);
+  });
+
+  test("text from documents is isolated in table cells, the drawer title and the ledger, so a reordering character cannot spread", () => {
+    const isolate = rules.find(rule => /unicode-bidi:\s*isolate/.test(rule.body));
+    for (const selector of ["table.rows td", ".drawer-title", ".ledger li", ".data"]) assert.ok(isolate.selector.includes(selector), selector);
+  });
+
   test("the faint text colour is decorative only: it is never a text colour", () => {
     assert.doesNotMatch(strip(styleCss), /(^|[;{\s])color:\s*var\(--text-faint\)/);
   });

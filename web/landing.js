@@ -44,7 +44,7 @@ function drawHud(fields, redaction) {
   const elapsed = performance.now() - start;
   document.getElementById("hud-engine").textContent = "catalog matcher";
   document.getElementById("hud-tokens").textContent = String(redaction.length);
-  document.getElementById("hud-elapsed").textContent = `${elapsed.toFixed(2)} ms`;
+  document.getElementById("hud-elapsed").textContent = elapsed < 1 ? "< 1 ms" : `${elapsed.toFixed(1)} ms`;
 }
 
 const plate = mountPlate(document, document.getElementById("plate-root"), {

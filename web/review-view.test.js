@@ -585,3 +585,32 @@ describe("checklist row C13: an item with 200 observations", () => {
     assert.equal(state.rows[0].opId, "op-199", "newest first");
   });
 });
+
+describe("hostile data in the table and the drawer under the Scanline theme", () => {
+  const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+  const texts = node => node.all().flatMap(n => [n._text, ...Object.values(n.attributes)]).filter(Boolean);
+
+  test("a reordering override, zero-width characters and a control character show as visible markers in every table cell, the drawer title and the ledger", () => {
+    const hostile = obs("op‮-1", { partNumber: "PSU-‮057-F4X0-USP", manufacturer: "ACME​‍﻿", revision: "B\u0000", id: "op‮-1" });
+    const { d } = desk({ observations: [hostile], decisions: [] });
+    const root = new FakeEl("div");
+    const redraw = () => renderDesk(fakeDoc, root, d.state, {}, urls());
+    redraw();
+    root.find(node => node.tagName === "tr" && /^row/.test(node.className))[0].click();
+    redraw();
+    const cells = root.find(node => node.tagName === "td").map(node => node.text());
+    assert.ok(cells.some(text => /PSU-⟨U\+202E⟩057-F4X0-USP/.test(text)), "the part number cell shows the override as a marker");
+    assert.ok(cells.some(text => /ACME⟨U\+200B⟩⟨U\+200D⟩⟨U\+FEFF⟩/.test(text)), "the manufacturer cell shows the zero-width characters");
+    const title = root.find(node => node.className === "drawer-title")[0].text();
+    assert.match(title, /⟨U\+202E⟩/);
+    for (const text of texts(root)) assert.ok(!HIDDEN.test(text), `a hidden character reached the page: ${JSON.stringify(text)}`);
+  });
+
+  test("markers are distinguishable from ordinary text: they are wrapped in angle brackets that no part number uses", () => {
+    const { d } = desk({ observations: [obs("op-1", { partNumber: "A‮B" })] });
+    const root = new FakeEl("div");
+    renderDesk(fakeDoc, root, d.state, {}, urls());
+    const cell = root.find(node => node.tagName === "td").map(node => node.text()).find(text => text.includes("U+202E"));
+    assert.match(cell, /^A⟨U\+202E⟩B$/);
+  });
+});

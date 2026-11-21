@@ -178,3 +178,5 @@ The label-plate theme (concrete, ink, highlighter, orange, oxblood) is replaced 
 - The "Decided" stamp is drawn in capitals by CSS, but its text stays "Decided" (a message string tests depend on), so it does not read "WITNESSED".
 - The ambiguous pill uses a "/" glyph for "split" because the Geist subset has no half-filled circle; the check glyph is drawn with borders because Geist has no check mark.
 - The hero's index chips and real candidate hover are P1.
+
+**Laser scarcity amendment (polish pass).** Measuring the laser-hue pixel share showed dense tables carrying many laser outlines, so the ambiguous pill is now a bone outline with a laser "/" glyph. Laser outlines remain only for Stale (hatched tape), Rejected (fill), the active row marker, focus rings, the stamp and the scan line. Enforced by `design-rules.test.js` "the ambiguous pill is a bone outline".

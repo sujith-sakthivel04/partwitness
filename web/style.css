@@ -105,7 +105,7 @@ nav#app-nav .chip-role { white-space: normal; color: var(--text-mute); }
 .chip.rejected { background: var(--laser); color: var(--bg); border-color: var(--laser); }
 .pill-done::before, .pill-matched::before, .chip-decided::before { content: ""; width: 0.55em; height: 0.3em; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-0.12em) rotate(-45deg); }
 .pill-neutral { border-style: dashed; border-color: var(--text-mute); background: transparent; }
-.pill-attention { border-color: var(--laser); background: transparent; }
+.pill-attention { border-color: var(--bone); background: transparent; }
 .pill-attention::before { content: "/"; color: var(--laser); font-weight: 700; }
 .pill-review { border-color: var(--amber); background: transparent; }
 .pill-review::before { content: "\25CF"; color: var(--amber); font-size: 0.7em; }
@@ -150,7 +150,8 @@ img { display: block; max-width: 100%; height: auto; }
 .tokens code::before { content: "["; }
 .tokens code::after { content: "]"; }
 .tokens .look { border-bottom: 1px solid var(--laser); }
-#token-resolve { min-height: 2.6em; max-width: none; }
+#token-resolve { max-width: none; }
+#token-resolve:empty { display: none; }
 .readiness { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s2); }
 #status, [role="status"].status { min-height: 2.6em; }
 .metrics { margin: 0 0 var(--s2); padding: var(--s2) 0; border-block: 1px solid var(--line-strong); }
@@ -159,7 +160,7 @@ dt { color: var(--text-mute); }
 dd { margin: 0; }
 
 /* ---- session panel, outbox list ---------------------------------------------------------------------------------- */
-.confirm { margin-top: var(--s8); padding-top: var(--s4); border-top: 1px solid var(--line-strong); }
+.confirm { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line-strong); }
 .session { margin-bottom: var(--s4); padding: var(--s3) var(--s4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--lit); }
 .session p { margin: 0 0 var(--s2); }
 .outbox { list-style: none; padding: 0; margin: var(--s4) 0 0; }
@@ -212,7 +213,7 @@ button.stamp:disabled { background: transparent; color: var(--text-mute); border
 .desk label.field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 
 /* text from documents is isolated, so one string cannot reorder its neighbours */
-.data, .desk button, .desk option, .outbox code, .desk select { unicode-bidi: isolate; }
+.data, .desk button, .desk option, .outbox code, .desk select, table.rows td, .drawer-title, .ledger li { unicode-bidi: isolate; }
 
 /* ---- narrow screens ----------------------------------------------------------------------------------------------- */
 @media (max-width: 900px) {
@@ -262,7 +263,7 @@ a.button:hover { background: var(--text); }
 .plate-line { position: relative; display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: center; margin: var(--s1) 0; }
 .plate-key { font: 500 0.75rem/1 var(--mono); color: var(--text-mute); }
 .plate-text { position: relative; isolation: isolate; width: fit-content; white-space: nowrap; font: 500 clamp(1.1rem, 2.4vw, 1.7rem)/1.5 var(--mono); letter-spacing: 0.04em; padding: 0 0.15em; }
-.plate-line.picked .plate-text::before { content: ""; position: absolute; inset: 12% 0; z-index: -1; background: var(--surface-3); border-bottom: 1px solid var(--text-mute); transform-origin: left center; }
+.plate-line.picked .plate-text::before { content: ""; position: absolute; inset: 12% 0; z-index: -1; background: var(--surface-3); transform-origin: left center; }
 .glyph { display: inline-block; }
 button.glyph {
   min-height: 0; min-width: 1.1em; padding: 0; margin: 0 0.03em; font: inherit; letter-spacing: 0; line-height: 1.2;
@@ -336,7 +337,15 @@ fieldset#choices label:has(input:checked) { background: var(--bone); color: var(
 #confirm-observation { min-height: 3.25rem; padding: 0.75rem 2rem; font-size: 1rem; }
 .confirm .actions { margin-top: var(--s4); }
 .file-control { grid-template-columns: minmax(0, 1fr); }
-.file-control input { width: 100%; min-width: 0; }
+.file-control input { width: 100%; min-width: 0; padding: 0.35rem; color: var(--text-mute); font-family: var(--mono); font-size: 0.85rem; }
+/* the file button: a hairline button inside the readout well */
+input[type="file"]::file-selector-button {
+  min-height: 2rem; margin-right: var(--s3); padding: 0 var(--s4); cursor: pointer; font: 550 0.875rem/1 var(--sans); color: var(--text);
+  background: transparent; border: 1px solid var(--line-strong); border-radius: var(--r-data);
+  transition: background-color var(--t-ui) var(--ease), border-color var(--t-ui) var(--ease);
+}
+input[type="file"]:hover::file-selector-button { background: var(--surface-3); border-color: var(--text-mute); }
+@media (pointer: coarse) { input[type="file"]::file-selector-button { min-height: 2.75rem; } }
 
 /* capture: the empty plate, and the three model steps in the order they are used */
 .image-stage .plate-empty { opacity: 0.7; padding: var(--s16) var(--s6); text-align: center; background: var(--surface-1); border: 1px dashed var(--line-strong); box-shadow: none; }
@@ -355,7 +364,7 @@ fieldset#choices label:has(input:checked) { background: var(--bone); color: var(
 .kpis { display: flex; flex-wrap: wrap; gap: var(--s10); margin: var(--s3) 0 var(--s4); }
 .kpi { display: flex; align-items: baseline; gap: var(--s2); }
 .kpi dt { font-weight: 500; color: var(--text-mute); }
-.kpi dd { margin: 0; font: 400 1.5rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+.kpi dd { margin: 0; font: 400 1.25rem/1 var(--mono); font-variant-numeric: tabular-nums; }
 
 table.rows { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 table.rows th, table.rows td { height: 2.25rem; padding: 0 var(--s3); text-align: left; white-space: nowrap; }
@@ -396,6 +405,10 @@ main h1 + p { margin-top: var(--s2); color: var(--text-mute); }
   .count { margin-left: 0; }
   .drawer { width: 100%; border-left: 0; }
   table.rows thead th { position: static; }
+}
+@media (max-width: 480px) {
+  .filterbar label.field { flex: 1 1 100%; }
+  .filterbar label.field select, .filterbar label.field input { flex: 1; width: 100%; }
 }
 
 /* ---- landing: the scroll story, the bento, the sample desk, the numbers, the close --------------------------------------- */
