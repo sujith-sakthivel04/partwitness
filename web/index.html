@@ -19,6 +19,11 @@
         <h1>Reads part labels on the device and flags look-alike characters</h1>
         <p class="lede">A person then confirms which catalog part the label really shows.</p>
 
+        <p class="cta">
+          <a class="button primary" id="try-demo" href="/capture.html#demo">Try the demo</a>
+          <a href="/review.html">Open the reviewer desk</a>
+        </p>
+
         <div class="stage" id="stage">
           <div class="plate-col">
             <div id="plate-root"></div>
@@ -44,10 +49,6 @@
           <div class="leaders" id="leaders" aria-hidden="true"></div>
         </div>
 
-        <p class="cta">
-          <a class="button primary" id="try-demo" href="/capture.html#demo">Try the demo</a>
-          <a href="/review.html">Open the reviewer desk</a>
-        </p>
 
 
         <section class="story" aria-labelledby="story-heading">
@@ -92,7 +93,7 @@
             </article>
             <article class="b-queue">
               <h3>A review queue</h3>
-              <p>Every observation waits as pending, stale or decided, and each state is written out in words.</p>
+              <p>Every observation waits as pending, stale (the item has changed since it was read) or decided, and each state is written out in words.</p>
               <p class="mini" aria-hidden="true"><span class="pill pill-neutral">Pending</span> <span class="pill pill-flagged">Stale</span> <span class="pill pill-done">Decided</span></p>
             </article>
           </div>
@@ -107,9 +108,9 @@
         <section class="proof" aria-labelledby="proof-heading">
           <h2 id="proof-heading" class="sr-only">In numbers</h2>
           <dl class="proof-strip">
-            <div><dt>groups of look-alike characters watched</dt><dd id="proof-groups">0</dd></div>
-            <div><dt>characters that can be mistaken for another</dt><dd id="proof-chars">0</dd></div>
-            <div><dt>catalog parts in this demo</dt><dd id="proof-parts">0</dd></div>
+            <div><dt>groups of look-alike characters watched</dt><dd id="proof-groups">–</dd></div>
+            <div><dt>characters that can be mistaken for another</dt><dd id="proof-chars">–</dd></div>
+            <div><dt>catalog parts in this demo</dt><dd id="proof-parts">–</dd></div>
           </dl>
         </section>
 
