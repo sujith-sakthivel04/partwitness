@@ -45,7 +45,8 @@
   /* motion: 120 to 180 ms for the interface, one longer sweep on the hero */
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --t-ui: 160ms;
-  --measure: 64ch;
+  --t-fast: 140ms;
+  --measure: 54ch;
   --bar: 2.75rem;
   color-scheme: dark;
 }

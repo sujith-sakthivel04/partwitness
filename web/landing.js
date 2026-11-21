@@ -67,12 +67,14 @@ const plateRoot = document.getElementById("plate-root");
 const MAX_TILT = 8;
 plateRoot.addEventListener("pointermove", event => {
   if (event.pointerType === "touch" || reduced?.matches) return;
-  const box = plateRoot.getBoundingClientRect();
+  const box = plateRoot.parentElement.getBoundingClientRect(); // the parent does not tilt, so the reading cannot feed back
   const x = (event.clientX - box.left) / box.width - 0.5;
   const y = (event.clientY - box.top) / box.height - 0.5;
   plateRoot.style.transform = `perspective(900px) rotateX(${(-y * 2 * MAX_TILT).toFixed(2)}deg) rotateY(${(x * 2 * MAX_TILT).toFixed(2)}deg)`;
 });
-plateRoot.addEventListener("pointerleave", () => { plateRoot.style.transform = ""; });
+const settle = () => { plateRoot.style.transform = ""; };
+plateRoot.addEventListener("pointerleave", settle);
+plateRoot.addEventListener("pointercancel", settle);
 
 // ---- the scroll story -----------------------------------------------------------------------------------
 const scene = document.getElementById("story-scene");

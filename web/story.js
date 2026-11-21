@@ -11,7 +11,7 @@ export function stepAt(rects, viewport) {
 }
 
 export function mountStory(scene, steps) {
-  const set = step => scene.setAttribute("data-step", String(step));
+  const set = step => { if (scene.getAttribute("data-step") !== String(step)) scene.setAttribute("data-step", String(step)); };
   set(1);
   let frame = 0;
   const update = () => {

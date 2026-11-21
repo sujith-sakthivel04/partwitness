@@ -32,23 +32,18 @@
 
           <div class="viewfinder brackets" id="stage">
             <i class="bk bk-tl"></i><i class="bk bk-tr"></i><i class="bk bk-bl"></i><i class="bk bk-br"></i>
-            <div class="frame"><div class="photo-wide" role="img" aria-label="A worn part label, as photographed"></div></div>
-            <div class="plate-col">
+            <div class="frame"><span class="tag">As photographed</span><div class="photo-wide" role="img" aria-label="A worn part label, as photographed"></div></div>
+            <div class="plate-col"><span class="tag tag-read">As read, on the device</span>
               <div id="plate-root"></div>
               <p class="hud" id="plate-hud" role="status" aria-label="Readout for the plate"><span>engine <b id="hud-engine">–</b></span><span>tokens <b id="hud-tokens">–</b></span><span>elapsed <b id="hud-elapsed">–</b></span></p>
               <div class="actions plate-controls">
                 <button id="plate-replay" type="button">Replay</button>
                 <button id="plate-sample" type="button">Try another label</button>
               </div>
+              <p class="small">Press an underlined character to see what else it could be. The photo never leaves the device.</p>
             </div>
           </div>
         </section>
-
-        <ol class="notes" id="notes">
-          <li class="note"><span class="note-n">1</span><p>The device reads the label. The photo never leaves it.</p></li>
-          <li class="note"><span class="note-n">2</span><p>Characters that can be mistaken for each other are underlined. Press one to see what else it could be.</p></li>
-          <li class="note"><span class="note-n">3</span><p>A person confirms the part. The model only proposes.</p></li>
-        </ol>
 
         <section class="story" aria-labelledby="story-heading">
           <h2 id="story-heading">From a label to a witnessed record</h2>
@@ -69,7 +64,7 @@
         </section>
 
         <section class="bento-section" aria-labelledby="bento-heading">
-          <h2 id="bento-heading">Three checks, shown from the product's own code</h2>
+          <h2 id="bento-heading">Three ways a label goes wrong</h2>
           <div class="bento">
             <article class="b-near">
               <h3>A near miss is not a match</h3>
@@ -99,9 +94,9 @@
         <section class="proof" aria-labelledby="proof-heading">
           <h2 id="proof-heading" class="sr-only">In numbers</h2>
           <dl class="proof-strip">
-            <div><dt>groups of look-alike characters watched</dt><dd id="proof-groups">–</dd></div>
-            <div><dt>characters that can be mistaken for another</dt><dd id="proof-chars">–</dd></div>
-            <div><dt>catalog parts in this demo</dt><dd id="proof-parts">–</dd></div>
+            <div><dt>look-alike groups</dt><dd id="proof-groups">–</dd></div>
+            <div><dt>look-alike characters</dt><dd id="proof-chars">–</dd></div>
+            <div><dt>catalog parts</dt><dd id="proof-parts">–</dd></div>
           </dl>
         </section>
 
