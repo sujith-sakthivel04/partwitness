@@ -204,14 +204,14 @@ export function buildWorkbench({ doc, state, view, redraw, cards, leading, open,
     nodes.push(table);
   }
 
-  // Drawer: all cards are built (so every control stays in the document); only the open one is shown.
+  // Inline evidence panel: all cards are built; only the selected observation is shown.
   const layer = el(doc, "div", null, view.openOpId ? "drawer-layer" : "drawer-layer closed");
   layer.hidden = !view.openOpId;
   const scrim = el(doc, "div", null, view.fresh ? "scrim fresh" : "scrim");
   scrim.addEventListener("click", () => close());
   const drawer = el(doc, "div", null, view.fresh ? "drawer fresh" : "drawer");
   drawer.setAttribute("role", "dialog");
-  drawer.setAttribute("aria-modal", "true");
+  drawer.setAttribute("aria-modal", "false");
   drawer.setAttribute("aria-label", "Observation details");
   const top = el(doc, "div", null, "drawer-top");
   const openItem = view.openOpId ? rows.find(row => row.opId === view.openOpId) : null;

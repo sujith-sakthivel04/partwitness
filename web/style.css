@@ -1,6 +1,5 @@
-/* PartWitness, "Scanline" theme. Every colour, font and space comes from tokens.css; nothing here
-   may hold a colour literal (design-rules.test.js enforces that). Laser red is scarce: it is the scan
-   line, the focus ring, the active marker, the stamp and the alert states, and little else. */
+/* Shared frontend styles. Colors, typography and spacing come from tokens.css.
+   The evidence workbench presentation below retains the existing workflow selectors. */
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -37,7 +36,7 @@ nav#app-nav a[aria-current="page"]::after { content: ""; position: absolute; lef
   background: var(--surface-2);
 }
 @supports (backdrop-filter: blur(12px)) {
-  .landing .rail { background: var(--scrim); backdrop-filter: blur(12px); }
+  .landing .rail { background: var(--bg); }
 }
 .landing nav#app-nav .chip-role, .landing .tape { display: none; }
 .landing nav#app-nav { justify-content: flex-end; }

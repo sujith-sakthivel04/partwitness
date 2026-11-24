@@ -386,12 +386,12 @@ describe("reviewer desk table and drawer", () => {
     assert.equal(rowsOf(root).every(tr => tr.className === "row"), true);
   });
 
-  test("the drawer names itself as a modal dialog and the open row's controls are in it", () => {
+  test("the evidence panel names itself as a dialog that is not modal, and the open row's controls are in it", () => {
     const { root, redraw } = mount();
     rowsOf(root)[0].click();
     redraw();
     const drawer = root.find(node => node.attributes.role === "dialog")[0];
-    assert.equal(drawer.attributes["aria-modal"], "true");
+    assert.equal(drawer.attributes["aria-modal"], "false", "the review page now shows the evidence inline, beside the table");
     assert.match(drawer.className, /^drawer/);
     assert.equal(root.find(node => /^scrim/.test(node.className)).length, 1);
     assert.ok(buttons(drawer).some(b => b.textContent === "Close"));

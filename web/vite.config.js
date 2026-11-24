@@ -1,7 +1,9 @@
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  plugins: [tailwindcss()],
   server: {
     fs: {
       allow: [".", "../contracts"].map(path => fileURLToPath(new URL(path, import.meta.url))),

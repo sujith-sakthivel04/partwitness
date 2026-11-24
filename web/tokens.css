@@ -1,47 +1,67 @@
-/* PartWitness, "Scanline" theme. The single source of every colour, font, space and motion value.
-   style.css uses var(--...) only: no colour literal is allowed anywhere else (design-rules.test.js).
-   Mood: a quiet instrument in a dark room. One signal colour, the laser, and it is scarce.
-   No blue, purple or green anywhere, including gradients and shadows. See docs/design-plan.md, "Scanline theme". */
-
+/* PartWitness evidence workbench. Local fonts and shared presentation tokens. */
 @font-face { font-family: "Instrument Serif"; src: url("/fonts/instrument-serif-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Instrument Serif"; src: url("/fonts/instrument-serif-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
 @font-face { font-family: "Geist"; src: url("/fonts/geist-variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono-variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-
 :root {
-  /* colour: dark is the default theme */
-  --bg: #0c0b0a;
-  --surface-1: #141311;
-  --surface-2: #1b1a17;
-  --surface-3: #23211d;
-  --line: rgba(237, 231, 219, 0.1);
-  --line-strong: rgba(237, 231, 219, 0.18);
-  --text: #ede7db;
-  --text-mute: #a39d91;
-  --text-faint: #6f6a60;      /* decorative only: it fails AA as text, so it is never used as a text colour */
-  --laser: #ff3b30;
-  --laser-soft: rgba(255, 59, 48, 0.14);
-  --laser-glow: rgba(255, 59, 48, 0.55);
-  --amber: #f2b24a;
-  --bone: #ede7db;
-  --scrim: rgba(12, 11, 10, 0.72);
-
+  --bg: #0d1117;
+  --surface-1: #161b22;
+  --surface-2: #1c2128;
+  --surface-3: #21262d;
+  --line: rgba(232, 238, 242, 0.13);
+  --line-strong: rgba(232, 238, 242, 0.30);
+  --text: #E8EEF2;
+  --text-mute: #B7C4CE;
+  --text-faint: #60717E;
+  --laser: #F3BE68;
+  --laser-soft: rgba(243, 190, 104, 0.12);
+  --laser-glow: rgba(243, 190, 104, 0.26);
+  --amber: #F3BE68;
+  --bone: #E8EEF2;
+  --scrim: rgba(8, 15, 21, 0.72);
+  --error: #F4B2A6;
+  /* optical workbench: lens, lighting track, comparison feedback */
+  --lens-bezel: rgba(255, 255, 255, 0.25);
+  --lens-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --lens-cross: rgba(245, 158, 11, 0.4);
+  --lens-readout-bg: rgba(13, 17, 23, 0.78);
+  --track: rgba(0, 0, 0, 0.3);
+  --pill-active: #232b36;
+  --amber-wash: rgba(245, 158, 11, 0.16);
+  --amber-line: rgba(245, 158, 11, 0.45);
+  --confirm: #10b981;
+  --confirm-fill: #047857;
+  --on-confirm: #f0fdf4;
+  --flag-ink: #7a4a00;
+  --kbd-line: rgba(255, 255, 255, 0.15);
+  --kbd-bg: rgba(255, 255, 255, 0.05);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+  --evidence-bg: #E8EEF2;
+  --evidence-subtle: #DCE4EA;
+  --evidence-ink: #172029;
+  --evidence-muted-ink: #4D5E6B;
+  --evidence-rule: rgba(23, 32, 41, 0.18);
+  --evidence-rule-strong: rgba(23, 32, 41, 0.38);
+  --evidence-accent: #825512;
+  --evidence-tint: rgba(243, 190, 104, 0.26);
+  --tray-bg: #111A22;
+  --seam: #A5BCCB;
+  --canopy-falloff: linear-gradient(180deg, #101820 0, #1D2934 2rem, #24333F 5rem, #1D2934 100%);
+  --canopy-face: linear-gradient(180deg, #303D49, #1A252F);
+  --tray-falloff: linear-gradient(180deg, #101820, #172029);
   /* type: serif for one phrase per section, sans for the interface, mono for data and readouts */
   --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --sans: "Geist", system-ui, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-
   /* space: a 4px base */
   --s1: 0.25rem; --s2: 0.5rem; --s3: 0.75rem; --s4: 1rem; --s5: 1.25rem; --s6: 1.5rem; --s8: 2rem; --s10: 2.5rem; --s12: 3rem; --s16: 4rem; --s24: 6rem;
-
   /* shape and depth: lit edges, not blur */
   --r-data: 2px;
   --r-panel: 6px;
   --r-pill: 999px;
-  --lit: inset 0 1px 0 rgba(237, 231, 219, 0.06);
-  --well: inset 0 1px 3px rgba(0, 0, 0, 0.55);
-  --glow: 0 0 8px var(--laser-glow);
-
+  --lit: inset 0 1px 0 rgba(232, 238, 242, 0.08);
+  --well: inset 0 8px 24px rgba(0, 0, 0, 0.28);
+  --glow: none;
   /* motion: 120 to 180 ms for the interface, one longer sweep on the hero */
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --t-ui: 160ms;
@@ -49,4 +69,12 @@
   --measure: 54ch;
   --bar: 2.75rem;
   color-scheme: dark;
+}
+/* Pale evidence and receipt surfaces carry their own accessible ink palette. */
+.evidence-surface, .decision-receipt {
+  --text: var(--evidence-ink); --text-mute: var(--evidence-muted-ink);
+  --line: var(--evidence-rule); --line-strong: var(--evidence-rule-strong);
+  --surface-1: var(--evidence-bg); --surface-2: var(--evidence-subtle); --surface-3: var(--evidence-subtle);
+  --bg: var(--evidence-bg); --bone: var(--evidence-ink); --laser: var(--evidence-accent);
+  --laser-soft: var(--evidence-tint); color-scheme: light;
 }

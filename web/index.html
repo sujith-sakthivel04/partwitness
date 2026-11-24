@@ -1,120 +1,325 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="bg-obsidian">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PartWitness | Catch the character you could mistake</title>
-    <meta name="description" content="PartWitness reads part labels on the device and flags look-alike characters. A person confirms which catalog part the label really shows.">
+    <title>PartWitness | One character changes the part</title>
+    <meta name="description" content="Inspect the label, compare the reading, and confirm the catalog part. A precise evidence workbench for part labels.">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-    <link rel="preload" href="/fonts/geist-variable.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/tokens.css">
-    <link rel="stylesheet" href="/style.css">
+    <link rel="preload" href="/fonts/space-grotesk-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/home.css">
     <script type="module" src="/landing.js"></script>
+    <script type="module" src="/inspect-ui.js"></script>
+    <script type="module" src="/ambient-rig.js"></script>
+    <script type="module" src="/kinetic-ui.js"></script>
+    <script type="module" src="/specimen-lab.js"></script>
+    <script type="module" src="/rake-ui.js"></script>
+    <script type="module" src="/optical-pipeline.js"></script>
+    <script type="module" src="/header-ui.js"></script>
   </head>
-  <body class="landing">
-    <div class="progress" aria-hidden="true"><span id="scroll-progress"></span></div>
-    <div class="shell">
-      <header class="rail">
-        <a class="wordmark" href="/">PartWitness</a>
-        <nav id="app-nav" aria-label="Main"></nav>
-      </header>
-      <main>
-        <section class="hero" aria-labelledby="hero-heading">
-          <div class="hero-copy">
-            <h1 id="hero-heading">Reads part labels on the device and flags <em>look-alike</em> characters</h1>
-            <p class="lede">A person then confirms which catalog part the label really shows.</p>
-            <p class="cta">
-              <a class="button primary" id="try-demo" href="/capture.html#demo">Try the demo</a>
-              <a href="/review.html">Open the reviewer desk</a>
-            </p>
+  <body class="landing min-h-screen font-sans text-zinc-100 antialiased">
+    <!-- Layer 1: brushed titanium grain and circuit traces, drifting with the scroll -->
+    <svg class="bg-metal" id="bg-metal" aria-hidden="true" focusable="false" viewBox="0 0 1600 1300" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <filter id="brushed" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.003 0.85" numOctaves="2" seed="7"/>
+          <feColorMatrix type="matrix" values="0 0 0 0 0.78  0 0 0 0 0.81  0 0 0 0 0.86  0 0 0 1.25 -0.3"/>
+        </filter>
+        <pattern id="pcb" width="240" height="240" patternUnits="userSpaceOnUse">
+          <g fill="none" stroke="#aab4c2" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M0 60H70L100 90H170"/>
+            <path d="M0 150H40L70 180H240"/>
+            <path d="M120 0V50L150 80V130L190 170V240"/>
+            <path d="M170 90H240"/>
+            <path d="M20 0V30L40 50"/>
+          </g>
+          <g fill="none" stroke="#aab4c2" stroke-width="1.2">
+            <circle cx="70" cy="60" r="3.5"/><circle cx="170" cy="90" r="3.5"/><circle cx="40" cy="150" r="3.5"/><circle cx="190" cy="170" r="3.5"/>
+            <rect x="112" y="40" width="16" height="10"/><rect x="14" y="26" width="12" height="8"/>
+          </g>
+        </pattern>
+      </defs>
+      <rect width="1600" height="1300" filter="url(#brushed)"/>
+      <rect width="1600" height="1300" fill="url(#pcb)" opacity="0.9"/>
+    </svg>
+    <!-- the edge-detection filter used by the optical pipeline's second phase -->
+    <svg class="absolute size-0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="edge-detect" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feColorMatrix type="saturate" values="0"/>
+          <feConvolveMatrix order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" divisor="1" bias="0" preserveAlpha="true"/>
+          <feColorMatrix type="matrix" values="3.4 0 0 0 0  1.5 0 0 0 0  0.1 0 0 0 0  0 0 0 1 0"/>
+        </filter>
+      </defs>
+    </svg>
+    <canvas id="ambient-rig" class="pointer-events-none fixed inset-0 z-0 h-full w-full" aria-hidden="true"></canvas>
+    <a class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-black" href="#main">Skip to workbench</a>
+
+    <header class="site-header sticky top-0 z-50 h-[72px] border-b border-white/10 bg-[#09090b]/85 backdrop-blur-xl" id="site-header">
+      <div class="mx-auto grid h-full max-w-[1600px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:gap-5 lg:px-8">
+        <a class="brand" href="/" aria-label="PartWitness home">
+          <svg class="reticle" id="brand-reticle" width="34" height="34" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <circle cx="20" cy="20" r="18" stroke="#f5f2eb" stroke-opacity="0.35" stroke-width="1"/>
+            <circle cx="20" cy="20" r="13" stroke="#ff4d00" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <g class="reticle-cross" id="reticle-cross" stroke="#f5f2eb" stroke-width="1.5" stroke-linecap="round"><path d="M20 4v9M20 27v9M4 20h9M27 20h9"/><circle cx="20" cy="20" r="2.2" fill="#ff4d00" stroke="none"/></g>
+          </svg>
+          <span class="brand-text"><span class="brand-name">PartWitness</span><span class="brand-tag">OPTICAL METROLOGY // LOCAL</span></span>
+        </a>
+        <div class="dock-wrap">
+          <nav class="pill-nav dock" id="dock" aria-label="Main">
+            <span class="dock-glider" id="dock-glider" aria-hidden="true"></span>
+            <a href="/" aria-current="page">Overview</a>
+            <div id="app-nav"></div>
+          </nav>
+        </div>
+        <div class="telemetry-capsule" aria-label="Live optical telemetry">
+          <span class="coords" id="cursor-coords" aria-hidden="true">X:0000 Y:0000</span>
+          <span class="status" role="status" aria-label="Local matcher status"><span class="status-dot" id="engine-dot" aria-hidden="true"></span><span id="engine-pill-text">LOCAL MATCHER STARTING</span></span>
+        </div>
+      </div>
+      <span class="laser-progress" id="laser-progress" aria-hidden="true"></span>
+    </header>
+
+    <main id="main" class="relative z-10 mx-auto grid max-w-[1600px] gap-5 px-5 pb-2 pt-3 lg:grid-cols-[38fr_62fr] lg:gap-8 lg:px-8">
+
+      <!-- Left column: the pitch and the way in -->
+      <section class="flex flex-col justify-center gap-5 lg:py-4" aria-labelledby="hero-heading">
+        <h1 id="hero-heading" class="max-w-[13ch] font-display text-[44px] font-bold leading-[1.05] tracking-tight text-white xl:text-[52px]">One character changes the part.</h1>
+        <p class="max-w-[44ch] text-[15px] leading-relaxed text-zinc-400">Connect the label, its reading and the catalog. The device reads the text, look-alike characters are flagged from the catalog, and a person confirms which part the label really shows.</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <button id="try-sample" class="btn-primary" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
+            Try Interactive Sample
+          </button>
+          <a class="btn-glass btn-secondary" href="/capture.html">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>
+            Upload Your Own Label
+          </a>
+        </div>
+        <a class="w-fit text-[13px] text-muted underline decoration-white/20 underline-offset-4 hover:text-zinc-300" id="try-demo" href="/capture.html#demo">Inspect a sample in Capture</a>
+
+        <ol class="stepper mt-2 max-w-[34rem]" aria-label="Sample inspection steps">
+          <li data-step="original" data-state="active"><button type="button" data-beat-button="original" aria-pressed="true"><span class="idx">01</span><span class="name">Source</span></button></li>
+          <li data-step="inspect" data-state="todo"><button type="button" data-beat-button="inspect" aria-pressed="false"><span class="idx">02</span><span class="name">Optical Inspect</span></button></li>
+          <li data-step="compare" data-state="todo"><button type="button" data-beat-button="compare" aria-pressed="false"><span class="idx">03</span><span class="name">Catalog Match</span></button></li>
+        </ol>
+      </section>
+
+      <!-- Right column: the inspection stage and its deck -->
+      <section class="min-w-0" aria-label="Interactive sample inspection">
+        <div class="sample-workbench" id="sample-workbench" data-beat="original" data-compare="none">
+          <div class="panel spot p-3.5 sm:p-4" id="viewport-card">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <span class="label-mono">Source evidence</span>
+              <span class="font-mono text-[11px] text-zinc-400" id="scene-status" role="status">Original label</span>
+              <span class="font-mono text-[11px] text-safety" id="specimen-context" role="status" hidden></span>
+            </div>
+            <div class="rake" role="group" aria-label="Raking light"><button type="button" id="rake-toggle" aria-pressed="false"><span>Raking Light:</span> <span id="rake-angle">0</span>&deg;</button><input id="rake-elevation" type="range" min="0" max="45" step="1" value="0" aria-label="Raking light angle in degrees, 0 is flat light"></div>
+            <div class="seg" role="group" aria-label="Lighting mode"><button type="button" data-light="original" aria-pressed="true">Natural</button><button type="button" data-light="contrast" aria-pressed="false">High-Contrast</button><button type="button" data-light="invert" aria-pressed="false">X-Ray Invert</button></div>
           </div>
 
-          <div class="viewfinder brackets" id="stage">
-            <i class="bk bk-tl"></i><i class="bk bk-tr"></i><i class="bk bk-bl"></i><i class="bk bk-br"></i>
-            <div class="frame"><span class="tag">As photographed</span><div class="photo-wide" role="img" aria-label="A worn part label, as photographed"></div></div>
-            <div class="plate-col"><span class="tag tag-read">As read, on the device</span>
-              <div id="plate-root"></div>
-              <p class="hud" id="plate-hud" role="status" aria-label="Readout for the plate"><span>engine <b id="hud-engine">–</b></span><span>tokens <b id="hud-tokens">–</b></span><span>elapsed <b id="hud-elapsed">–</b></span></p>
-              <div class="actions plate-controls">
-                <button id="plate-replay" type="button">Replay</button>
-                <button id="plate-sample" type="button">Try another label</button>
+          <div class="sample-original" data-light="original">
+            <div class="bezel">
+              <span class="reg reg-tl"></span><span class="reg reg-tr"></span><span class="reg reg-bl"></span><span class="reg reg-br"></span>
+              <div class="ivory-stage">
+                <div class="scan-beam" id="scan-beam" aria-hidden="true"></div>
+                <div class="sample-photo">
+                  <img src="/fixtures/worn.png" width="880" height="400" alt="Sample ACME label: part PSU-0X4F-750, scratched revision B" fetchpriority="high">
+                  <canvas class="rake-canvas" id="rake-canvas" aria-hidden="true"></canvas>
+                  <button class="sample-hotspot" id="sample-hotspot" type="button" aria-label="Inspect the disputed revision B on the sample label" aria-pressed="false"><span class="sr-only">Revision B</span></button>
+                  <div class="loupe" id="sample-loupe" aria-hidden="true"><img src="/fixtures/worn.png" width="880" height="400" alt=""><canvas class="loupe-rake" id="loupe-rake"></canvas><span class="loupe-glass"></span><span class="loupe-cross"></span><span class="loupe-readout" id="loupe-readout">X: 000px Y: 000px</span></div>
+                </div>
               </div>
-              <p class="small">Press an underlined character to see what else it could be. The photo never leaves the device.</p>
+            </div>
+            <p class="mt-2 font-mono text-[11px] text-muted"><span id="specimen-kind">Real label: scratch bisecting the left spine of the B</span>. Hover to magnify. Select the disputed mark or its OCR token to link the evidence.</p>
+          </div>
+
+          </div>
+
+          <div class="mt-3 grid gap-3 md:grid-cols-3">
+            <!-- 1. OCR extraction -->
+            <section class="panel spot tilt deck-card" aria-labelledby="ocr-heading">
+              <h2 id="ocr-heading">OCR extraction <span class="ml-1 font-mono text-[10px] font-normal text-muted">sample text</span></h2>
+              <dl class="m-0">
+                <div class="ocr-row"><dt>PART</dt><dd id="sample-part"></dd></div>
+                <div class="ocr-row"><dt id="sample-field">REV</dt><dd class="flex flex-wrap items-center gap-2"><button id="sample-token" type="button" data-value="B" aria-pressed="false" aria-label="Inspect OCR sample revision B">B</button><span class="conf-pill" id="sample-confidence" title="Sample confidence figure, not measured from this image"></span></dd></div>
+                <div class="ocr-row"><dt>SER</dt><dd id="sample-serial"></dd></div>
+                <div class="ocr-row"><dt>MAKE</dt><dd id="sample-make"></dd></div>
+              </dl>
+            </section>
+
+            <!-- 2. Revision decision -->
+            <section class="panel spot tilt deck-card" aria-labelledby="revision-heading">
+              <h2 id="revision-heading">Revision decision</h2>
+              <button class="sample-magnifier" id="sample-magnifier" type="button" aria-label="Inspect the enlarged revision B" aria-pressed="false"><img src="/fixtures/worn.png" width="880" height="400" alt="" aria-hidden="true"><span class="macro-grid" aria-hidden="true"></span><span class="macro-tag" aria-hidden="true"><span id="macro-zoom">2.5x</span> MACRO</span><span class="macro-glyph" id="macro-glyph" aria-hidden="true">B vs 8</span></button>
+              <div class="sample-choices" role="group" aria-label="Sample revision comparison"></div>
+              <p id="sample-selection" class="mt-1.5 font-mono text-[11px] leading-snug text-zinc-400" role="status">Neither selected. Check the evidence.</p>
+              <p class="ambiguity-label" id="ambiguity-label"></p>
+              <div class="ambiguity-track" aria-hidden="true"><span id="ambiguity-fill"></span></div>
+            </section>
+
+            <!-- 3. Catalog and receipt -->
+            <section class="panel spot tilt deck-card sample-receipt" aria-labelledby="catalog-heading">
+              <h2 id="catalog-heading">Catalog &amp; receipt</h2>
+              <p id="sample-match-count" class="m-0 font-mono text-[11px] text-amber-400"></p>
+              <ul id="sample-catalog" class="sample-catalog" aria-label="Catalog candidates"></ul>
+              <p class="m-0 mt-1 font-mono text-[11px] text-muted" id="catalog-note">Sample catalog. Notes are sample data.</p>
+              <div class="mt-3 min-h-[2.1rem]" id="receipt-pill-row" hidden><span class="receipt-stamp" id="receipt-pill"></span></div>
+              <p class="receipt-note"><span id="receipt-heading">No approval recorded</span>. A comparison is not an approval. This sample stays local.</p>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="pipeline relative z-10" id="optical-pipeline" aria-labelledby="pipeline-heading">
+      <div class="pipeline-track" id="pipeline-track">
+        <div class="pipeline-sticky">
+          <div class="pipeline-rail" aria-hidden="true"><span class="rail-fill" id="rail-fill"></span></div>
+          <div class="pipeline-grid mx-auto max-w-[1600px]">
+            <div class="pipeline-copy">
+              <h2 id="pipeline-heading" class="mt-2 max-w-[16ch] font-display text-[32px] font-bold leading-[1.08] tracking-tight text-white xl:text-[44px]">From raw pixels to a locked record.</h2>
+              <ol class="pipeline-steps" id="pipeline-steps">
+                <li data-phase="1"><span class="idx">01</span><div><h3>Raw macro acquisition</h3><p>The label as the sensor sees it, glare and all. Nothing is cleaned up yet.</p></div></li>
+                <li data-phase="2"><span class="idx">02</span><div><h3>Sub-pixel disambiguation</h3><p>Edges are isolated and the part number is boxed. The scratch across the revision is brought up close: is it a B or an 8?</p></div></li>
+                <li data-phase="3"><span class="idx">03</span><div><h3>Deterministic catalog lock</h3><p>The catalog answers, not a guess. Two parts fit, so a person decides, and what was seen is hashed.</p></div></li>
+              </ol>
+              <p class="pipeline-note" id="pipeline-note" role="status">Phase 1 of 3</p>
+            </div>
+
+            <div class="pipeline-stage-wrap">
+              <div class="pipeline-stage" id="pipeline-stage">
+                <div class="phase phase-1" data-phase-layer="1">
+                  <div class="phase-frame">
+                    <img class="phase-img" src="/fixtures/worn.png" width="880" height="400" alt="The sample label as captured, under harsh glare">
+                    <span class="glare" aria-hidden="true"></span>
+                  </div>
+                  <ul class="telemetry" aria-label="Illustrative sensor telemetry"><li>ISO 400</li><li>f/2.8</li><li>1/1000s</li></ul>
+                  <p class="phase-note">Sample data: illustrative sensor telemetry, not read from this image.</p>
+                </div>
+
+                <div class="phase phase-2" data-phase-layer="2">
+                  <div class="phase-frame">
+                    <img class="phase-img phase-edge" src="/fixtures/worn.png" width="880" height="400" alt="The sample label with its edges isolated">
+                    <svg class="callouts" viewBox="0 0 880 400" aria-hidden="true" focusable="false">
+                      <rect class="box" x="186" y="118" width="356" height="60" rx="4"/>
+                      <rect class="box box-b" x="208" y="204" width="48" height="58" rx="4"/>
+                      <path class="line" pathLength="1" d="M232 262 L232 330 L600 330"/>
+                      <path class="line" pathLength="1" d="M360 118 L360 70 L560 70"/>
+                    </svg>
+                  </div>
+                  <div class="contour">
+                    <div class="contour-lens" role="img" aria-label="Close-up of the scratched revision, B or 8"><img class="phase-edge" src="/fixtures/worn.png" width="880" height="400" alt=""></div>
+                    <p>B vs 8: the scratch crosses the lower part of the B</p>
+                  </div>
+                  <span class="tag-box" aria-hidden="true">PSU-0X4F-750</span>
+                </div>
+
+                <div class="phase phase-3" data-phase-layer="3">
+                  <div class="record">
+                    <p class="label-mono">Observation, as seen</p>
+                    <dl class="record-fields">
+                      <div><dt>MAKE</dt><dd id="pipe-make"></dd></div>
+                      <div><dt>PART</dt><dd id="pipe-part"></dd></div>
+                      <div><dt>REV (OCR)</dt><dd id="pipe-rev"></dd></div>
+                      <div><dt>MATCH</dt><dd id="pipe-match"></dd></div>
+                    </dl>
+                    <ul class="record-candidates" id="pipe-candidates" aria-label="Catalog candidates"></ul>
+                    <p class="record-hash"><span class="label-mono">SHA-256, first 16</span> <code id="pipe-hash">computing</code></p>
+                  </div>
+                  <div class="seal" id="pipe-seal" role="status"><span class="seal-main" id="pipe-seal-text">HASH PENDING</span><span class="seal-sub">ZERO GUESSWORK</span></div>
+                  <p class="phase-note">Sample record. The hash is computed in this page, over the fields shown.</p>
+                </div>
+              </div>
             </div>
           </div>
-        </section>
+        </div>
+      </div>
+    </section>
 
-        <section class="story" aria-labelledby="story-heading">
-          <h2 id="story-heading">From a label to a witnessed record</h2>
-          <div class="story-grid">
-            <div class="story-scene" id="story-scene" data-step="1" aria-hidden="true">
-              <div class="sc sc-label"><div class="photo"></div><p class="sc-caption">The label as photographed</p></div>
-              <div class="sc sc-read"><div class="zoom"></div><p class="sc-caption">Its Rev, at the pixels the reader gets</p></div>
-              <div class="sc sc-verify"><div class="zoom ringed"></div><p class="sc-pair data"><span class="look" id="story-pair-a"></span><span class="look" id="story-pair-b"></span></p><p class="sc-caption" id="story-status"></p></div>
-              <div class="sc sc-record"><p class="sc-ledger data" id="story-ledger"></p><p class="sc-stamp">Decided</p></div>
-            </div>
-            <ol class="story-steps" id="story-steps">
-              <li><h3>Capture</h3><p>A technician photographs the label. The photo stays on the device.</p></li>
-              <li><h3>Read</h3><p>The device reads the text. On a worn label a scratch can turn a B into something like an 8.</p></li>
-              <li><h3>Verify</h3><p>The doubtful character is ringed (B or 8) and the catalog is asked. Two parts fit, Rev B and Rev 8, so the device cannot choose.</p></li>
-              <li><h3>Witness</h3><p>A second person picks the catalog part. The decision is written once and never edited.</p></li>
-            </ol>
-          </div>
-        </section>
+    <section class="lab relative z-10" id="lab" aria-labelledby="lab-heading">
+      <div class="mx-auto max-w-[1600px] px-5 pb-10 pt-14 lg:px-8">
+        <h2 id="lab-heading" class="mt-2 max-w-[22ch] font-display text-[32px] font-bold leading-[1.1] tracking-tight text-white xl:text-[40px]">Four ways one character becomes another.</h2>
+        <p class="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-zinc-400">Drag the curtain on each specimen: raw worn ink on the left, optical high-contrast isolation on the right. The B and 8 specimen is a crop of the real sample label. The other three are drawn illustrations, marked as such.</p>
+        <div class="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" id="lab-grid">
 
-        <section class="bento-section" aria-labelledby="bento-heading">
-          <h2 id="bento-heading">Three ways a label goes wrong</h2>
-          <div class="bento">
-            <article class="b-near">
-              <h3>A near miss is not a match</h3>
-              <p>One character off, and the part is flagged for review, never accepted.</p>
-              <p class="artifact data" id="near-read"></p>
-              <p class="artifact-result" id="near-status"></p>
-            </article>
-            <article class="b-stale">
-              <h3>Old reads are called out</h3>
-              <p>If the item changed after the label was read, approving takes a second, explicit step.</p>
-              <p class="artifact"><span class="chip chip-stale" id="stale-chip"></span></p>
-            </article>
-            <article class="b-queue">
-              <h3>The queue says how many are open</h3>
-              <p>The queue counts what is still open and what is decided, each in words.</p>
-              <p class="artifact" id="queue-pills"></p>
+          <div class="specimen-wrap">
+            <article class="specimen panel spot" data-pair="B8" data-title="Scratch occlusion" data-real="true">
+              <header class="specimen-head"><h3><span class="font-mono">B</span> vs <span class="font-mono">8</span></h3><span class="badge badge-real">Real label crop</span></header>
+              <p class="specimen-kind">Scratch occlusion</p>
+              <div class="curtain" data-curtain>
+                <div class="curtain-layer curtain-raw"><img src="/fixtures/worn.png" width="880" height="400" alt="" class="sx-img"></div>
+                <div class="curtain-layer curtain-iso"><img src="/fixtures/worn.png" width="880" height="400" alt="" class="sx-img sx-iso"></div>
+                <span class="curtain-tag curtain-tag-left" aria-hidden="true">Raw ink</span><span class="curtain-tag curtain-tag-right" aria-hidden="true">Isolated</span>
+                <button type="button" class="curtain-handle" role="slider" aria-label="Reveal optical isolation, B versus 8" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></button>
+              </div>
+              <button type="button" class="tool-btn specimen-open" data-open="B8">Load into Workbench &uarr;</button>
             </article>
           </div>
-        </section>
 
-        <section class="preview-section" aria-labelledby="preview-heading">
-          <h2 id="preview-heading">The reviewer desk</h2>
-          <p class="small">Sample data. Approvals here are not saved and go nowhere. The matching is the real matcher.</p>
-          <div id="sample-desk" class="desk"></div>
-        </section>
+          <div class="specimen-wrap">
+            <article class="specimen panel spot" data-pair="0O" data-title="Stamped serial" data-real="false">
+              <header class="specimen-head"><h3><span class="font-mono">0</span> vs <span class="font-mono">O</span></h3><span class="badge">Illustration</span></header>
+              <p class="specimen-kind">Stamped serial</p>
+              <div class="curtain" data-curtain>
+                <div class="curtain-layer curtain-raw sx-stamped"><span class="gl">0</span><span class="gl">O</span></div>
+                <div class="curtain-layer curtain-iso sx-clean"><span class="gl">0</span><span class="gl">O</span></div>
+                <span class="curtain-tag curtain-tag-left" aria-hidden="true">Raw ink</span><span class="curtain-tag curtain-tag-right" aria-hidden="true">Isolated</span>
+                <button type="button" class="curtain-handle" role="slider" aria-label="Reveal optical isolation, zero versus letter O" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></button>
+              </div>
+              <button type="button" class="tool-btn specimen-open" data-open="0O">Load into Workbench &uarr;</button>
+            </article>
+          </div>
 
-        <section class="proof" aria-labelledby="proof-heading">
-          <h2 id="proof-heading" class="sr-only">In numbers</h2>
-          <dl class="proof-strip">
-            <div><dt>look-alike groups</dt><dd id="proof-groups">–</dd></div>
-            <div><dt>look-alike characters</dt><dd id="proof-chars">–</dd></div>
-            <div><dt>catalog parts</dt><dd id="proof-parts">–</dd></div>
-          </dl>
-        </section>
+          <div class="specimen-wrap">
+            <article class="specimen panel spot" data-pair="1I" data-title="Laser etch" data-real="false">
+              <header class="specimen-head"><h3><span class="font-mono">1</span> vs <span class="font-mono">I</span></h3><span class="badge">Illustration</span></header>
+              <p class="specimen-kind">Laser etch</p>
+              <div class="curtain" data-curtain>
+                <div class="curtain-layer curtain-raw sx-etch"><span class="gl">1</span><span class="gl">I</span></div>
+                <div class="curtain-layer curtain-iso sx-clean"><span class="gl">1</span><span class="gl">I</span></div>
+                <span class="curtain-tag curtain-tag-left" aria-hidden="true">Raw ink</span><span class="curtain-tag curtain-tag-right" aria-hidden="true">Isolated</span>
+                <button type="button" class="curtain-handle" role="slider" aria-label="Reveal optical isolation, one versus letter I" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></button>
+              </div>
+              <button type="button" class="tool-btn specimen-open" data-open="1I">Load into Workbench &uarr;</button>
+            </article>
+          </div>
 
-        <section class="leave" aria-labelledby="leave-heading">
-          <h2 id="leave-heading">What leaves the device</h2>
-          <p>Only text that looks like a catalog part can go to a cloud model, and only after you confirm. Serial numbers never leave. The label image stays on the device unless you tick Share crop for reviewers.</p>
-          <button id="leave-toggle" type="button" aria-pressed="false">Show what leaves the device</button>
-          <ul class="leave-list" id="leave-list" hidden aria-label="Tokens from the plate"></ul>
-        </section>
+          <div class="specimen-wrap">
+            <article class="specimen panel spot" data-pair="5S" data-title="Worn silkscreen" data-real="false">
+              <header class="specimen-head"><h3><span class="font-mono">5</span> vs <span class="font-mono">S</span></h3><span class="badge">Illustration</span></header>
+              <p class="specimen-kind">Worn silkscreen</p>
+              <div class="curtain" data-curtain>
+                <div class="curtain-layer curtain-raw sx-silk"><span class="gl">5</span><span class="gl">S</span></div>
+                <div class="curtain-layer curtain-iso sx-clean"><span class="gl">5</span><span class="gl">S</span></div>
+                <span class="curtain-tag curtain-tag-left" aria-hidden="true">Raw ink</span><span class="curtain-tag curtain-tag-right" aria-hidden="true">Isolated</span>
+                <button type="button" class="curtain-handle" role="slider" aria-label="Reveal optical isolation, five versus letter S" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></button>
+              </div>
+              <button type="button" class="tool-btn specimen-open" data-open="5S">Load into Workbench &uarr;</button>
+            </article>
+          </div>
 
+        </div>
+      </div>
+    </section>
 
-        <section class="closing" aria-labelledby="closing-heading">
-          <h2 id="closing-heading">The plate above is live.</h2>
-          <p>Press a ringed character and watch the catalog answer. <a href="#plate-root" id="to-plate">Go to the plate</a></p>
-        </section>
-
-        <p class="small">Checking that the model really runs on this device? Open the <a href="/proof.html">Chrome runtime proof</a>.</p>
-      </main>
+    <div class="relative z-10 mx-auto max-w-[1600px] px-5 lg:px-8">
+      <details class="sample-tools border-t border-white/10">
+        <summary class="flex min-h-9 cursor-pointer items-center text-sm font-medium text-zinc-300 hover:text-white">Explore other look-alike characters</summary>
+        <p class="mt-2 text-[13px] text-muted">Local text demonstration. The image above remains the original PSU sample.</p>
+        <div class="mt-3 max-w-xl" id="plate-root"></div>
+        <div class="mt-3 flex flex-wrap gap-2"><button class="tool-btn" id="plate-replay" type="button">Replay</button><button class="tool-btn" id="plate-sample" type="button">Try another label</button><button class="tool-btn" id="leave-toggle" type="button" aria-pressed="false">Show what leaves the device</button></div>
+        <ul id="leave-list" class="leave-list" hidden aria-label="Tokens from the text demonstration"></ul>
+      </details>
+      <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-2 font-mono text-[11px] text-muted">
+        <p class="m-0">Part label evidence, with a person in the loop. Local sample inspection: no observation or approval is saved.</p>
+        <a class="text-zinc-400 underline decoration-white/20 underline-offset-4 hover:text-white" href="/proof.html">Chrome runtime proof</a>
+      </footer>
     </div>
+    <!-- Layer 3: film grain and an edge vignette -->
+    <div class="grain" id="grain" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
   </body>
 </html>

@@ -84,7 +84,7 @@ function card(doc, row, state, handlers, urls) {
     group.append(el(doc, "dt", label), el(doc, "dd", show(value, 120) || "—", "data"));
     fields.append(group);
   }
-  observed.append(fields);
+  observed.append(el(doc, "h4", "OCR read"), fields);
   observed.append(el(doc, "p", row.own ? "Captured by you." : "Captured by another user.", "small"));
   if (row.catalogChanged) observed.append(el(doc, "p", "Read against an older catalog version.", "small"));
   if (row.decision) {
@@ -113,7 +113,7 @@ function card(doc, row, state, handlers, urls) {
     image.src = urls.create(row.crop.bytes);
     crop.append(image);
   }
-  observed.append(crop);
+  observed.append(el(doc, "h4", "Original evidence"), crop);
 
   // Candidates, or the full catalog when there are none.
   if (row.status === "pending") {
@@ -123,7 +123,7 @@ function card(doc, row, state, handlers, urls) {
       item.append(el(doc, "span", partText(part), "data"), compareBlock(doc, row, part), approveButton(doc, row, part, handlers));
       list.append(item);
     }
-    if (row.candidates.length) proposals.append(el(doc, "h4", "Candidate parts"), list);
+    if (row.candidates.length) proposals.append(el(doc, "h4", "Candidate parts"), el(doc, "p", `${row.candidates.length} possible ${row.candidates.length === 1 ? "match" : "matches"}`, "match-count"), list);
     else proposals.append(el(doc, "p", "No catalog candidate matches this read.", "small"));
     if (!row.candidates.length && state.parts.length) {
       const details = el(doc, "details");
@@ -142,6 +142,9 @@ function card(doc, row, state, handlers, urls) {
   // The reason the actions are off, always visible. Never a silently dead button.
   if (row.status === "pending" && row.disabledReason) proposals.append(el(doc, "p", row.disabledReason, "reason"));
 
+  // Keep the stale warning beside the approval controls as well as in the observation header.
+  if (row.stale && row.status === "pending") proposals.append(el(doc, "p", staleMessage(row.observation.baseRevision, state.item?.revision), "stale-warning"));
+
   // A stale observation needs a second explicit step.
   if (row.confirming) {
     const confirm = el(doc, "div", null, "confirm");
@@ -153,7 +156,7 @@ function card(doc, row, state, handlers, urls) {
     proposals.append(confirm);
   }
 
-  const status = el(doc, "p", null, "result");
+  const status = el(doc, "div", null, "result");
   status.setAttribute("role", "status");
   if (row.result) {
     status.textContent = row.result.kind === "approved"
@@ -161,6 +164,30 @@ function card(doc, row, state, handlers, urls) {
       : row.result.message;
   }
   article.append(status);
+  // Receipt presentation uses only a confirmed decision or successful approval response.
+  const receipt = el(doc, "div", null, "decision-receipt");
+  receipt.append(el(doc, "p", "Decision record", "eyebrow"), el(doc, "h4", "Decision receipt"));
+  if (row.decision) {
+    receipt.append(el(doc, "p", "Approved", "receipt-status"));
+    const confirmed = state.parts.find(entry => entry.id === row.decision.decidedPartId);
+    const record = el(doc, "dl");
+    const values = [["Part", confirmed ? partText(confirmed) : "Catalog part unavailable"],
+      ["Item revision", `${show(row.decision.fromRevision, 12)} to ${show(row.decision.toRevision, 12)}`]];
+    if (row.decision.id) values.push(["Decision ID", show(row.decision.id, 80)]);
+    for (const [name, value] of values) {
+      const line = el(doc, "div");
+      line.append(el(doc, "dt", name), el(doc, "dd", value, "data"));
+      record.append(line);
+    }
+    receipt.append(record, el(doc, "p", row.decision.actorUid === row.currentUid ? "Confirmed by you." : "Confirmed by another reviewer.", "receipt-footnote"));
+  } else if (row.result?.kind === "approved") {
+    receipt.append(el(doc, "p", row.result.message, "receipt-status"));
+    if (row.result.decisionId) receipt.append(el(doc, "p", `Decision ${show(row.result.decisionId, 80)}`, "data"));
+  } else {
+    receipt.append(el(doc, "p", "Awaiting approval", "receipt-status"),
+      el(doc, "p", "A candidate is not a confirmed decision.", "receipt-footnote"));
+  }
+  status.append(receipt);
   return article;
 }
 
@@ -178,6 +205,7 @@ function viewFor(root) {
 }
 
 export function renderDesk(doc, root, state, handlers, urls) {
+  root.className = state.showRows ? "desk has-rows" : "desk is-empty";
   const view = viewFor(root);
   view.ctx = [doc, root, state, handlers, urls];
   const redraw = () => renderDesk(...view.ctx);
@@ -258,13 +286,7 @@ export function renderDesk(doc, root, state, handlers, urls) {
     }
     bench.drawer.addEventListener("keydown", event => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation?.(); close(); return; }
-      if (event.key !== "Tab") return;
-      const list = focusables(doc, bench.drawer);
-      if (!list.length) return;
-      const first = list[0];
-      const last = list[list.length - 1];
-      if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
+      // This is an inline evidence panel: Tab can return to the queue and filters.
     });
     view.fresh = false;
   } else {

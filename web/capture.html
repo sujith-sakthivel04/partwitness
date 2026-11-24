@@ -1,49 +1,211 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="bg-obsidian">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PartWitness | Read a label</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-    <link rel="preload" href="/fonts/geist-variable.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/tokens.css">
-    <link rel="stylesheet" href="/style.css">
+    <link rel="preload" href="/fonts/space-grotesk-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/home.css">
+    <link rel="stylesheet" href="/capture.css">
     <script type="module" src="/capture.js"></script>
+    <script type="module" src="/capture-evidence.js"></script>
+    <script type="module" src="/ambient-rig.js"></script>
+    <script type="module" src="/kinetic-ui.js"></script>
+    <script type="module" src="/header-ui.js"></script>
+    <script type="module" src="/capture-ui.js"></script>
   </head>
-  <body>
-    <div class="shell">
-      <header class="rail">
-        <a class="wordmark" href="/">PartWitness</a>
-        <nav id="app-nav" aria-label="Main"></nav>
-      </header>
-    <main>
-      <h1>Read a label</h1>
-      <ol class="stages" id="stages" data-stage="1" aria-label="Progress">
-        <li>Read the label</li>
-        <li>Check the characters</li>
-        <li>Confirm and save</li>
-      </ol>
-      <p id="stage-label" class="sr-only" role="status"></p>
-      <div class="workspace">
-        <section aria-labelledby="capture-heading">
-          <h2 id="capture-heading">The label</h2>
-          <div class="actions">
-            <button id="clear">Clear fixture</button>
-            <button id="worn">Worn fixture</button>
+  <body class="capture-page min-h-screen font-sans text-zinc-100 antialiased">
+    <!-- Layer 1: brushed titanium grain and circuit traces, drifting with the scroll -->
+    <svg class="bg-metal" id="bg-metal" aria-hidden="true" focusable="false" viewBox="0 0 1600 1300" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <filter id="brushed" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.003 0.85" numOctaves="2" seed="7"/>
+          <feColorMatrix type="matrix" values="0 0 0 0 0.78  0 0 0 0 0.81  0 0 0 0 0.86  0 0 0 1.25 -0.3"/>
+        </filter>
+        <pattern id="pcb" width="240" height="240" patternUnits="userSpaceOnUse">
+          <g fill="none" stroke="#aab4c2" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M0 60H70L100 90H170"/>
+            <path d="M0 150H40L70 180H240"/>
+            <path d="M120 0V50L150 80V130L190 170V240"/>
+            <path d="M170 90H240"/>
+            <path d="M20 0V30L40 50"/>
+          </g>
+          <g fill="none" stroke="#aab4c2" stroke-width="1.2">
+            <circle cx="70" cy="60" r="3.5"/><circle cx="170" cy="90" r="3.5"/><circle cx="40" cy="150" r="3.5"/><circle cx="190" cy="170" r="3.5"/>
+            <rect x="112" y="40" width="16" height="10"/><rect x="14" y="26" width="12" height="8"/>
+          </g>
+        </pattern>
+      </defs>
+      <rect width="1600" height="1300" filter="url(#brushed)"/>
+      <rect width="1600" height="1300" fill="url(#pcb)" opacity="0.9"/>
+    </svg>
+    <canvas id="ambient-rig" class="pointer-events-none fixed inset-0 z-0 h-full w-full" aria-hidden="true"></canvas>
+    <a class="skip-link" href="#main">Skip to workbench</a>
+
+    <header class="site-header sticky top-0 z-50 h-[72px] border-b border-white/10 bg-[#09090b]/85 backdrop-blur-xl" id="site-header">
+      <div class="mx-auto grid h-full max-w-[1600px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:gap-5 lg:px-8">
+        <a class="brand" href="/" aria-label="PartWitness home">
+          <svg class="reticle" id="brand-reticle" width="34" height="34" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <circle cx="20" cy="20" r="18" stroke="#f5f2eb" stroke-opacity="0.35" stroke-width="1"/>
+            <circle cx="20" cy="20" r="13" stroke="#ff4d00" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <g class="reticle-cross" id="reticle-cross" stroke="#f5f2eb" stroke-width="1.5" stroke-linecap="round"><path d="M20 4v9M20 27v9M4 20h9M27 20h9"/><circle cx="20" cy="20" r="2.2" fill="#ff4d00" stroke="none"/></g>
+          </svg>
+          <span class="brand-text"><span class="brand-name">PartWitness</span><span class="brand-tag">OPTICAL ACQUISITION // STEP 02</span></span>
+        </a>
+        <div class="dock-wrap">
+          <nav class="pill-nav dock" id="dock" aria-label="Main">
+            <span class="dock-glider" id="dock-glider" aria-hidden="true"></span>
+            <a href="/">Overview</a>
+            <div id="app-nav"></div>
+          </nav>
+        </div>
+        <div class="telemetry-capsule" aria-label="Live optical telemetry">
+          <span class="coords" id="cursor-coords" aria-hidden="true">X:0000 Y:0000</span>
+          <span class="status" role="status" aria-label="Sensor pipeline status"><span class="status-dot is-ready" id="engine-dot" aria-hidden="true"></span><span id="engine-pill-text">SENSOR PIPELINE READY</span></span>
+        </div>
+      </div>
+      <span class="laser-progress" id="laser-progress" aria-hidden="true"></span>
+    </header>
+
+    <main id="main" class="rig">
+      <!-- Left: source acquisition and optical controls -->
+      <section class="rig-controls" aria-labelledby="capture-title">
+        <div class="rig-intro">
+          <p class="eyebrow">// 02 &middot; LABEL IMAGE ACQUISITION</p>
+          <h1 id="capture-title" class="rig-title">Capture or load a part label.</h1>
+          <p class="rig-lede">The original image is your source of truth. Everything below the stage reads from it, on this device.</p>
+        </div>
+        <ol class="stepper rig-steps" id="stages" data-stage="1" aria-label="Progress">
+          <li data-n="1"><span class="idx">01</span><span class="name">Read the label</span></li>
+          <li data-n="2"><span class="idx">02</span><span class="name">Check the characters</span></li>
+          <li data-n="3"><span class="idx">03</span><span class="name">Confirm and save</span></li>
+        </ol>
+        <p id="stage-label" class="sr-only" role="status"></p>
+
+        <div class="panel rig-card">
+          <h2 class="card-title" id="capture-heading">Source acquisition</h2>
+          <label class="dropzone" id="dropzone">
+            <i class="reg reg-tl"></i><i class="reg reg-tr"></i><i class="reg reg-bl"></i><i class="reg reg-br"></i>
+            <span class="upload-empty">Drop a label here, or choose a file</span>
+            <span class="upload-note">PNG &middot; JPEG &middot; processed on this device</span>
+            <span class="upload-loaded">Replace label</span>
+            <input id="file" type="file" accept="image/png,image/jpeg">
+          </label>
+          <p class="label-mono rig-sub">Sample presets</p>
+          <div class="presets fixture-actions">
+            <button id="clear" class="btn-secondary" type="button">Clear fixture</button>
+            <button id="worn" class="btn-secondary" type="button">Worn fixture</button>
           </div>
-          <label class="file-control">Load a PNG or JPEG label <input id="file" type="file" accept="image/png,image/jpeg"></label>
-          <div class="image-stage brackets">
-            <i class="bk bk-tl"></i><i class="bk bk-tr"></i><i class="bk bk-bl"></i><i class="bk bk-br"></i>
-            <img id="preview" alt="Selected label crop" hidden>
-            <div id="strips" class="strips" aria-hidden="true"></div>
-            <div class="plate plate-empty" aria-hidden="true">
-              <span class="rivet rivet-tl"></span><span class="rivet rivet-tr"></span><span class="rivet rivet-bl"></span><span class="rivet rivet-br"></span>
-              <p class="plate-empty-text">Load a label to begin</p>
+        </div>
+
+        <details class="panel rig-card rig-drawer" id="enhance-drawer">
+          <summary><span class="card-title">Optical enhancement</span><span class="card-note">preview only</span></summary>
+          <p class="drawer-note">Preview only. OCR reads the original image.</p>
+          <div class="seg" role="group" aria-label="Lighting mode"><button type="button" data-light="original" aria-pressed="true">Natural</button><button type="button" data-light="contrast" aria-pressed="false">High-Contrast</button><button type="button" data-light="invert" aria-pressed="false">X-Ray Invert</button></div>
+          <label class="slider-row"><span>Brightness</span><input class="machined" id="enh-brightness" type="range" min="50" max="150" step="1" value="100"><output id="enh-brightness-out">100%</output></label>
+          <label class="slider-row"><span>Contrast</span><input class="machined" id="enh-contrast" type="range" min="50" max="180" step="1" value="100"><output id="enh-contrast-out">100%</output></label>
+          <button class="tool-btn" id="enh-reset" type="button">Reset preview</button>
+        </details>
+
+        <details class="panel rig-card rig-drawer model-setup" id="engine-drawer">
+          <summary><span class="card-title" id="interpret-heading">OCR engine</span><output id="availability">Checking…</output></summary>
+          <p class="readiness">Chrome multimodal model</p>
+          <div class="actions steps">
+            <button id="check" type="button">Check readiness</button>
+            <button id="prepare" type="button" disabled>Prepare model</button>
+            <button id="interpret" type="button" disabled>Interpret tokens</button>
+            <button id="reset-model" type="button" hidden>Reset model session</button>
+          </div>
+          <p id="model-reason" class="small"></p>
+          <p id="status" role="status">Checking model…</p>
+          <p id="model-busy" role="status" hidden>Model busy</p>
+          <div class="actions">
+            <span id="route" class="chip" hidden></span>
+            <span id="near-match" class="chip" hidden>Near match: confirm the characters</span>
+          </div>
+          <pre id="error" role="alert" hidden></pre>
+        </details>
+      </section>
+
+      <!-- Right: the lightbox stage and the telemetry deck -->
+      <section class="rig-right" aria-label="Label inspection stage">
+        <div class="panel rig-stage">
+          <div class="stage-bar">
+            <span class="label-mono">Optical lightbox</span>
+            <span class="stage-telemetry"><span id="stage-dims">NO IMAGE</span><span id="stage-aspect"></span></span>
+          </div>
+          <div class="bezel">
+            <span class="reg reg-tl"></span><span class="reg reg-tr"></span><span class="reg reg-bl"></span><span class="reg reg-br"></span>
+            <div class="ivory-stage" id="ivory-stage" data-light="original">
+              <div class="scan-beam" id="scan-beam" aria-hidden="true"></div>
+              <div class="image-stage">
+                <img id="preview" alt="Selected label crop" hidden>
+                <div id="strips" class="strips" aria-hidden="true"></div>
+                <div class="stage-empty" aria-hidden="true"><p class="plate-empty-text">Load a label to begin</p></div>
+              </div>
+              <div class="loupe" id="stage-loupe" aria-hidden="true"><img alt="" width="880" height="400"><span class="loupe-glass"></span><span class="loupe-cross"></span><span class="loupe-readout" id="stage-loupe-readout">X: 000px Y: 000px</span></div>
             </div>
           </div>
-          <h3>OCR tokens <small>(zero-based)</small></h3>
-          <ol id="tokens" start="0" class="tokens"></ol>
-          <p id="token-resolve" class="small data" role="status"></p>
+          <p class="stage-hint">Hover the label to magnify fine characters. The loupe samples the original pixels.</p>
+        </div>
+
+        <div class="rig-deck">
+          <!-- 1. Detected regions -->
+          <section class="panel rig-card" aria-labelledby="roi-heading">
+            <h2 class="card-title" id="roi-heading">Detected regions <span class="card-note" id="roi-count">none yet</span></h2>
+            <ol id="tokens" start="0" class="tokens"></ol>
+            <p id="token-resolve" class="small data" role="status"></p>
+            <p class="roi-box data" id="roi-box">Select a token to see its box on the label.</p>
+            <div id="capture-detail" class="capture-detail" hidden>
+              <div class="evidence-meta"><span>Linked OCR evidence</span><span id="capture-detail-label" class="data"></span></div>
+              <div id="capture-detail-image" class="capture-detail-image"><img id="capture-detail-source" alt="Magnified original label at the selected OCR word"></div>
+            </div>
+          </section>
+
+          <!-- 2. Image quality -->
+          <section class="panel rig-card" aria-labelledby="quality-heading">
+            <h2 class="card-title" id="quality-heading">Image quality <span class="card-note">measured here</span></h2>
+            <dl class="quality" id="quality">
+              <div><dt>Resolution</dt><dd id="q-res" class="data">-</dd></div>
+              <div><dt>Contrast</dt><dd id="q-contrast" class="data">-</dd></div>
+              <div><dt>Sharpness</dt><dd id="q-sharp" class="data">-</dd></div>
+              <div><dt>Glare</dt><dd id="q-glare" class="data">-</dd></div>
+            </dl>
+            <p class="small" id="q-verdict" role="status">Load a label to check it.</p>
+          </section>
+
+          <!-- 3. Handoff -->
+          <section class="panel rig-card handoff" aria-labelledby="handoff-heading">
+            <h2 class="card-title" id="handoff-heading">Send to Review</h2>
+            <p class="small">Confirm the observation below first. It is saved on this device and then appears in Review.</p>
+            <a class="btn-primary" id="open-review" href="/review.html">Open in Review &rarr;</a>
+            <a class="handoff-link" href="#confirm-heading">Go to confirm and save</a>
+          </section>
+        </div>
+      </section>
+
+      <!-- Below: the reading, the catalog and the save -->
+      <section class="rig-lower" aria-label="Reading and confirmation">
+        <div class="panel rig-card">
+          <h2 class="card-title">OCR read</h2>
+          <details class="proposal-details"><summary>On-device model output</summary>
+            <pre id="proposal">—</pre>
+            <div id="copy-output" hidden>
+              <button id="copy-raw" type="button" disabled>Copy raw model output</button>
+              <span id="copy-status" role="status"></span>
+            </div>
+          </details>
+          <h3>Extracted fields</h3>
+          <dl id="fields" class="metrics"></dl>
+          <form id="manual-form" hidden>
+            <h3>Enter fields manually</h3>
+            <p>Check the OCR suggestions against the label before editing.</p>
+            <label class="file-control">Manufacturer <input name="manufacturer" autocomplete="off" maxlength="60"></label>
+            <label class="file-control">Part number <input name="partNumber" autocomplete="off" maxlength="40"></label>
+            <label class="file-control">Revision <input name="revision" autocomplete="off" maxlength="12"></label>
+          </form>
           <details id="share-preview" hidden>
             <summary>Preview what would be shared</summary>
             <p id="share-preview-status" role="status"></p>
@@ -58,40 +220,10 @@
               <button id="confirm-second-opinion" type="button">Confirm second opinion</button>
             </div>
           </details>
-        </section>
-        <section aria-labelledby="interpret-heading">
-          <h2 id="interpret-heading">What it read</h2>
-          <p class="readiness">Chrome multimodal model <output id="availability">Checking…</output></p>
-          <div class="actions steps">
-            <button id="check">Check readiness</button>
-            <button id="prepare" disabled>Prepare model</button>
-            <button id="interpret" disabled>Interpret tokens</button>
-            <button id="reset-model" hidden>Reset model session</button>
-          </div>
-          <p id="model-reason" class="small"></p>
-          <p id="status" role="status">Checking model…</p>
-          <p id="model-busy" role="status" hidden>Model busy</p>
-          <div class="actions">
-            <span id="route" class="chip" hidden></span>
-            <span id="near-match" class="chip" hidden>Near match: confirm the characters</span>
-          </div>
-          <pre id="error" role="alert" hidden></pre>
-          <h3>On-device model proposal</h3>
-          <pre id="proposal">—</pre>
-          <div id="copy-output" hidden>
-            <button id="copy-raw" disabled>Copy raw model output</button>
-            <span id="copy-status" role="status"></span>
-          </div>
-          <h3>Fields reconstructed from OCR</h3>
-          <dl id="fields" class="metrics"></dl>
-          <form id="manual-form" hidden>
-            <h3>Enter fields manually</h3>
-            <p>Check the OCR suggestions against the label before editing.</p>
-            <label class="file-control">Manufacturer <input name="manufacturer" autocomplete="off" maxlength="60"></label>
-            <label class="file-control">Part number <input name="partNumber" autocomplete="off" maxlength="40"></label>
-            <label class="file-control">Revision <input name="revision" autocomplete="off" maxlength="12"></label>
-          </form>
-          <h3>Catalog match</h3>
+        </div>
+
+        <div class="panel rig-card">
+          <h2 class="card-title" id="catalog-read-heading">Catalog match</h2>
           <p id="match">—</p>
           <p id="match-plate" class="match-plate data" hidden></p>
           <fieldset id="choices" hidden></fieldset>
@@ -105,7 +237,7 @@
           <div id="second-opinion-result" hidden>
             <h3 id="second-opinion-heading"></h3>
             <p><span id="second-opinion-engine" class="chip"></span></p>
-            <div class="workspace">
+            <div class="two-up">
               <div id="second-opinion-reference" hidden>
                 <h4>Local proposal</h4>
                 <pre id="second-opinion-local"></pre>
@@ -116,27 +248,32 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <section aria-labelledby="confirm-heading" class="panel rig-card confirm">
+          <h2 class="card-title" id="confirm-heading">Save the observation</h2>
+          <div id="session-panel" class="session">
+            <p id="session-status" role="status">Checking sign-in…</p>
+            <div id="session-buttons" class="actions"></div>
+            <p id="items-error" role="alert" class="error" hidden></p>
+            <p id="session-note" class="small">This demo identity lives in this browser. Clearing site data ends it.</p>
+          </div>
+          <label class="file-control">Item
+            <select id="item-picker"><option value="">Choose an item…</option></select>
+          </label>
+          <label class="check"><input id="share-crop" type="checkbox"> Share crop with reviewers</label>
+          <div class="actions">
+            <button id="confirm-observation" type="button" disabled>Confirm observation</button>
+          </div>
+          <p id="confirm-status" role="status"></p>
+          <ul id="outbox-list" class="outbox" aria-label="Saved observations"></ul>
         </section>
-      </div>
-      <section aria-labelledby="confirm-heading" class="confirm">
-        <h2 id="confirm-heading">Save the observation</h2>
-        <div id="session-panel" class="session">
-          <p id="session-status" role="status">Checking sign-in…</p>
-          <div id="session-buttons" class="actions"></div>
-          <p id="items-error" role="alert" class="error" hidden></p>
-          <p id="session-note" class="small">This demo identity lives in this browser. Clearing site data ends it.</p>
-        </div>
-        <label class="file-control">Item
-          <select id="item-picker"><option value="">Choose an item…</option></select>
-        </label>
-        <label class="check"><input id="share-crop" type="checkbox"> Share crop with reviewers</label>
-        <div class="actions">
-          <button id="confirm-observation" type="button" disabled>Confirm observation</button>
-        </div>
-        <p id="confirm-status" role="status"></p>
-        <ul id="outbox-list" class="outbox" aria-label="Saved observations"></ul>
       </section>
     </main>
-    </div>
+
+    <footer class="rig-footer"><p>Check the evidence before you confirm.</p><a href="/proof.html">Chrome runtime proof</a></footer>
+    <!-- Layer 3: film grain and an edge vignette -->
+    <div class="grain" id="grain" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
   </body>
 </html>
