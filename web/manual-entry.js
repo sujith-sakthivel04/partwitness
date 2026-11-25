@@ -18,7 +18,9 @@ export function manualFallback(state, tokens) {
   }
 
   return {
-    manufacturer: tokens[0]?.text ?? "",
+    // A first token that is a field prefix (P/N, PN, REV, S/N) is the start of a field, never the maker: when the maker line was
+    // lost (blur, glare, a crop), the maker stays empty for the person to fill in, instead of showing "P/N:" as the maker.
+    manufacturer: tokens[0] && !PREFIX_TOKEN.test(tokens[0].text.trim()) ? tokens[0].text : "",
     partNumber: afterPrefix("P"),
     revision: afterPrefix("R"),
   };

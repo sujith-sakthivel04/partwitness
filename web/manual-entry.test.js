@@ -32,3 +32,19 @@ test("a failed interpretation selects the manual form with OCR suggestions", asy
   assert.equal(result.state, "failed");
   assert.deepEqual(manualFallback(result.state, tokens), suggestions);
 });
+
+test("a first token that is a field prefix is never the manufacturer", () => {
+  const read = list => manualFallback("unavailable", list.map(text => ({ text, confidence: 99 })));
+  // the maker line was lost: the part number and revision are still read, the maker stays empty
+  assert.deepEqual(read(["P/N:", "PSU-0X4F-750", "REV:", "B", "S/N:", "SYN4471920"]), { manufacturer: "", partNumber: "PSU-0X4F-750", revision: "B" });
+  for (const prefix of ["P/N", "P/N:", "PN", "PN:", "p/n:", "REV", "REV:", "rev.", "S/N", "S/N:", "SN", "SERIAL", " P/N: "]) {
+    assert.equal(read([prefix, "PSU-0X4F-750"]).manufacturer, "", `"${prefix}" must not become the manufacturer`);
+  }
+  // a real first word is still the manufacturer, including one that only starts like a prefix
+  for (const maker of ["ACME", "PNEUMATIX", "REVOLT", "SNAP-ON", "PARTCO"]) {
+    assert.equal(read([maker, "P/N:", "PSU-0X4F-750"]).manufacturer, maker);
+  }
+  assert.deepEqual(read([]), { manufacturer: "", partNumber: "", revision: "" });
+  // with no maker the match is NONE: it never guesses
+  assert.equal(matchManualEntry(read(["P/N:", "PSU-0X4F-750", "REV:", "C"])).match.kind, "NONE");
+});

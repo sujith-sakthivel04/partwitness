@@ -13,7 +13,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 495,
+   "ocrMs": 428,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -36,7 +36,7 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 486,
+   "ocrMs": 364,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -59,7 +59,7 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 646,
+   "ocrMs": 527,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -82,7 +82,7 @@
     "revision": "D"
    },
    "kind": "UNIQUE",
-   "ocrMs": 643,
+   "ocrMs": 567,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -105,7 +105,7 @@
     "revision": "E"
    },
    "kind": "UNIQUE",
-   "ocrMs": 666,
+   "ocrMs": 584,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -128,7 +128,7 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 668,
+   "ocrMs": 596,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -151,7 +151,7 @@
     "revision": "8"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 680,
+   "ocrMs": 572,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -174,7 +174,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 650,
+   "ocrMs": 592,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -197,7 +197,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 618,
+   "ocrMs": 581,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -220,7 +220,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 638,
+   "ocrMs": 644,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -243,7 +243,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 666,
+   "ocrMs": 661,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -266,7 +266,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 621,
+   "ocrMs": 580,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -289,7 +289,7 @@
     "revision": "F"
    },
    "kind": "UNIQUE",
-   "ocrMs": 700,
+   "ocrMs": 649,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -312,7 +312,7 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 626,
+   "ocrMs": 573,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -335,7 +335,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 618,
+   "ocrMs": 545,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -358,7 +358,7 @@
     "revision": "H"
    },
    "kind": "UNIQUE",
-   "ocrMs": 702,
+   "ocrMs": 640,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -381,7 +381,7 @@
     "revision": "A"
    },
    "kind": "NONE",
-   "ocrMs": 733,
+   "ocrMs": 592,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -404,7 +404,7 @@
     "revision": "B"
    },
    "kind": "NONE",
-   "ocrMs": 811,
+   "ocrMs": 639,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -427,7 +427,7 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 366,
+   "ocrMs": 340,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -450,7 +450,7 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 224,
+   "ocrMs": 192,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -650,16 +650,16 @@
  "latency": {
   "runs": 3,
   "reads": 60,
-  "coldFirstReadMs": 494.80000001192093,
+  "coldFirstReadMs": 427.5999999642372,
   "ocr": {
-   "p50": 640.6999999880791,
-   "p95": 704.1999999880791,
-   "max": 810.5999999642372
+   "p50": 591.8000000119209,
+   "p95": 665.5,
+   "max": 703.3999999761581
   },
   "match": {
-   "p50": 0.005600000023841858,
-   "p95": 0.008399999976158142,
-   "max": 0.010399999976158142
+   "p50": 0.005199999928474426,
+   "p95": 0.007,
+   "max": 0.008200000047683715
   }
  }
 }
