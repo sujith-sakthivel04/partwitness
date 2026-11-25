@@ -68,12 +68,10 @@ body {
 @media (max-width: 520px) { .pill-nav a { padding: 0 0.7rem; } .pill-nav a::before { display: none; } }
 
 .telemetry-capsule { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.9rem; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.1); background: rgb(255 255 255 / 0.04); font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.05em; color: rgb(212 212 216); }
-.telemetry-capsule .coords { font-variant-numeric: tabular-nums; color: #fff; }
-.telemetry-capsule .status { display: inline-flex; align-items: center; gap: 0.5rem; padding-left: 0.75rem; border-left: 1px solid rgb(255 255 255 / 0.12); }
+.telemetry-capsule .status { display: inline-flex; align-items: center; gap: 0.5rem; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; }
 .status-dot.is-ready { background: var(--color-verified); animation: dot-pulse 1600ms ease-in-out 12; }
 @media (max-width: 1099px) { .brand-tag { display: none; } }
-@media (max-width: 899px) { .telemetry-capsule .coords { display: none; } .telemetry-capsule .status { padding-left: 0; border-left: 0; } }
 @media (max-width: 719px) { .telemetry-capsule { display: none; } .brand-text { display: none; } }
 .laser-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--color-safety); transform-origin: left; transform: scaleX(var(--p, 0)); will-change: transform; pointer-events: none; }
 
@@ -213,7 +211,7 @@ button.glyph:hover { background: rgb(255 77 0 / 0.16); }
 .spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 160ms var(--ease-snap);
   background: radial-gradient(260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgb(255 255 255 / 0.06), transparent 65%); }
 .spot:hover::before, .spot:hover::after { opacity: 1; }
-.tilt { transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 180ms var(--ease-snap); will-change: transform; }
+.tilt { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 180ms var(--ease-snap); will-change: transform; }
 
 /* the laser scan across the label stage */
 .ivory-stage { position: relative; }
@@ -341,7 +339,30 @@ button.glyph:hover { background: rgb(255 77 0 / 0.16); }
   .pipeline-copy h2 { font-size: 26px; }
 }
 
+/* ==== card and readout motion, shared by the landing, capture and review pages ================================================== */
+/* staggered reveal: JS marks a card pending, then in; the individual translate property composes with the tilt's transform */
+[data-reveal="pending"] { opacity: 0; translate: 0 14px; }
+[data-reveal="in"] { transition: opacity 200ms var(--ease-snap), translate 200ms var(--ease-snap); transition-delay: var(--rd, 0ms); }
+
+/* readout rows: an orange bar slides in on the left edge, the value shifts 4px and brightens, and the row warms */
+:is(.ocr-row, .quality > div, .metrics > div, .card .fields > div, .record-fields > div, .decision-receipt dl > div) { position: relative; transition: background-color 200ms var(--ease-snap); }
+:is(.ocr-row, .quality > div, .metrics > div, .card .fields > div, .record-fields > div, .decision-receipt dl > div)::before { content: ""; position: absolute; left: -0.55rem; top: 12%; bottom: 12%; width: 2px; border-radius: 1px; background: var(--color-safety); box-shadow: 0 0 8px rgb(255 77 0 / 0.8); opacity: 0; transform: scaleY(0.3); transition: opacity 200ms var(--ease-snap), transform 200ms var(--ease-snap); pointer-events: none; }
+:is(.ocr-row, .quality > div, .metrics > div, .card .fields > div, .record-fields > div, .decision-receipt dl > div):hover { background-color: rgb(255 77 0 / 0.05); }
+:is(.ocr-row, .quality > div, .metrics > div, .card .fields > div, .record-fields > div, .decision-receipt dl > div):hover::before { opacity: 1; transform: scaleY(1); }
+:is(.ocr-row, .quality > div, .metrics > div, .card .fields > div, .record-fields > div, .decision-receipt dl > div) dd { transition: transform 200ms var(--ease-snap), color 200ms var(--ease-snap); }
+:is(.ocr-row, .quality > div, .metrics > div, .card .fields > div, .record-fields > div):hover dd { transform: translateX(4px); color: #fff; }
+.decision-receipt dl > div:hover dd { transform: translateX(4px); }
+.tilt:hover { border-top-color: rgb(255 255 255 / 0.32); }
+
+/* data lock-in: a card whose values were just filled or changed pulses its border and flashes its values for 300 ms */
+.is-pulsing { animation: lock-pulse 300ms var(--ease-snap) 1; }
+.is-pulsing :is(dd, .data, code, .cat-name, .cell-c) { animation: lock-flash 300ms var(--ease-snap) 1; }
+@keyframes lock-pulse { 0% { box-shadow: 0 0 0 1px rgb(255 77 0 / 0.9), 0 0 18px rgb(255 77 0 / 0.45); } 100% { box-shadow: 0 0 0 1px rgb(255 77 0 / 0), 0 0 0 rgb(255 77 0 / 0); } }
+@keyframes lock-flash { 0% { color: #ffb08a; filter: brightness(1.5); } 100% { filter: brightness(1); } }
+
 @media (prefers-reduced-motion: reduce) {
+  .is-pulsing, .is-pulsing :is(dd, .data, code, .cat-name, .cell-c) { animation: none; }
+  [data-reveal] { opacity: 1; translate: none; transition: none; }
   .btn-primary::before, .btn-secondary::before, .sample-choices button::before { animation: none; }
   .status-dot.is-ready { animation: none; }
   .conf-pill { animation: none; }

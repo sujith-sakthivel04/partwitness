@@ -66,7 +66,7 @@ document.addEventListener("pointermove", event => {
   card.style.setProperty("--mouse-x", where.x);
   card.style.setProperty("--mouse-y", where.y);
   if (card.classList.contains("tilt")) {
-    const angle = tilt(rect, point, 1.5);
+    const angle = tilt(rect, point, 1.2);
     card.style.setProperty("--rx", `${angle.rx}deg`);
     card.style.setProperty("--ry", `${angle.ry}deg`);
     lit = card;
@@ -155,3 +155,41 @@ if (grain) {
   t.putImageData(data, 0, 0);
   grain.style.backgroundImage = `url(${tile.toDataURL("image/png")})`;
 }
+
+// ---- cards: staggered reveal, machined tilt, and a lock-in pulse when their values change --------------------------------
+// Targets are plain cards on the landing and capture pages. The review desk is rebuilt by its own script on every render, so
+// its cards get the tilt (review-ui.js) and the pulse, not the reveal.
+const REVEAL = ".deck-card, .rig-card, .rig-stage, .rv-legend";
+const TILTED = ".deck-card, .rig-card:not(.rig-drawer)";
+for (const card of document.querySelectorAll(TILTED)) card.classList.add("spot", "tilt");
+if (motion() && globalThis.IntersectionObserver) {
+  const cards = [...document.querySelectorAll(REVEAL)];
+  for (const card of cards) card.setAttribute("data-reveal", "pending");
+  const seen = new IntersectionObserver(entries => {
+    let order = 0;
+    for (const entry of entries.filter(item => item.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)) {
+      entry.target.style.setProperty("--rd", `${order++ * 55}ms`);
+      entry.target.setAttribute("data-reveal", "in");
+      seen.unobserve(entry.target);
+      setTimeout(() => { entry.target.removeAttribute("data-reveal"); entry.target.style.removeProperty("--rd"); }, 200 + order * 55 + 80);
+    }
+  }, { threshold: 0.08 });
+  for (const card of cards) seen.observe(card);
+}
+
+// A card pulses for 300 ms when text inside a [data-pulse] region changes. The first 600 ms after load are ignored so the page's
+// own first fill does not flash.
+const loadedAt = performance.now();
+const CARD = ".deck-card, .rig-card, .panel";
+const pulsing = new WeakSet();
+export function pulse(card) {
+  if (!card || !motion() || pulsing.has(card)) return;
+  pulsing.add(card);
+  card.classList.add("is-pulsing");
+  setTimeout(() => { card.classList.remove("is-pulsing"); pulsing.delete(card); }, 320);
+}
+const lock = new MutationObserver(records => {
+  if (performance.now() - loadedAt < 600) return;
+  for (const record of records) pulse(record.target.parentElement?.closest?.(CARD) ?? record.target.closest?.(CARD));
+});
+for (const region of document.querySelectorAll("[data-pulse]")) lock.observe(region, { childList: true, characterData: true, subtree: true });

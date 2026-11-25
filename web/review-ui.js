@@ -2,6 +2,8 @@
 // it and decorates what appears: the header's observation status, optical filters and a circular loupe on the evidence crop,
 // magnetic Safety Orange approve buttons, and a Copy and Export action on an issued receipt. It never changes what is
 // approved, saved or loaded, and it never logs or sends the label text. Copy and export only use what the receipt already shows.
+import { pulse } from "./kinetic-ui.js";
+
 const desk = document.getElementById("desk");
 const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 const fine = globalThis.matchMedia?.("(hover: hover) and (pointer: fine)");
@@ -67,7 +69,24 @@ if (desk) {
     receipt.append(hashLine, actions);
   }
 
+  // Which blocks changed since the last render: the desk is rebuilt every time, so a block is compared by its text, keyed by its
+  // place. A changed block pulses; the first time one is seen it does not.
+  const seen = new Map();
+  function watchChanges() {
+    desk.querySelectorAll(".card:not([hidden])").forEach((card, index) => {
+      for (const [name, selector] of [["read", ".observed .fields"], ["match", ".proposals"], ["receipt", ".decision-receipt"]]) {
+        const node = card.querySelector(selector);
+        if (!node) continue;
+        const key = `${index}:${name}`;
+        const text = node.textContent.replace(/SHA-256 of the fields above:.*$/s, "");
+        if (seen.has(key) && seen.get(key) !== text) pulse(name === "read" ? node.closest(".observed") : node);
+        seen.set(key, text);
+      }
+    });
+  }
+
   function decorate() {
+    for (const block of desk.querySelectorAll(".card .observed, .card .proposals")) block.classList.add("spot", "tilt");
     for (const stamp of desk.querySelectorAll("button.stamp")) stamp.classList.add("btn-primary");
     for (const crop of desk.querySelectorAll(".crop")) {
       const image = crop.querySelector("img:not(.loupe img)");
@@ -99,6 +118,7 @@ if (desk) {
       receipt.dataset.state = approved ? "approved" : "awaiting";
       addReceiptActions(receipt);
     }
+    watchChanges();
     const open = desk.querySelector(".card:not([hidden])");
     const issued = open?.querySelector(".decision-receipt[data-state='approved']");
     let text = "AWAITING CAPTURE";

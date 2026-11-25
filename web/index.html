@@ -74,7 +74,6 @@
           </nav>
         </div>
         <div class="telemetry-capsule" aria-label="Live optical telemetry">
-          <span class="coords" id="cursor-coords" aria-hidden="true">X:0000 Y:0000</span>
           <span class="status" role="status" aria-label="Local matcher status"><span class="status-dot" id="engine-dot" aria-hidden="true"></span><span id="engine-pill-text">LOCAL MATCHER STARTING</span></span>
         </div>
       </div>
@@ -142,7 +141,7 @@
             <!-- 1. OCR extraction -->
             <section class="panel spot tilt deck-card" aria-labelledby="ocr-heading">
               <h2 id="ocr-heading">OCR extraction <span class="ml-1 font-mono text-[10px] font-normal text-muted">sample text</span></h2>
-              <dl class="m-0">
+              <dl class="m-0" data-pulse>
                 <div class="ocr-row"><dt>PART</dt><dd id="sample-part"></dd></div>
                 <div class="ocr-row"><dt id="sample-field">REV</dt><dd class="flex flex-wrap items-center gap-2"><button id="sample-token" type="button" data-value="B" aria-pressed="false" aria-label="Inspect OCR sample revision B">B</button><span class="conf-pill" id="sample-confidence" title="Sample confidence figure, not measured from this image"></span></dd></div>
                 <div class="ocr-row"><dt>SER</dt><dd id="sample-serial"></dd></div>
@@ -164,7 +163,7 @@
             <section class="panel spot tilt deck-card sample-receipt" aria-labelledby="catalog-heading">
               <h2 id="catalog-heading">Catalog &amp; receipt</h2>
               <p id="sample-match-count" class="m-0 font-mono text-[11px] text-amber-400"></p>
-              <ul id="sample-catalog" class="sample-catalog" aria-label="Catalog candidates"></ul>
+              <ul id="sample-catalog" class="sample-catalog" data-pulse aria-label="Catalog candidates"></ul>
               <p class="m-0 mt-1 font-mono text-[11px] text-muted" id="catalog-note">Sample catalog. Notes are sample data.</p>
               <div class="mt-3 min-h-[2.1rem]" id="receipt-pill-row" hidden><span class="receipt-stamp" id="receipt-pill"></span></div>
               <p class="receipt-note"><span id="receipt-heading">No approval recorded</span>. A comparison is not an approval. This sample stays local.</p>

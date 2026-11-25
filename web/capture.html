@@ -62,7 +62,6 @@
           </nav>
         </div>
         <div class="telemetry-capsule" aria-label="Live optical telemetry">
-          <span class="coords" id="cursor-coords" aria-hidden="true">X:0000 Y:0000</span>
           <span class="status" role="status" aria-label="Sensor pipeline status"><span class="status-dot is-ready" id="engine-dot" aria-hidden="true"></span><span id="engine-pill-text">SENSOR PIPELINE READY</span></span>
         </div>
       </div>
@@ -155,9 +154,9 @@
           <!-- 1. Detected regions -->
           <section class="panel rig-card" aria-labelledby="roi-heading">
             <h2 class="card-title" id="roi-heading">Detected regions <span class="card-note" id="roi-count">none yet</span></h2>
-            <ol id="tokens" start="0" class="tokens"></ol>
+            <ol id="tokens" start="0" class="tokens" data-pulse></ol>
             <p id="token-resolve" class="small data" role="status"></p>
-            <p class="roi-box data" id="roi-box">Select a token to see its box on the label.</p>
+            <p class="roi-box data" id="roi-box" data-pulse>Select a token to see its box on the label.</p>
             <div id="capture-detail" class="capture-detail" hidden>
               <div class="evidence-meta"><span>Linked OCR evidence</span><span id="capture-detail-label" class="data"></span></div>
               <div id="capture-detail-image" class="capture-detail-image"><img id="capture-detail-source" alt="Magnified original label at the selected OCR word"></div>
@@ -167,7 +166,7 @@
           <!-- 2. Image quality -->
           <section class="panel rig-card" aria-labelledby="quality-heading">
             <h2 class="card-title" id="quality-heading">Image quality <span class="card-note">measured here</span></h2>
-            <dl class="quality" id="quality">
+            <dl class="quality" id="quality" data-pulse>
               <div><dt>Resolution</dt><dd id="q-res" class="data">-</dd></div>
               <div><dt>Contrast</dt><dd id="q-contrast" class="data">-</dd></div>
               <div><dt>Sharpness</dt><dd id="q-sharp" class="data">-</dd></div>
@@ -198,7 +197,7 @@
             </div>
           </details>
           <h3>Extracted fields</h3>
-          <dl id="fields" class="metrics"></dl>
+          <dl id="fields" class="metrics" data-pulse></dl>
           <form id="manual-form" hidden>
             <h3>Enter fields manually</h3>
             <p>Check the OCR suggestions against the label before editing.</p>
@@ -224,7 +223,7 @@
 
         <div class="panel rig-card">
           <h2 class="card-title" id="catalog-read-heading">Catalog match</h2>
-          <p id="match">—</p>
+          <p id="match" data-pulse>—</p>
           <p id="match-plate" class="match-plate data" hidden></p>
           <fieldset id="choices" hidden></fieldset>
           <p id="selection" role="status"></p>

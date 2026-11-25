@@ -1,5 +1,5 @@
 // The instrument header: a hairline laser that fills with the scroll, a brand reticle whose crosshair turns toward the
-// cursor, a live cursor readout, and a gliding indicator in the nav dock. Presentation only: it sets CSS custom
+// cursor, and a gliding indicator in the nav dock. Presentation only: it sets CSS custom
 // properties and text on its own elements. Reduced motion gets no rotation and no gliding; touch gets no cursor readout.
 
 const $ = id => document.getElementById(id);
@@ -19,17 +19,14 @@ if (header) {
   paint();
 }
 
-// ---- reticle aim + cursor readout, one rAF per frame at most -----------------------------------------------------------
+// ---- reticle aim, one rAF per frame at most -----------------------------------------------------------
 const cross = $("reticle-cross");
-const coords = $("cursor-coords");
 const mark = $("brand-reticle");
 let point = null;
 let frame = 0;
-const pad4 = value => String(Math.max(0, Math.min(9999, Math.round(value)))).padStart(4, "0");
 function update() {
   frame = 0;
   if (!point) return;
-  if (coords) coords.textContent = `X:${pad4(point.x)} Y:${pad4(point.y)}`;
   if (cross && mark && !reduced?.matches) {
     const box = mark.getBoundingClientRect();
     const angle = Math.atan2(point.y - (box.top + box.height / 2), point.x - (box.left + box.width / 2)) * 180 / Math.PI;
