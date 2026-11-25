@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { describe } from "node:test";
 import { matchCatalog } from "./catalog.js";
-import { LABEL_MAX_EDGE, labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
+import { LABEL_MAX_EDGE, labelImageSize, ocrImageSize, rescaleTokens, unrotateBox } from "./image-prep.js";
 
 describe("image sizes", () => {
   test("the kept label image is never larger than the original and never over 1600 on its long edge", () => {
@@ -64,5 +64,38 @@ describe("stress fixtures", () => {
     };
     assert.equal(orientation("d-exif6.jpg"), 6);
     assert.equal(orientation("d-exif3.jpg"), 3);
+  });
+});
+
+describe("unrotateBox", () => {
+  const W = 1600;
+  const H = 1200;
+  const turn = (box, radians) => {
+    // what Tesseract does to a point when it deskews: turn it about the image centre
+    const cx = W / 2;
+    const cy = H / 2;
+    const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]].map(([x, y]) => [
+      cx + (x - cx) * Math.cos(radians) - (y - cy) * Math.sin(radians), cy + (x - cx) * Math.sin(radians) + (y - cy) * Math.cos(radians)]);
+    return { x0: Math.min(...pts.map(p => p[0])), y0: Math.min(...pts.map(p => p[1])), x1: Math.max(...pts.map(p => p[0])), y1: Math.max(...pts.map(p => p[1])) };
+  };
+
+  test("a box turned by an angle and turned back comes back to (at least) where it was, with only a few pixels of slack", () => {
+    const box = { x0: 631, y0: 486, x1: 720, y1: 513 };
+    for (const radians of [0.05, -0.05, 0.1]) {
+      const back = unrotateBox(turn(box, radians), -radians, W, H);
+      assert.ok(back.x0 <= box.x0 && back.y0 <= box.y0 && back.x1 >= box.x1 && back.y1 >= box.y1, "never smaller than the original");
+      assert.ok(box.x0 - back.x0 <= 12 && box.y0 - back.y0 <= 12 && back.x1 - box.x1 <= 12 && back.y1 - box.y1 <= 12, "slack is small");
+    }
+  });
+
+  test("a zero angle leaves a box where it is", () => {
+    assert.deepEqual(unrotateBox({ x0: 10.2, y0: 20.7, x1: 30, y1: 40 }, 0, W, H), { x0: 10, y0: 20, x1: 30, y1: 40 });
+  });
+
+  test("a box that cannot be mapped comes back as null, never as a guess", () => {
+    assert.equal(unrotateBox(null, 0.1, W, H), null);
+    assert.equal(unrotateBox({ x0: 1, y0: 1, x1: NaN, y1: 3 }, 0.1, W, H), null);
+    assert.equal(unrotateBox({ x0: 1, y0: 1, x1: 2, y1: 3 }, NaN, W, H), null);
+    assert.equal(unrotateBox({ x0: 1, y0: 1, x1: 2, y1: 3 }, 0.1, 0 / 0, H), null);
   });
 });

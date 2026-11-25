@@ -86,7 +86,7 @@ export function summarize(manifest, first, allRuns) {
         if (normalizeValue(got.values[name]) === normalizeValue(entry[name])) seeded[name].exact++;
       }
     }
-    perFile.push({ file: entry.file, category: entry.category, tokenCount: got.tokens.length, values: got.values, kind: got.kind, ocrMs: Math.round(got.ocrMs), timedOut: Boolean(got.timedOut), sizes: got.imageSizes });
+    perFile.push({ file: entry.file, category: entry.category, tokenCount: got.tokens.length, values: got.values, kind: got.kind, ocrMs: Math.round(got.ocrMs), timedOut: Boolean(got.timedOut), pass: got.pass ?? "first", sizes: got.imageSizes });
     verdicts.push({ file: entry.file, category: entry.category, expected: entry.expectedKind, actual: got.kind, agree: got.kind === entry.expectedKind });
     const truth = { manufacturer: entry.manufacturer, partNumber: entry.partNumber, revision: entry.revision };
     // UNIQUE is only right when the label is a catalog part, the catalog row is that part, and the matcher agrees it is unique.
@@ -117,6 +117,7 @@ export function summarize(manifest, first, allRuns) {
 // Runs inside Chrome on a root-level page of the dev server, so the app's own modules load exactly as they do in the app.
 const PAGE_SCRIPT = (dir, files, runs) => `(async () => {
   const { readLabel } = await import("/ocr.js");
+  const { readWithFallback } = await import("/ocr-fallback.js");
   const { normalizeTokens } = await import("/privacy/redact.js");
   const { manualFallback, matchManualEntry } = await import("/manual-entry.js");
   const { labelImageSize, ocrImageSize, rescaleTokens } = await import("/image-prep.js");
@@ -148,9 +149,12 @@ const PAGE_SCRIPT = (dir, files, runs) => `(async () => {
       const timer = setTimeout(() => controller.abort(), 20000);
       const t0 = performance.now();
       let read = [];
+      let pass = "first";
       let timedOut = false;
       try {
-        read = await readLabel(ocrBlob, { signal: controller.signal });
+        // the fallback passes (web/ocr-fallback.js) share this one 20 s deadline, as they do on the page; FALLBACK=off measures the first pass alone
+        if (${JSON.stringify(process.env.FALLBACK === "off")}) read = await readLabel(ocrBlob, { signal: controller.signal });
+        else ({ tokens: read, pass } = await readWithFallback(ocrBlob, { read: readLabel, signal: controller.signal, deadlineAt: t0 + 20000, now: () => performance.now() }));
       } catch (error) {
         timedOut = true;
       }
@@ -166,7 +170,7 @@ const PAGE_SCRIPT = (dir, files, runs) => `(async () => {
       const values = manualFallback("unavailable", tokens);
       const { match } = matchManualEntry(values);
       results.push({
-        file, ocrMs: t1 - t0, matchMs, timedOut, kind: match.kind, values,
+        file, ocrMs: t1 - t0, matchMs, timedOut, pass, kind: match.kind, values,
         imageSizes: { original: originalSize, ocr: [ocrSize.width, ocrSize.height] },
         candidates: match.candidates ?? (match.catalogRow ? [match.catalogRow] : []),
         tokens: tokens.map(({ text, confidence, bbox, lineIndex }) => ({ text, confidence, bbox, lineIndex })),
@@ -248,10 +252,12 @@ export function report(summary, manifest) {
   lines.push("", disagreements.length ? "Disagreements:" : "No disagreements.", "");
   for (const v of disagreements) lines.push(`- ${v.file}: expected ${v.expected}, got ${v.actual}`);
   if (SET === "stress") {
-    lines.push("", "Per image (first pass; sizes are original / given to OCR):", "", "| Image | Category | Original | OCR input | Tokens | Manufacturer | Part number | Revision | Verdict | Expected | OCR ms |", "|---|---|---|---|---|---|---|---|---|---|---|");
-    summary.perFile.forEach((row, i) => lines.push(`| ${row.file} | ${row.category} | ${row.sizes.original.join("x")} | ${row.sizes.ocr.join("x")} | ${row.tokenCount} | ${row.values.manufacturer || "(empty)"} | ${row.values.partNumber || "(empty)"} | ${row.values.revision || "(empty)"} | ${row.kind}${row.timedOut ? " (timed out)" : ""} | ${manifest[i].expectedKind} | ${row.ocrMs} |`));
+    lines.push("", "Per image (first pass; sizes are original / given to OCR):", "", "| Image | Category | Original | OCR input | Tokens | Manufacturer | Part number | Revision | Verdict | Expected | Pass kept | OCR ms |", "|---|---|---|---|---|---|---|---|---|---|---|---|");
+    summary.perFile.forEach((row, i) => lines.push(`| ${row.file} | ${row.category} | ${row.sizes.original.join("x")} | ${row.sizes.ocr.join("x")} | ${row.tokenCount} | ${row.values.manufacturer || "(empty)"} | ${row.values.partNumber || "(empty)"} | ${row.values.revision || "(empty)"} | ${row.kind}${row.timedOut ? " (timed out)" : ""} | ${manifest[i].expectedKind} | ${row.pass} | ${row.ocrMs} |`));
     lines.push("", `Reads that hit the 20 s watchdog: ${summary.perFile.filter(row => row.timedOut).length}.`);
   }
+  const keptFallback = summary.perFile.filter(row => row.pass !== "first");
+  lines.push("", `Reads where a fallback OCR pass was kept: ${keptFallback.length}${keptFallback.length ? ` (${keptFallback.map(row => `${row.file}: ${row.pass}`).join(", ")})` : ""}.`);
   lines.push("", `FALSE UNIQUE MATCHES: ${summary.falseUnique.length}${summary.falseUnique.length ? ` (${summary.falseUnique.join(", ")})` : ""}`, "");
   lines.push(`Latency over ${latency.reads} reads (${latency.runs} passes x ${manifest.length}); the very first read of the first pass, which includes loading the OCR engine, took ${ms(latency.coldFirstReadMs)}:`, "");
   lines.push("| Step | p50 | p95 | max |", "|---|---|---|---|");

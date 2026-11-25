@@ -25,6 +25,7 @@ import { installRejectionBanner } from "./boot-errors.js";
 import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { isStorageFailure } from "./outbox/runtime-core.js";
+import { readWithFallback } from "./ocr-fallback.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
@@ -374,7 +375,8 @@ async function loadLabel(getBlob) {
     stopped.catch(() => {});
     // Raced against the abort, so even a reader that ignores the signal cannot hold the page.
     const ocrInput = await Promise.race([ocrImageFor(image), stopped]);
-    const read = await Promise.race([readLabel(ocrInput.blob, { signal: controller.signal }), stopped]);
+    // The first pass, then fallback passes when it finds no catalog match; all inside this one watchdog deadline (ocr-fallback.js).
+    const { tokens: read } = await Promise.race([readWithFallback(ocrInput.blob, { read: readLabel, signal: controller.signal, deadlineAt: start + OCR_TIMEOUT_MS, now: () => performance.now() }), stopped]);
     if (!current()) return;
     tokens = normalizeTokens(rescaleTokens(read, ocrInput.scale));
   } catch (error) {

@@ -23,6 +23,7 @@ import { normalizeTokens } from "./privacy/redact.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { installRejectionBanner } from "./boot-errors.js";
 import { createRuntime, isStorageFailure } from "./outbox/runtime-core.js";
+import { readWithFallback } from "./ocr-fallback.js";
 import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
@@ -80,7 +81,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, readWithFallback, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
@@ -1370,5 +1371,43 @@ describe("capture start-up failures", () => {
       await sleep(5);
       assert.equal(app.nodes["confirm-status"].textContent, GENERIC);
     }
+  });
+});
+
+describe("the fallback OCR passes on the capture page", () => {
+  const word = ([text, line], i) => ({ text, confidence: 99, bbox: { x0: i * 10, y0: line * 10, x1: i * 10 + 8, y1: line * 10 + 5 }, lineIndex: line });
+  const good = [["ACME", 0], ["P/N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2]].map(word);
+  const nopart = [["ACME", 0], ["REV:", 2], ["C", 2]].map(word);
+
+  test("a first pass with no catalog match is followed by a pass that finds the part, and the page uses that reading", async () => {
+    const modes = [];
+    const app = await mount({ available: () => "unavailable", ocr: async (_blob, { mode }) => { modes.push(mode); return mode === "sparse-rotate" ? good : nopart; } });
+    await app.load();
+    assert.deepEqual(modes, ["sparse", "sparse-local", "sparse-rotate"]);
+    assert.equal(app.inputs.partNumber.value, "PSU-0X4F-750");
+    assert.match(app.nodes.status.textContent, /^OCR read 5 tokens in \d+ ms\.$/, "no extra warning when a pass found the part");
+  });
+
+  test("a first pass that matches is the only pass", async () => {
+    const modes = [];
+    const app = await mount({ available: () => "unavailable", ocr: async (_blob, { mode }) => { modes.push(mode); return good; } });
+    await app.load();
+    assert.deepEqual(modes, ["sparse"]);
+  });
+
+  test("when no pass finds a part, the first reading stays and the honest next step is shown", async () => {
+    const app = await mount({ available: () => "unavailable", ocr: async () => nopart });
+    await app.load();
+    assert.equal(app.inputs.partNumber.value, "");
+    assert.match(app.nodes.status.textContent, /No part number was found\./);
+  });
+
+  test("a first pass that never finishes is stopped by the one watchdog, and no fallback pass is started", async () => {
+    const modes = [];
+    const app = await mount({ available: () => "unavailable", ocr: (_blob, { mode }) => { modes.push(mode); return new Promise(() => {}); }, watchdogMs: 20 });
+    await app.load();
+    await sleep(60);
+    assert.deepEqual(modes, ["sparse"]);
+    assert.equal(app.nodes.status.textContent, "Reading took too long. Enter the fields manually.");
   });
 });

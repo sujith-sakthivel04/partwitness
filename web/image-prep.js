@@ -30,3 +30,22 @@ export function rescaleTokens(tokens, scale) {
     bbox: { x0: token.bbox.x0 / scale, y0: token.bbox.y0 / scale, x1: token.bbox.x1 / scale, y1: token.bbox.y1 / scale },
   } : token));
 }
+
+// Tesseract can deskew an image before it reads it (rotateAuto), and then reports boxes on the turned image. This maps a box
+// back to the image it was given: each corner is turned about the image centre by `radians` (the angle Tesseract reports it
+// used, sign as Tesseract reports it) and the box that encloses the four corners is returned, rounded outward. A box that does
+// not survive (not finite) comes back as null, never as a guess.
+export function unrotateBox(box, radians, width, height) {
+  if (!box || ![box.x0, box.y0, box.x1, box.y1, radians, width, height].every(Number.isFinite)) return null;
+  const cx = width / 2;
+  const cy = height / 2;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const xs = [];
+  const ys = [];
+  for (const [x, y] of [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]) {
+    xs.push(cx + (x - cx) * cos - (y - cy) * sin);
+    ys.push(cy + (x - cx) * sin + (y - cy) * cos);
+  }
+  return { x0: Math.floor(Math.min(...xs)), y0: Math.floor(Math.min(...ys)), x1: Math.ceil(Math.max(...xs)), y1: Math.ceil(Math.max(...ys)) };
+}
