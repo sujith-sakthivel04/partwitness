@@ -13,8 +13,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 426,
+   "ocrMs": 618,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      320,
@@ -36,8 +37,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 667,
+   "ocrMs": 472,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      480,
@@ -59,8 +61,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 688,
+   "ocrMs": 612,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -82,8 +85,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 617,
+   "ocrMs": 573,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -105,8 +109,9 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 665,
+   "ocrMs": 637,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      320,
@@ -128,8 +133,9 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 676,
+   "ocrMs": 601,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      480,
@@ -151,8 +157,9 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 684,
+   "ocrMs": 639,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -174,8 +181,9 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 619,
+   "ocrMs": 627,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -193,12 +201,13 @@
    "tokenCount": 7,
    "values": {
     "manufacturer": "ACME",
-    "partNumber": "PSU-OX4F-750",
+    "partNumber": "PSU-0X4F-750",
     "revision": "C"
    },
-   "kind": "NEEDS_REVIEW",
-   "ocrMs": 681,
+   "kind": "UNIQUE",
+   "ocrMs": 2626,
    "timedOut": false,
+   "pass": "sparse-rotate",
    "sizes": {
     "original": [
      4000,
@@ -213,15 +222,16 @@
   {
    "file": "c-photo-4032x3024-quarter.jpg",
    "category": "large photo, label a quarter wide",
-   "tokenCount": 8,
+   "tokenCount": 7,
    "values": {
     "manufacturer": "ACME",
-    "partNumber": "PSU-0x4F-750",
-    "revision": "¢"
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
    },
-   "kind": "NONE",
-   "ocrMs": 689,
+   "kind": "UNIQUE",
+   "ocrMs": 2578,
    "timedOut": false,
+   "pass": "sparse-rotate",
    "sizes": {
     "original": [
      4032,
@@ -243,8 +253,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 647,
+   "ocrMs": 774,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      3024,
@@ -266,8 +277,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 604,
+   "ocrMs": 767,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -289,8 +301,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 593,
+   "ocrMs": 721,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -312,8 +325,9 @@
     "revision": "C"
    },
    "kind": "NONE",
-   "ocrMs": 566,
+   "ocrMs": 1927,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      928,
@@ -335,8 +349,9 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 674,
+   "ocrMs": 2163,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      954,
@@ -358,8 +373,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 597,
+   "ocrMs": 662,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -374,15 +390,16 @@
   {
    "file": "f-uneven-light.png",
    "category": "uneven lighting",
-   "tokenCount": 2,
+   "tokenCount": 7,
    "values": {
-    "manufacturer": "4F-750",
-    "partNumber": "",
-    "revision": ""
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
    },
-   "kind": "NONE",
-   "ocrMs": 315,
+   "kind": "UNIQUE",
+   "ocrMs": 978,
    "timedOut": false,
+   "pass": "sparse-local",
    "sizes": {
     "original": [
      880,
@@ -397,29 +414,29 @@
  ],
  "recall": {
   "manufacturer": {
-   "found": 15,
+   "found": 16,
    "of": 17
   },
   "partNumber": {
-   "found": 13,
+   "found": 15,
    "of": 17
   },
   "revision": {
-   "found": 14,
+   "found": 16,
    "of": 17
   }
  },
  "seeded": {
   "manufacturer": {
-   "exact": 15,
+   "exact": 16,
    "of": 17
   },
   "partNumber": {
-   "exact": 13,
+   "exact": 15,
    "of": 17
   },
   "revision": {
-   "exact": 14,
+   "exact": 16,
    "of": 17
   }
  },
@@ -484,15 +501,15 @@
    "file": "c-photo-4000x3000.jpg",
    "category": "large photo",
    "expected": "UNIQUE",
-   "actual": "NEEDS_REVIEW",
-   "agree": false
+   "actual": "UNIQUE",
+   "agree": true
   },
   {
    "file": "c-photo-4032x3024-quarter.jpg",
    "category": "large photo, label a quarter wide",
    "expected": "UNIQUE",
-   "actual": "NONE",
-   "agree": false
+   "actual": "UNIQUE",
+   "agree": true
   },
   {
    "file": "c-photo-3024x4032-portrait.jpg",
@@ -540,16 +557,15 @@
    "file": "f-uneven-light.png",
    "category": "uneven lighting",
    "expected": "UNIQUE",
-   "actual": "NONE",
-   "agree": false
+   "actual": "UNIQUE",
+   "agree": true
   }
  ],
- "agreeing": 12,
+ "agreeing": 15,
  "matrix": {
   "UNIQUE": {
-   "UNIQUE": 8,
-   "NEEDS_REVIEW": 1,
-   "NONE": 4
+   "UNIQUE": 11,
+   "NONE": 2
   },
   "AMBIGUOUS": {
    "AMBIGUOUS": 4
@@ -559,16 +575,16 @@
  "latency": {
   "runs": 3,
   "reads": 51,
-  "coldFirstReadMs": 426,
+  "coldFirstReadMs": 617.6000000238419,
   "ocr": {
-   "p50": 626,
-   "p95": 687.8999999761581,
-   "max": 709.0999999642372
+   "p50": 715.7000000476837,
+   "p95": 2625.899999976158,
+   "max": 2833.899999976158
   },
   "match": {
-   "p50": 0.004200000047683716,
-   "p95": 0.009,
-   "max": 0.009399999976158141
+   "p50": 0.006200000047683716,
+   "p95": 0.008800000071525574,
+   "max": 0.012200000047683715
   }
  }
 }

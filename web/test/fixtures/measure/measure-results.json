@@ -13,8 +13,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 374,
+   "ocrMs": 575,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -36,8 +37,9 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 364,
+   "ocrMs": 718,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -59,8 +61,9 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 394,
+   "ocrMs": 700,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -82,8 +85,9 @@
     "revision": "D"
    },
    "kind": "UNIQUE",
-   "ocrMs": 535,
+   "ocrMs": 657,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -105,8 +109,9 @@
     "revision": "E"
    },
    "kind": "UNIQUE",
-   "ocrMs": 569,
+   "ocrMs": 663,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -128,8 +133,9 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 552,
+   "ocrMs": 592,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -151,8 +157,9 @@
     "revision": "8"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 561,
+   "ocrMs": 531,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -174,8 +181,9 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 556,
+   "ocrMs": 573,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -197,8 +205,9 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 463,
+   "ocrMs": 560,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -220,8 +229,9 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 529,
+   "ocrMs": 572,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -243,8 +253,9 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 581,
+   "ocrMs": 546,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -266,8 +277,9 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 582,
+   "ocrMs": 537,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -289,8 +301,9 @@
     "revision": "F"
    },
    "kind": "UNIQUE",
-   "ocrMs": 636,
+   "ocrMs": 582,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -312,8 +325,9 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 579,
+   "ocrMs": 514,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -335,8 +349,9 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 584,
+   "ocrMs": 523,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -358,8 +373,9 @@
     "revision": "H"
    },
    "kind": "UNIQUE",
-   "ocrMs": 723,
+   "ocrMs": 651,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -381,8 +397,9 @@
     "revision": "A"
    },
    "kind": "NONE",
-   "ocrMs": 624,
+   "ocrMs": 1896,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -404,8 +421,9 @@
     "revision": "B"
    },
    "kind": "NONE",
-   "ocrMs": 657,
+   "ocrMs": 1935,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -427,8 +445,9 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 379,
+   "ocrMs": 1111,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -450,8 +469,9 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 241,
+   "ocrMs": 894,
    "timedOut": false,
+   "pass": "first",
    "sizes": {
     "original": [
      880,
@@ -650,16 +670,16 @@
  "latency": {
   "runs": 3,
   "reads": 60,
-  "coldFirstReadMs": 374,
+  "coldFirstReadMs": 575.3000000119209,
   "ocr": {
-   "p50": 389,
-   "p95": 705.7000000476837,
-   "max": 760.1000000238419
+   "p50": 640.8000000119209,
+   "p95": 1935.0999999642372,
+   "max": 2047.5999999642372
   },
   "match": {
-   "p50": 0.004399999976158142,
-   "p95": 0.008,
-   "max": 0.012
+   "p50": 0.005600000023841858,
+   "p95": 0.008200000047683715,
+   "max": 0.010799999952316284
   }
  }
 }
