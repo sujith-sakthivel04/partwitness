@@ -35,14 +35,23 @@ if (canvas && ctx) {
   const colours = ["amber", "orange", "cyan", "orange", "amber", "cyan"];
   // three depth planes: far (big, soft, slow), mid, near (small, brighter, more parallax)
   const planes = [{ depth: 0.25, size: 230, alpha: 0.05 }, { depth: 0.6, size: 150, alpha: 0.07 }, { depth: 1, size: 90, alpha: 0.09 }];
-  const orbs = [];
-  let seed = 11;
-  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  planes.forEach((plane, p) => {
-    for (let i = 0; i < 6; i++) {
-      orbs.push({ plane, colour: colours[(i + p) % colours.length], x: rand(), y: rand(), speed: 0.05 + rand() * 0.07, phase: rand() * Math.PI * 2, radius: plane.size * (0.7 + rand() * 0.6) });
-    }
-  });
+  // Phones get half the orbs and a smaller buffer, so the page stays cool and smooth on a small GPU.
+  const compact = () => innerWidth < 768;
+  let orbs = [];
+  let built = null;
+  function buildOrbs() {
+    let seed = 11;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    orbs = [];
+    const each = compact() ? 3 : 6;
+    planes.forEach((plane, p) => {
+      for (let i = 0; i < each; i++) {
+        orbs.push({ plane, colour: colours[(i + p) % colours.length], x: rand(), y: rand(), speed: 0.05 + rand() * 0.07, phase: rand() * Math.PI * 2, radius: plane.size * (0.7 + rand() * 0.6) });
+      }
+    });
+    built = compact();
+  }
+  buildOrbs();
 
   let width = 0, height = 0, cursor = null;
   let light = { x: innerWidth * 0.6, y: innerHeight * 0.4 };    // the flashlight, lagging the pointer
@@ -51,6 +60,7 @@ if (canvas && ctx) {
   function resize() {
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     width = innerWidth; height = innerHeight;
+    if (built !== compact()) { buildOrbs(); SCALE = compact() ? 1 / 4 : 1 / 3; }
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -61,7 +71,7 @@ if (canvas && ctx) {
 
   // Bokeh is deliberately soft, so it is drawn into a buffer a third of the size and scaled up: a third of the pixels to fill
   // each frame, and the blur costs nothing.
-  const SCALE = 1 / 3;
+  let SCALE = compact() ? 1 / 4 : 1 / 3;
   const buffer = document.createElement("canvas");
   const bctx = buffer.getContext("2d");
 

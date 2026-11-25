@@ -180,3 +180,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border: 2px solid var(
 @media (prefers-reduced-motion: reduce) {
   .dropzone, .tokens li, .image-stage img, fieldset#choices label, :where(.capture-page) button { transition: none; }
 }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .rig-card .tool-btn, summary { min-height: 2.5rem; }
+  .check { min-height: 2.5rem; }
+}

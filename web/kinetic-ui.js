@@ -193,3 +193,136 @@ const lock = new MutationObserver(records => {
   for (const record of records) pulse(record.target.parentElement?.closest?.(CARD) ?? record.target.closest?.(CARD));
 });
 for (const region of document.querySelectorAll("[data-pulse]")) lock.observe(region, { childList: true, characterData: true, subtree: true });
+
+// ---- dropdowns: every <select> gets an animated, keyboard-operable menu; the select stays in the page and stays the source of truth ----
+// The native select is visually hidden but kept: choosing an option sets its value and fires a real change event, so the page's own
+// listeners work unchanged. Option lists and values the page sets later (options added, .value assigned, disabled toggled) are mirrored.
+const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+let uid = 0;
+
+function enhanceSelect(select) {
+  if (select.dataset.dd || select.multiple || select.size > 1) return;
+  select.dataset.dd = "1";
+  const id = `dd-${++uid}`;
+  const wrap = document.createElement("div");
+  wrap.className = "dd";
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "dd-trigger";
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-controls", `${id}-menu`);
+  const text = document.createElement("span");
+  text.className = "dd-label";
+  const chevron = document.createElement("span");
+  chevron.className = "dd-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  trigger.append(text, chevron);
+  const menu = document.createElement("ul");
+  menu.className = "dd-menu";
+  menu.id = `${id}-menu`;
+  menu.setAttribute("role", "listbox");
+  menu.tabIndex = -1;
+
+  const hadFocus = document.activeElement === select;
+  select.parentNode.insertBefore(wrap, select);
+  wrap.append(select, trigger, menu);
+  select.classList.add("dd-native");
+  select.tabIndex = -1;
+  select.setAttribute("aria-hidden", "true");
+  // The visible name comes from the select's label (its text before the control) or its aria-label.
+  const label = select.closest("label");
+  const named = select.getAttribute("aria-label") || (label ? [...label.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join(" ").trim() : "");
+  if (named) trigger.setAttribute("aria-label", named);
+
+  let active = -1;
+  const options = () => [...menu.children];
+  function paint() {
+    const chosen = select.selectedOptions[0];
+    text.textContent = chosen ? chosen.textContent : "";
+    trigger.disabled = select.disabled;
+    options().forEach(item => item.setAttribute("aria-selected", String(item.dataset.value === select.value)));
+  }
+  function rebuild() {
+    menu.replaceChildren(...[...select.options].map((option, index) => {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      item.id = `${id}-o${index}`;
+      item.dataset.value = option.value;
+      item.style.setProperty("--i", String(Math.min(index, 8)));
+      item.textContent = option.textContent;
+      item.addEventListener("pointermove", () => highlight(index));
+      item.addEventListener("click", () => choose(index));
+      return item;
+    }));
+    paint();
+  }
+  function highlight(index) {
+    const items = options();
+    if (!items.length) return;
+    active = Math.max(0, Math.min(items.length - 1, index));
+    items.forEach((item, at) => item.classList.toggle("is-active", at === active));
+    trigger.setAttribute("aria-activedescendant", items[active].id);
+    items[active].scrollIntoView({ block: "nearest" });
+  }
+  const isOpen = () => wrap.dataset.open === "true";
+  function open() {
+    if (trigger.disabled || isOpen()) return;
+    wrap.dataset.open = "true";
+    trigger.setAttribute("aria-expanded", "true");
+    highlight(select.selectedIndex);
+  }
+  function close(refocus = false) {
+    if (!isOpen()) return;
+    wrap.dataset.open = "false";
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("aria-activedescendant");
+    options().forEach(item => item.classList.remove("is-active"));
+    if (refocus) trigger.focus();
+  }
+  function choose(index) {
+    const option = select.options[index];
+    close(true);
+    if (!option || option.value === select.value) return;
+    valueSetter.set.call(select, option.value);
+    paint();
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  trigger.addEventListener("click", () => (isOpen() ? close() : open()));
+  trigger.addEventListener("keydown", event => {
+    const open_ = isOpen();
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open_) open(); else highlight(active + (event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Home" && open_) { event.preventDefault(); highlight(0); }
+    else if (event.key === "End" && open_) { event.preventDefault(); highlight(options().length - 1); }
+    else if ((event.key === "Enter" || event.key === " ") && open_) { event.preventDefault(); choose(active); }
+    else if (event.key === "Escape" && open_) { event.preventDefault(); event.stopPropagation(); close(true); }
+    else if (event.key === "Tab" && open_) close();
+  });
+  document.addEventListener("pointerdown", event => { if (isOpen() && !wrap.contains(event.target)) close(); });
+  trigger.addEventListener("blur", () => setTimeout(() => { if (isOpen() && !wrap.contains(document.activeElement)) close(); }, 0));
+  // anything that focuses the hidden select (a label click, the page restoring focus after a render) lands on the trigger
+  select.addEventListener("focus", () => trigger.focus());
+  select.addEventListener("change", paint);
+
+  // mirror what the page does to the select
+  new MutationObserver(rebuild).observe(select, { childList: true, subtree: true, characterData: true });
+  new MutationObserver(paint).observe(select, { attributes: true, attributeFilter: ["disabled"] });
+  Object.defineProperty(select, "value", { configurable: true, get() { return valueSetter.get.call(this); }, set(next) { valueSetter.set.call(this, next); paint(); } });
+  rebuild();
+  if (hadFocus) trigger.focus();
+}
+
+function enhanceAll(root = document) {
+  for (const select of root.querySelectorAll?.("select:not([data-dd])") ?? []) enhanceSelect(select);
+}
+enhanceAll();
+// selects the pages build later (the review desk rebuilds its own on every render)
+let enhanceQueued = 0;
+new MutationObserver(() => {
+  if (enhanceQueued) return;
+  enhanceQueued = requestAnimationFrame(() => { enhanceQueued = 0; enhanceAll(); });
+}).observe(document.body, { childList: true, subtree: true });
