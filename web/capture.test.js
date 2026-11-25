@@ -22,6 +22,7 @@ import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js"
 import { normalizeTokens } from "./privacy/redact.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { installRejectionBanner } from "./boot-errors.js";
+import { MORE_SAMPLES } from "./more-samples.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
@@ -76,7 +77,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
@@ -1204,5 +1205,71 @@ describe("failures outside a user action", () => {
     await flush();
     assert.equal(app.nodes.error.hidden, false);
     assert.equal(app.nodes.error.textContent, "ModelError [late]: model fell over");
+  });
+});
+
+describe("More samples", () => {
+  const css = readFileSync(new URL("./capture.css", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("./test/fixtures/measure/manifest.json", import.meta.url), "utf8"));
+
+  test("the original controls are exactly as they were, and the new select sits beside them", () => {
+    assert.match(html, /<button id="clear" class="btn-secondary" type="button">Clear fixture<\/button>/);
+    assert.match(html, /<button id="worn" class="btn-secondary" type="button">Worn fixture<\/button>/);
+    assert.match(html, /<input id="file" type="file" accept="image\/png,image\/jpeg">/);
+    assert.match(html, /<span class="upload-empty">Drop a label here, or choose a file<\/span>/);
+    const presets = html.match(/<div class="presets fixture-actions">([\s\S]*?)<\/div>/)[1];
+    assert.match(presets, /id="clear"[\s\S]*id="worn"[\s\S]*<select id="more-samples"/);
+    assert.equal((html.match(/<select id="more-samples"/g) ?? []).length, 1);
+  });
+
+  test("it is a native select labelled 'More samples', so it is keyboard operable with a 44px target", () => {
+    const tag = html.match(/<select id="more-samples"[^>]*>/)[0];
+    assert.match(tag, /aria-label="More samples"/);
+    assert.ok(!/tabindex/i.test(tag));
+    assert.match(css, /input:not\(\[type\]\), input\[type="text"\], select \{[^}]*min-height: 2\.75rem/);
+    assert.match(css, /^select \{[^}]*appearance: none/m);
+    assert.ok(!/(#[0-9a-f]{3,8}\b)/i.test(css.match(/\.presets \.more-samples \{[^}]*\}/)[0]), "new rule uses no raw colour");
+  });
+
+  test("six entries, each a real fixture from the measurement set", () => {
+    assert.equal(MORE_SAMPLES.length, 6);
+    const files = new Set(manifest.map(entry => entry.file.replace(/\.png$/, "")));
+    for (const sample of MORE_SAMPLES) {
+      assert.ok(files.has(sample.id), sample.id);
+      assert.ok(sample.url.endsWith(`${sample.id}.png`));
+      assert.ok(sample.label.length > 0);
+    }
+    assert.equal(new Set(MORE_SAMPLES.map(sample => sample.id)).size, 6);
+  });
+
+  test("choosing a sample loads it through the same fixture path, then returns to the placeholder", async () => {
+    const app = await mount();
+    const choice = MORE_SAMPLES[1];
+    app.nodes["more-samples"].value = choice.id;
+    await app.nodes["more-samples"].handlers.change();
+    await flush();
+    assert.deepEqual(app.fetches, [choice.url]);
+    assert.equal(app.nodes["more-samples"].value, "");
+    assert.match(app.nodes.status.textContent, /./);
+    // the original buttons still fetch their own images
+    await app.click("worn");
+    assert.equal(app.fetches.at(-1), "worn");
+  });
+
+  test("the placeholder and an unknown value load nothing", async () => {
+    const app = await mount();
+    for (const value of ["", "nope"]) {
+      app.nodes["more-samples"].value = value;
+      await app.nodes["more-samples"].handlers.change();
+    }
+    await flush();
+    assert.deepEqual(app.fetches, []);
+  });
+
+  test("the select is locked while a read is running, like the other presets", async () => {
+    const app = await mount({ ocr: () => new Promise(() => {}), watchdogMs: 60000 });
+    await app.click("clear");
+    await flush();
+    assert.equal(app.nodes.clear.disabled, app.nodes["more-samples"].disabled);
   });
 });

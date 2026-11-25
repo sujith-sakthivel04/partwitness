@@ -22,6 +22,7 @@ import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
 import { visibleText } from "./visible-text.js";
 import { installRejectionBanner } from "./boot-errors.js";
+import { MORE_SAMPLES } from "./more-samples.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
@@ -98,7 +99,7 @@ function updateButtons() {
   const state = readiness();
   const modelBusy = staleOpId !== null;
   // Loading another image is always allowed while reading: it replaces the read in progress.
-  for (const id of ["clear", "worn", "file"]) ui[id].disabled = busy && !reading;
+  for (const id of ["clear", "worn", "file", "more-samples"]) ui[id].disabled = busy && !reading;
   ui.check.disabled = busy;
   ui.availability.textContent = state.text;
   ui.prepare.disabled = busy || reading || modelBusy || prepared || !state.canPrepare;
@@ -563,6 +564,14 @@ ui["manual-form"].addEventListener("input", event => {
 
 ui.clear.addEventListener("click", () => loadFixture(clearUrl));
 ui.worn.addEventListener("click", () => loadFixture(wornUrl));
+// One extra select beside the presets. It loads through the same loadFixture path, then returns to its placeholder so the
+// same sample can be picked twice.
+for (const sample of MORE_SAMPLES) ui["more-samples"].append(new Option(sample.label, sample.id));
+ui["more-samples"].addEventListener("change", () => {
+  const sample = MORE_SAMPLES.find(entry => entry.id === ui["more-samples"].value);
+  ui["more-samples"].value = "";
+  if (sample) loadFixture(sample.url);
+});
 ui.file.addEventListener("change", () => {
   const file = ui.file.files[0];
   ui.file.value = "";

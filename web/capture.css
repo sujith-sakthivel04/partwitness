@@ -50,6 +50,7 @@
 .rig:has(#preview:not([hidden])) .upload-empty { display: none; }
 .rig:has(#preview:not([hidden])) .upload-loaded { display: block; }
 .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.presets .more-samples { grid-column: 1 / -1; font-size: 0.75rem; }
 
 /* ---- enhancement: machined sliders ------------------------------------------------------------------------------------- */
 .slider-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 3.25rem; align-items: center; gap: 0.6rem; margin: 0.8rem 0; font: 500 0.75rem/1 var(--font-sans); color: rgb(161 161 170); }
