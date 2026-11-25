@@ -11,7 +11,7 @@ const sampleRows = (manufacturer, partNumber, revisions) => revisions.map(revisi
 
 export const SPECIMENS = Object.freeze({
   B8: {
-    id: "B8", real: true, image: "/fixtures/worn.png",
+    id: "B8", real: true, image: new URL("./fixtures/worn.png", import.meta.url).href,
     make: "ACME", part: "PSU-0X4F-750", serial: "SYN4471920",
     field: "REV", word: "Rev", value: "B", pair: ["B", "8"], at: 0,
     cause: "a scratch crosses the revision", title: "Scratch occlusion",
