@@ -23,6 +23,7 @@ import { describeStoreError } from "./outbox/store.js";
 import { visibleText } from "./visible-text.js";
 import { installRejectionBanner } from "./boot-errors.js";
 import { MORE_SAMPLES } from "./more-samples.js";
+import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
@@ -284,10 +285,10 @@ async function prepareLabelImage(blob) {
     throw new ImageProblem(IMAGE_MESSAGES.undecodable);
   }
   try {
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const size = labelImageSize(bitmap.width, bitmap.height);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = size.width;
+    canvas.height = size.height;
     const context = canvas.getContext("2d", { alpha: false });
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -296,6 +297,32 @@ async function prepareLabelImage(blob) {
       result => result ? resolve(result) : reject(new Error("Could not encode the selected image.")),
       "image/png",
     ));
+  } finally {
+    bitmap.close();
+  }
+}
+
+// What the OCR engine reads: the kept image, resized when that helps (see image-prep.js). The kept image is never replaced.
+async function ocrImageFor(kept) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(kept);
+  } catch {
+    return { blob: kept, scale: 1 };
+  }
+  try {
+    const size = ocrImageSize(bitmap.width, bitmap.height);
+    if (size.scale === 1) return { blob: kept, scale: 1 };
+    const canvas = document.createElement("canvas");
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const context = canvas.getContext("2d", { alpha: false });
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(result => resolve(result), "image/png"));
+    return blob ? { blob, scale: size.scale } : { blob: kept, scale: 1 };
   } finally {
     bitmap.close();
   }
@@ -345,9 +372,10 @@ async function loadLabel(getBlob) {
     const stopped = new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(Object.assign(new Error("Reading was stopped."), { name: "AbortError" })), { once: true }));
     stopped.catch(() => {});
     // Raced against the abort, so even a reader that ignores the signal cannot hold the page.
-    const read = await Promise.race([readLabel(image, { signal: controller.signal }), stopped]);
+    const ocrInput = await Promise.race([ocrImageFor(image), stopped]);
+    const read = await Promise.race([readLabel(ocrInput.blob, { signal: controller.signal }), stopped]);
     if (!current()) return;
-    tokens = normalizeTokens(read);
+    tokens = normalizeTokens(rescaleTokens(read, ocrInput.scale));
   } catch (error) {
     if (!current()) return; // superseded by a newer image, which owns the page now
     tokens = [];

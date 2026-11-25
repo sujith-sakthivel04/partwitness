@@ -1,0 +1,514 @@
+{
+ "measuredWith": "scripts/measure.mjs",
+ "stableAcrossPasses": true,
+ "labelsWithTrueFields": 15,
+ "perFile": [
+  {
+   "file": "a-clear-320w.png",
+   "category": "small",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 470,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     320,
+     145
+    ],
+    "ocr": [
+     320,
+     145
+    ]
+   }
+  },
+  {
+   "file": "a-clear-480w.png",
+   "category": "small",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 395,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     480,
+     218
+    ],
+    "ocr": [
+     480,
+     218
+    ]
+   }
+  },
+  {
+   "file": "b-clear-q40.jpg",
+   "category": "jpeg",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 605,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "b-clear-q60.jpg",
+   "category": "jpeg",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 596,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "a-worn-320w.png",
+   "category": "small",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "",
+    "revision": "B"
+   },
+   "kind": "NONE",
+   "ocrMs": 465,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     320,
+     145
+    ],
+    "ocr": [
+     320,
+     145
+    ]
+   }
+  },
+  {
+   "file": "a-worn-480w.png",
+   "category": "small",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 550,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     480,
+     218
+    ],
+    "ocr": [
+     480,
+     218
+    ]
+   }
+  },
+  {
+   "file": "b-worn-q40.jpg",
+   "category": "jpeg",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 646,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "b-worn-q60.jpg",
+   "category": "jpeg",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 686,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "c-photo-4000x3000.jpg",
+   "category": "large photo",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "",
+    "revision": "C"
+   },
+   "kind": "NONE",
+   "ocrMs": 705,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     4000,
+     3000
+    ],
+    "ocr": [
+     1600,
+     1200
+    ]
+   }
+  },
+  {
+   "file": "d-exif6.jpg",
+   "category": "exif orientation 6",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 661,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "d-exif3.jpg",
+   "category": "exif orientation 3",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 630,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "e-rot8.png",
+   "category": "rotated 8 degrees",
+   "tokenCount": 9,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "",
+    "revision": "C"
+   },
+   "kind": "NONE",
+   "ocrMs": 622,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     928,
+     520
+    ],
+    "ocr": [
+     928,
+     520
+    ]
+   }
+  },
+  {
+   "file": "e-rot15.png",
+   "category": "rotated 15 degrees",
+   "tokenCount": 9,
+   "values": {
+    "manufacturer": "ACWE",
+    "partNumber": "",
+    "revision": ""
+   },
+   "kind": "NONE",
+   "ocrMs": 785,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     954,
+     616
+    ],
+    "ocr": [
+     954,
+     616
+    ]
+   }
+  },
+  {
+   "file": "f-glare.png",
+   "category": "glare",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 705,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "f-uneven-light.png",
+   "category": "uneven lighting",
+   "tokenCount": 2,
+   "values": {
+    "manufacturer": "4F-750",
+    "partNumber": "",
+    "revision": ""
+   },
+   "kind": "NONE",
+   "ocrMs": 360,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  }
+ ],
+ "recall": {
+  "manufacturer": {
+   "found": 13,
+   "of": 15
+  },
+  "partNumber": {
+   "found": 11,
+   "of": 15
+  },
+  "revision": {
+   "found": 13,
+   "of": 15
+  }
+ },
+ "seeded": {
+  "manufacturer": {
+   "exact": 13,
+   "of": 15
+  },
+  "partNumber": {
+   "exact": 10,
+   "of": 15
+  },
+  "revision": {
+   "exact": 13,
+   "of": 15
+  }
+ },
+ "verdicts": [
+  {
+   "file": "a-clear-320w.png",
+   "category": "small",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "a-clear-480w.png",
+   "category": "small",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "b-clear-q40.jpg",
+   "category": "jpeg",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "b-clear-q60.jpg",
+   "category": "jpeg",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "a-worn-320w.png",
+   "category": "small",
+   "expected": "AMBIGUOUS",
+   "actual": "NONE",
+   "agree": false
+  },
+  {
+   "file": "a-worn-480w.png",
+   "category": "small",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "b-worn-q40.jpg",
+   "category": "jpeg",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "b-worn-q60.jpg",
+   "category": "jpeg",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "c-photo-4000x3000.jpg",
+   "category": "large photo",
+   "expected": "UNIQUE",
+   "actual": "NONE",
+   "agree": false
+  },
+  {
+   "file": "d-exif6.jpg",
+   "category": "exif orientation 6",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "d-exif3.jpg",
+   "category": "exif orientation 3",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "e-rot8.png",
+   "category": "rotated 8 degrees",
+   "expected": "UNIQUE",
+   "actual": "NONE",
+   "agree": false
+  },
+  {
+   "file": "e-rot15.png",
+   "category": "rotated 15 degrees",
+   "expected": "UNIQUE",
+   "actual": "NONE",
+   "agree": false
+  },
+  {
+   "file": "f-glare.png",
+   "category": "glare",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "f-uneven-light.png",
+   "category": "uneven lighting",
+   "expected": "UNIQUE",
+   "actual": "NONE",
+   "agree": false
+  }
+ ],
+ "agreeing": 10,
+ "matrix": {
+  "UNIQUE": {
+   "UNIQUE": 7,
+   "NONE": 4
+  },
+  "AMBIGUOUS": {
+   "NONE": 1,
+   "AMBIGUOUS": 3
+  }
+ },
+ "falseUnique": [],
+ "latency": {
+  "runs": 1,
+  "reads": 15,
+  "coldFirstReadMs": 470.10000002384186,
+  "ocr": {
+   "p50": 621.6999999880791,
+   "p95": 785.1999999880791,
+   "max": 785.1999999880791
+  },
+  "match": {
+   "p50": 0.006599999904632568,
+   "p95": 0.009,
+   "max": 0.009
+  }
+ }
+}

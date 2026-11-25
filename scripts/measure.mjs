@@ -3,6 +3,7 @@
 //
 //   node scripts/measure.mjs                 3 passes over the 20 fixtures, prints a report, writes the JSON files below
 //   RUNS=1 node scripts/measure.mjs          one pass
+//   node scripts/measure.mjs --set stress    the same on the stress set in web/test/fixtures/stress/ (synthetic phone-photo trouble)
 //   node scripts/measure.mjs --nano-url      print the URL for scripts/measure-nano.html (owner run, Chrome with Nano)
 //
 // What it measures: the OCR (Tesseract, as web/ocr.js runs it), then the capture page's no-model reading: the first token is
@@ -22,7 +23,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const web = join(root, "web");
-const fixtures = join(web, "test", "fixtures", "measure");
+const SET = process.argv.includes("--set") ? process.argv[process.argv.indexOf("--set") + 1] : "measure";
+if (!["measure", "stress"].includes(SET)) { console.error("--set must be measure or stress"); process.exit(2); }
+const fixtures = join(web, "test", "fixtures", SET);
 const PORT = Number(process.env.MEASURE_PORT ?? 5199);
 const BASE = `http://localhost:${PORT}`;
 const RUNS = Math.max(1, Number(process.env.RUNS ?? 3));
@@ -73,6 +76,7 @@ export function summarize(manifest, first, allRuns) {
   const recall = Object.fromEntries(fields.map(name => [name, { found: 0, of: withTruth.length }]));
   const seeded = Object.fromEntries(fields.map(name => [name, { exact: 0, of: withTruth.length }]));
   const verdicts = [];
+  const perFile = [];
   const falseUnique = [];
   manifest.forEach((entry, index) => {
     const got = first[index];
@@ -82,6 +86,7 @@ export function summarize(manifest, first, allRuns) {
         if (normalizeValue(got.values[name]) === normalizeValue(entry[name])) seeded[name].exact++;
       }
     }
+    perFile.push({ file: entry.file, category: entry.category, tokenCount: got.tokens.length, values: got.values, kind: got.kind, ocrMs: Math.round(got.ocrMs), timedOut: Boolean(got.timedOut), sizes: got.imageSizes });
     verdicts.push({ file: entry.file, category: entry.category, expected: entry.expectedKind, actual: got.kind, agree: got.kind === entry.expectedKind });
     const truth = { manufacturer: entry.manufacturer, partNumber: entry.partNumber, revision: entry.revision };
     // UNIQUE is only right when the label is a catalog part, the catalog row is that part, and the matcher agrees it is unique.
@@ -99,7 +104,7 @@ export function summarize(manifest, first, allRuns) {
   return {
     stableAcrossPasses: stable,
     labelsWithTrueFields: withTruth.length,
-    recall, seeded, verdicts, agreeing: verdicts.filter(v => v.agree).length, matrix, falseUnique,
+    perFile, recall, seeded, verdicts, agreeing: verdicts.filter(v => v.agree).length, matrix, falseUnique,
     latency: {
       runs: allRuns.length, reads: ocrMs.length, coldFirstReadMs: cold,
       ocr: { p50: percentile(ocrMs, 50), p95: percentile(ocrMs, 95), max: Math.max(...ocrMs) },
@@ -110,29 +115,48 @@ export function summarize(manifest, first, allRuns) {
 
 // ---- the browser side -----------------------------------------------------------------------------------------------
 // Runs inside Chrome on a root-level page of the dev server, so the app's own modules load exactly as they do in the app.
-const PAGE_SCRIPT = (files, runs) => `(async () => {
+const PAGE_SCRIPT = (dir, files, runs) => `(async () => {
   const { readLabel } = await import("/ocr.js");
   const { normalizeTokens } = await import("/privacy/redact.js");
   const { manualFallback, matchManualEntry } = await import("/manual-entry.js");
+  const { labelImageSize, ocrImageSize, rescaleTokens } = await import("/image-prep.js");
+  // The page here is an SVG document with no <canvas>, so an OffscreenCanvas does what capture.js does with a canvas.
+  const draw = async (bitmap, size) => {
+    const canvas = new OffscreenCanvas(size.width, size.height);
+    const context = canvas.getContext("2d", { alpha: false });
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, size.width, size.height);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, size.width, size.height);
+    return canvas.convertToBlob({ type: "image/png" });
+  };
   const out = [];
   for (let run = 0; run < ${runs}; run++) {
     const results = [];
     for (const file of ${JSON.stringify(files)}) {
-      const blob = await (await fetch("/test/fixtures/measure/" + file)).blob();
-      // the same re-encode the capture page does before OCR (web/capture.js prepareLabelImage)
-      const bitmap = await createImageBitmap(blob);
-      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-      // an OffscreenCanvas, because the page here is an SVG document with no <canvas>; the pixels and the PNG are the same
-      const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
-      const context = canvas.getContext("2d", { alpha: false });
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close();
-      const image = await canvas.convertToBlob({ type: "image/png" });
+      const blob = await (await fetch("/test/fixtures/${dir}/" + file)).blob();
+      // the same two steps capture.js takes: keep a label image, then give OCR its own image (web/image-prep.js)
+      const original = await createImageBitmap(blob);
+      const originalSize = [original.width, original.height];
+      const kept = await draw(original, labelImageSize(original.width, original.height));
+      original.close();
+      const keptBitmap = await createImageBitmap(kept);
+      const ocrSize = ocrImageSize(keptBitmap.width, keptBitmap.height);
+      const ocrBlob = ocrSize.scale === 1 ? kept : await draw(keptBitmap, ocrSize);
+      keptBitmap.close();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
       const t0 = performance.now();
-      const read = await readLabel(image);
+      let read = [];
+      let timedOut = false;
+      try {
+        read = await readLabel(ocrBlob, { signal: controller.signal });
+      } catch (error) {
+        timedOut = true;
+      }
       const t1 = performance.now();
+      clearTimeout(timer);
+      read = rescaleTokens(read, ocrSize.scale);
       // The step after OCR takes microseconds and the page timer only has 0.1 ms resolution, so time 500 repeats and divide.
       const REPEATS = 500;
       const t2start = performance.now();
@@ -142,7 +166,8 @@ const PAGE_SCRIPT = (files, runs) => `(async () => {
       const values = manualFallback("unavailable", tokens);
       const { match } = matchManualEntry(values);
       results.push({
-        file, ocrMs: t1 - t0, matchMs, kind: match.kind, values,
+        file, ocrMs: t1 - t0, matchMs, timedOut, kind: match.kind, values,
+        imageSizes: { original: originalSize, ocr: [ocrSize.width, ocrSize.height] },
         candidates: match.candidates ?? (match.catalogRow ? [match.catalogRow] : []),
         tokens: tokens.map(({ text, confidence, bbox, lineIndex }) => ({ text, confidence, bbox, lineIndex })),
       });
@@ -222,6 +247,11 @@ export function report(summary, manifest) {
   const disagreements = summary.verdicts.filter(v => !v.agree);
   lines.push("", disagreements.length ? "Disagreements:" : "No disagreements.", "");
   for (const v of disagreements) lines.push(`- ${v.file}: expected ${v.expected}, got ${v.actual}`);
+  if (SET === "stress") {
+    lines.push("", "Per image (first pass; sizes are original / given to OCR):", "", "| Image | Category | Original | OCR input | Tokens | Manufacturer | Part number | Revision | Verdict | Expected | OCR ms |", "|---|---|---|---|---|---|---|---|---|---|---|");
+    summary.perFile.forEach((row, i) => lines.push(`| ${row.file} | ${row.category} | ${row.sizes.original.join("x")} | ${row.sizes.ocr.join("x")} | ${row.tokenCount} | ${row.values.manufacturer || "(empty)"} | ${row.values.partNumber || "(empty)"} | ${row.values.revision || "(empty)"} | ${row.kind}${row.timedOut ? " (timed out)" : ""} | ${manifest[i].expectedKind} | ${row.ocrMs} |`));
+    lines.push("", `Reads that hit the 20 s watchdog: ${summary.perFile.filter(row => row.timedOut).length}.`);
+  }
   lines.push("", `FALSE UNIQUE MATCHES: ${summary.falseUnique.length}${summary.falseUnique.length ? ` (${summary.falseUnique.join(", ")})` : ""}`, "");
   lines.push(`Latency over ${latency.reads} reads (${latency.runs} passes x ${manifest.length}); the very first read of the first pass, which includes loading the OCR engine, took ${ms(latency.coldFirstReadMs)}:`, "");
   lines.push("| Step | p50 | p95 | max |", "|---|---|---|---|");
@@ -241,13 +271,13 @@ async function main() {
     await browser.send("Page.navigate", { url: `${BASE}/favicon.svg` });
     await sleep(1500);
     const { result, exceptionDetails } = await browser.send("Runtime.evaluate", {
-      expression: PAGE_SCRIPT(manifest.map(entry => entry.file), RUNS), awaitPromise: true, returnByValue: true,
+      expression: PAGE_SCRIPT(SET, manifest.map(entry => entry.file), RUNS), awaitPromise: true, returnByValue: true,
     });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     const allRuns = JSON.parse(result.value);
     const summary = summarize(manifest, allRuns[0], allRuns);
     writeFileSync(join(fixtures, "ocr-tokens.json"), JSON.stringify(Object.fromEntries(allRuns[0].map(r => [r.file, r.tokens])), null, 1) + "\n");
-    writeFileSync(join(fixtures, "measure-results.json"), JSON.stringify({ measuredWith: "scripts/measure.mjs", ...summary }, null, 1) + "\n");
+    writeFileSync(join(fixtures, SET === "measure" ? "measure-results.json" : "stress-results.json"), JSON.stringify({ measuredWith: "scripts/measure.mjs", ...summary }, null, 1) + "\n");
     console.log(report(summary, manifest));
     process.exitCode = summary.falseUnique.length ? 3 : 0;
   } finally {

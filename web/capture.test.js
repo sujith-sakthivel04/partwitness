@@ -23,6 +23,7 @@ import { normalizeTokens } from "./privacy/redact.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { installRejectionBanner } from "./boot-errors.js";
 import { MORE_SAMPLES } from "./more-samples.js";
+import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
@@ -77,7 +78,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,

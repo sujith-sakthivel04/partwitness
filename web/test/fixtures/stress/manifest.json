@@ -1,0 +1,137 @@
+[
+  {
+    "file": "a-clear-320w.png",
+    "category": "small",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "a-clear-480w.png",
+    "category": "small",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "b-clear-q40.jpg",
+    "category": "jpeg",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "b-clear-q60.jpg",
+    "category": "jpeg",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "a-worn-320w.png",
+    "category": "small",
+    "source": "worn",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "a-worn-480w.png",
+    "category": "small",
+    "source": "worn",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "b-worn-q40.jpg",
+    "category": "jpeg",
+    "source": "worn",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "b-worn-q60.jpg",
+    "category": "jpeg",
+    "source": "worn",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "c-photo-4000x3000.jpg",
+    "category": "large photo",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "d-exif6.jpg",
+    "category": "exif orientation 6",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "d-exif3.jpg",
+    "category": "exif orientation 3",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "e-rot8.png",
+    "category": "rotated 8 degrees",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "e-rot15.png",
+    "category": "rotated 15 degrees",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "f-glare.png",
+    "category": "glare",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "f-uneven-light.png",
+    "category": "uneven lighting",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  }
+]
