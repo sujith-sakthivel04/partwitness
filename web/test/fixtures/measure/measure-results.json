@@ -2,6 +2,468 @@
  "measuredWith": "scripts/measure.mjs",
  "stableAcrossPasses": true,
  "labelsWithTrueFields": 18,
+ "perFile": [
+  {
+   "file": "clear-01-psu-c.png",
+   "category": "clear",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 495,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "clear-02-fan-a.png",
+   "category": "clear",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "FAN-24V-120",
+    "revision": "A"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 486,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "clear-03-cam-a.png",
+   "category": "clear",
+   "tokenCount": 12,
+   "values": {
+    "manufacturer": "KINETIX",
+    "partNumber": "CAM-7741-LNS",
+    "revision": "A"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 646,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "clear-04-enc-d.png",
+   "category": "clear",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ORBITAL",
+    "partNumber": "ENC-77K-300",
+    "revision": "D"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 643,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "clear-05-vlv-e.png",
+   "category": "clear",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "NOVATEK",
+    "partNumber": "VLV-3300-HP",
+    "revision": "E"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 666,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-01-b8-worn.png",
+   "category": "confusable",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 668,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-02-rev8.png",
+   "category": "confusable",
+   "tokenCount": 9,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "8"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 680,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-03-5s.png",
+   "category": "confusable",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "RLY-5S10-24",
+    "revision": "A"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 650,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-04-1i.png",
+   "category": "confusable",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "VLV-1120-9",
+    "revision": "A"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 618,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-05-z2.png",
+   "category": "confusable",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "MTR-Z200-48",
+    "revision": "A"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 638,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-06-g6.png",
+   "category": "confusable",
+   "tokenCount": 12,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "CTL-G600-12",
+    "revision": "A"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 666,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "pair-07-0o.png",
+   "category": "confusable",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ACME",
+    "partNumber": "SNS-0P30-15",
+    "revision": "A"
+   },
+   "kind": "AMBIGUOUS",
+   "ocrMs": 621,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "degraded-01-low-contrast.png",
+   "category": "degraded",
+   "tokenCount": 11,
+   "values": {
+    "manufacturer": "NOVATEK",
+    "partNumber": "PMP-9100-AC",
+    "revision": "F"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 700,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "degraded-02-rotated.png",
+   "category": "degraded",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ORBITAL",
+    "partNumber": "SNR-4410-TMP",
+    "revision": "A"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 626,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "degraded-03-scratched.png",
+   "category": "degraded",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "KINETIX",
+    "partNumber": "BRK-6200-48",
+    "revision": "C"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 618,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "degraded-04-blurred.png",
+   "category": "degraded",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "NOVATEK",
+    "partNumber": "REG-5500-DC",
+    "revision": "H"
+   },
+   "kind": "UNIQUE",
+   "ocrMs": 702,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "unknown-01.png",
+   "category": "unknown",
+   "tokenCount": 7,
+   "values": {
+    "manufacturer": "ZENITH",
+    "partNumber": "CLP-2250-ST",
+    "revision": "A"
+   },
+   "kind": "NONE",
+   "ocrMs": 733,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "unknown-02.png",
+   "category": "unknown",
+   "tokenCount": 11,
+   "values": {
+    "manufacturer": "ORBITAL",
+    "partNumber": "TRM-8800-LK",
+    "revision": "B"
+   },
+   "kind": "NONE",
+   "ocrMs": 811,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "unreadable-01-blank.png",
+   "category": "unreadable",
+   "tokenCount": 3,
+   "values": {
+    "manufacturer": "SYNTHETIC",
+    "partNumber": "",
+    "revision": ""
+   },
+   "kind": "NONE",
+   "ocrMs": 366,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  },
+  {
+   "file": "unreadable-02-smeared.png",
+   "category": "unreadable",
+   "tokenCount": 0,
+   "values": {
+    "manufacturer": "",
+    "partNumber": "",
+    "revision": ""
+   },
+   "kind": "NONE",
+   "ocrMs": 224,
+   "timedOut": false,
+   "sizes": {
+    "original": [
+     880,
+     400
+    ],
+    "ocr": [
+     880,
+     400
+    ]
+   }
+  }
+ ],
  "recall": {
   "manufacturer": {
    "found": 18,
@@ -188,16 +650,16 @@
  "latency": {
   "runs": 3,
   "reads": 60,
-  "coldFirstReadMs": 463.0999999642372,
+  "coldFirstReadMs": 494.80000001192093,
   "ocr": {
-   "p50": 592.2999999523163,
-   "p95": 684.6000000238419,
-   "max": 714
+   "p50": 640.6999999880791,
+   "p95": 704.1999999880791,
+   "max": 810.5999999642372
   },
   "match": {
-   "p50": 0.005200000047683716,
-   "p95": 0.008,
-   "max": 0.009
+   "p50": 0.005600000023841858,
+   "p95": 0.008399999976158142,
+   "max": 0.010399999976158142
   }
  }
 }

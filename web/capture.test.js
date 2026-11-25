@@ -40,9 +40,10 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall, bitmapSize = { width: 880, height: 400 } } = {}) {
   const fetches = [];
   const windowHandlers = {};
+  const canvases = [];
   let useReal = realInspect;
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
@@ -95,13 +96,16 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     },
     document: {
       querySelectorAll: () => Object.values(nodes), createTextNode: text => text,
-      createElement: tag => tag === "canvas" ? {
-        getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob: resolve => resolve(image),
-      } : node(tag),
+      createElement: tag => {
+        if (tag !== "canvas") return node(tag);
+        const canvas = { getContext: () => ({ fillRect() {}, drawImage() {} }), toBlob: resolve => resolve(image) };
+        canvases.push(canvas);
+        return canvas;
+      },
     },
     createImageBitmap: async () => {
       if (decodeError) throw new Error("decode failed");
-      return { width: 12, height: 12, close() {} };
+      return { width: bitmapSize.width, height: bitmapSize.height, close() {} };
     },
     readLabel: ocr ?? (async () => {
       if (ocrError) throw new Error("OCR failed");
@@ -127,7 +131,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     return nodes["share-preview"].handlers.toggle();
   };
   const setRealInspect = value => { useReal = value; };
-  return { windowHandlers, nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
+  return { windowHandlers, canvases, nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -1272,5 +1276,35 @@ describe("More samples", () => {
     await app.click("clear");
     await flush();
     assert.equal(app.nodes.clear.disabled, app.nodes["more-samples"].disabled);
+  });
+});
+
+describe("the image the OCR engine reads", () => {
+  const sizes = app => app.canvases.map(canvas => [canvas.width, canvas.height]);
+  const word = { text: "ACME", confidence: 99, bbox: { x0: 100, y0: 50, x1: 200, y1: 100 } };
+
+  test("a small image is enlarged for OCR only, and its boxes are mapped back onto the kept image", async () => {
+    const app = await mount({ bitmapSize: { width: 320, height: 145 }, ocr: async () => [word] });
+    app.nodes.preview.naturalWidth = 320;
+    app.nodes.preview.naturalHeight = 145;
+    await app.load();
+    assert.deepEqual(sizes(app), [[320, 145], [1000, 453]], "the kept image first, then the enlarged copy for OCR");
+    // x0 100 on the 1000 px image is 32 on the 320 px image: 10% of the width
+    assert.equal(app.nodes.strips.children[0].style.left, "10%");
+  });
+
+  test("an image of ordinary size is read as it is", async () => {
+    const app = await mount({ bitmapSize: { width: 880, height: 400 }, ocr: async () => [word] });
+    app.nodes.preview.naturalWidth = 880;
+    app.nodes.preview.naturalHeight = 400;
+    await app.load();
+    assert.deepEqual(sizes(app), [[880, 400]]);
+    assert.equal(app.nodes.strips.children[0].style.left, `${(100 / 880) * 100}%`);
+  });
+
+  test("a large photo is kept at 1600 on its long edge and read as that, with no second copy", async () => {
+    const app = await mount({ bitmapSize: { width: 4000, height: 3000 } });
+    await app.load();
+    assert.deepEqual(sizes(app), [[1600, 1200]]);
   });
 });
