@@ -5,6 +5,25 @@ export const catalog = Object.freeze([
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "8" },
   { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "C" },
   { manufacturer: "ACME", partNumber: "FAN-24V-120", revision: "A" },
+  // Appended: the same rows, in the same order, as CATALOG_ROWS in scripts/seed-emulator.js after its first four (the
+  // seeded confusable pairs, then the rows for the measurement fixtures). A test keeps the two lists equal.
+  { manufacturer: "ACME", partNumber: "RLY-5S10-24", revision: "A" },
+  { manufacturer: "ACME", partNumber: "RLY-SS10-24", revision: "A" },
+  { manufacturer: "ACME", partNumber: "VLV-1L20-9", revision: "A" },
+  { manufacturer: "ACME", partNumber: "VLV-1I20-9", revision: "A" },
+  { manufacturer: "ACME", partNumber: "MTR-Z200-48", revision: "A" },
+  { manufacturer: "ACME", partNumber: "MTR-2200-48", revision: "A" },
+  { manufacturer: "ACME", partNumber: "CTL-G600-12", revision: "A" },
+  { manufacturer: "ACME", partNumber: "CTL-6600-12", revision: "A" },
+  { manufacturer: "ACME", partNumber: "SNS-0P30-15", revision: "A" },
+  { manufacturer: "ACME", partNumber: "SNS-OP30-15", revision: "A" },
+  { manufacturer: "KINETIX", partNumber: "CAM-7741-LNS", revision: "A" },
+  { manufacturer: "ORBITAL", partNumber: "ENC-77K-300", revision: "D" },
+  { manufacturer: "NOVATEK", partNumber: "VLV-3300-HP", revision: "E" },
+  { manufacturer: "NOVATEK", partNumber: "PMP-9100-AC", revision: "F" },
+  { manufacturer: "ORBITAL", partNumber: "SNR-4410-TMP", revision: "A" },
+  { manufacturer: "KINETIX", partNumber: "BRK-6200-48", revision: "C" },
+  { manufacturer: "NOVATEK", partNumber: "REG-5500-DC", revision: "H" },
 ].map(Object.freeze));
 
 const confusables = new Map(Object.entries(groups).flatMap(([chars, key]) =>

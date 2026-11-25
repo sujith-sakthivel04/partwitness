@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import groups from "../contracts/confusable-map.json" with { type: "json" };
-import { catalog, createCatalogMatcher } from "./catalog.js";
+import { catalog, createCatalogMatcher, normalize, skeleton } from "./catalog.js";
 import { buildShareableTokens } from "./privacy/redact.js";
 import { GROUPS, SAMPLES, groupOf, nextInGroup, plateStatus, plateTokens, redactionView } from "./plate.js";
 import { mountPlate } from "./plate-view.js";
@@ -76,7 +76,8 @@ describe("the status comes from the real matcher over the real catalog", () => {
   test("every catalog row reads as itself: a row that shares its bucket is ambiguous, a lone row is unique", () => {
     for (const row of catalog) {
       const { kind, candidates } = plateStatus(row);
-      const bucket = catalog.filter(other => other.partNumber === row.partNumber && ["B", "8"].includes(other.revision) === ["B", "8"].includes(row.revision));
+      const key = value => JSON.stringify([value.manufacturer, value.partNumber, value.revision].map(field => skeleton(normalize(field))));
+      const bucket = catalog.filter(other => key(other) === key(row));
       assert.equal(kind, bucket.length > 1 ? "AMBIGUOUS" : "UNIQUE");
       assert.ok(candidates.length >= 1);
     }

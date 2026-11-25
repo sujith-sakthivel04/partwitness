@@ -32,7 +32,15 @@ const confusablePairs = [
   [["ACME", "CTL-G600-12", "A"], ["ACME", "CTL-6600-12", "A"]],
 ];
 
-export const CATALOG_ROWS = [...seeded, ...confusablePairs.flat()].map(([manufacturer, partNumber, revision]) => ({
+// Rows appended for the 20 measurement fixtures (tools/make_fixtures.py): one more confusable pair (0/O) and seven unique
+// parts. They come after the original 12 and never reorder them (part document ids p13 and up).
+const measurementRows = [
+  ["ACME", "SNS-0P30-15", "A"], ["ACME", "SNS-OP30-15", "A"],
+  ["KINETIX", "CAM-7741-LNS", "A"], ["ORBITAL", "ENC-77K-300", "D"], ["NOVATEK", "VLV-3300-HP", "E"],
+  ["NOVATEK", "PMP-9100-AC", "F"], ["ORBITAL", "SNR-4410-TMP", "A"], ["KINETIX", "BRK-6200-48", "C"], ["NOVATEK", "REG-5500-DC", "H"],
+];
+
+export const CATALOG_ROWS = [...seeded, ...confusablePairs.flat(), ...measurementRows].map(([manufacturer, partNumber, revision]) => ({
   manufacturer, partNumber, revision,
 }));
 

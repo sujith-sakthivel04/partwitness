@@ -1,0 +1,162 @@
+[
+  {
+    "file": "clear-01-psu-c.png",
+    "category": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "clear-02-fan-a.png",
+    "category": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "FAN-24V-120",
+    "revision": "A",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "clear-03-cam-a.png",
+    "category": "clear",
+    "manufacturer": "KINETIX",
+    "partNumber": "CAM-7741-LNS",
+    "revision": "A",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "clear-04-enc-d.png",
+    "category": "clear",
+    "manufacturer": "ORBITAL",
+    "partNumber": "ENC-77K-300",
+    "revision": "D",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "clear-05-vlv-e.png",
+    "category": "clear",
+    "manufacturer": "NOVATEK",
+    "partNumber": "VLV-3300-HP",
+    "revision": "E",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "pair-01-b8-worn.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "B",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "pair-02-rev8.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "8",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "pair-03-5s.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "RLY-5S10-24",
+    "revision": "A",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "pair-04-1i.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "VLV-1I20-9",
+    "revision": "A",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "pair-05-z2.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "MTR-Z200-48",
+    "revision": "A",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "pair-06-g6.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "CTL-G600-12",
+    "revision": "A",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "pair-07-0o.png",
+    "category": "confusable",
+    "manufacturer": "ACME",
+    "partNumber": "SNS-0P30-15",
+    "revision": "A",
+    "expectedKind": "AMBIGUOUS"
+  },
+  {
+    "file": "degraded-01-low-contrast.png",
+    "category": "degraded",
+    "manufacturer": "NOVATEK",
+    "partNumber": "PMP-9100-AC",
+    "revision": "F",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "degraded-02-rotated.png",
+    "category": "degraded",
+    "manufacturer": "ORBITAL",
+    "partNumber": "SNR-4410-TMP",
+    "revision": "A",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "degraded-03-scratched.png",
+    "category": "degraded",
+    "manufacturer": "KINETIX",
+    "partNumber": "BRK-6200-48",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "degraded-04-blurred.png",
+    "category": "degraded",
+    "manufacturer": "NOVATEK",
+    "partNumber": "REG-5500-DC",
+    "revision": "H",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "unknown-01.png",
+    "category": "unknown",
+    "manufacturer": "ZENITH",
+    "partNumber": "CLP-2250-ST",
+    "revision": "A",
+    "expectedKind": "NONE"
+  },
+  {
+    "file": "unknown-02.png",
+    "category": "unknown",
+    "manufacturer": "ORBITAL",
+    "partNumber": "TRM-8800-LK",
+    "revision": "B",
+    "expectedKind": "NONE"
+  },
+  {
+    "file": "unreadable-01-blank.png",
+    "category": "unreadable",
+    "manufacturer": null,
+    "partNumber": null,
+    "revision": null,
+    "expectedKind": "NONE"
+  },
+  {
+    "file": "unreadable-02-smeared.png",
+    "category": "unreadable",
+    "manufacturer": null,
+    "partNumber": null,
+    "revision": null,
+    "expectedKind": "NONE"
+  }
+]

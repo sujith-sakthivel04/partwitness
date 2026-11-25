@@ -24,7 +24,11 @@
     {"name":"S and 5","read":{"manufacturer":"ACME","partNumber":"P5U-0X4F-750","revision":"C"},"catalog":[{"manufacturer":"ACME","partNumber":"PSU-0X4F-750","revision":"C"}],"expect":"NEEDS_REVIEW"},
     {"name":"G and 6","read":{"manufacturer":"ACME","partNumber":"G-100","revision":"C"},"catalog":[{"manufacturer":"ACME","partNumber":"6-100","revision":"C"}],"expect":"NEEDS_REVIEW"},
     {"name":"punctuation is significant","read":{"manufacturer":"ACME","partNumber":"PSU0X4F750","revision":"C"},"catalog":[{"manufacturer":"ACME","partNumber":"PSU-0X4F-750","revision":"C"}],"expect":"NONE"},
-    {"name":"unrelated catalog row","read":{"manufacturer":"ACME","partNumber":"PSU-0X4F-750","revision":"C"},"catalog":[{"manufacturer":"ACME","partNumber":"FAN-24V-120","revision":"A"},{"manufacturer":"ACME","partNumber":"PSU-0X4F-750","revision":"C"}],"expect":"UNIQUE"}
+    {"name":"unrelated catalog row","read":{"manufacturer":"ACME","partNumber":"PSU-0X4F-750","revision":"C"},"catalog":[{"manufacturer":"ACME","partNumber":"FAN-24V-120","revision":"A"},{"manufacturer":"ACME","partNumber":"PSU-0X4F-750","revision":"C"}],"expect":"UNIQUE"},
+    {"name":"0/O pair: the zero spelling","read":{"manufacturer":"ACME","partNumber":"SNS-0P30-15","revision":"A"},"catalog":[{"manufacturer":"ACME","partNumber":"SNS-0P30-15","revision":"A"},{"manufacturer":"ACME","partNumber":"SNS-OP30-15","revision":"A"}],"expect":"AMBIGUOUS"},
+    {"name":"0/O pair: the letter spelling","read":{"manufacturer":"ACME","partNumber":"SNS-OP30-15","revision":"A"},"catalog":[{"manufacturer":"ACME","partNumber":"SNS-0P30-15","revision":"A"},{"manufacturer":"ACME","partNumber":"SNS-OP30-15","revision":"A"}],"expect":"AMBIGUOUS"},
+    {"name":"0/O pair with only the zero row: the letter spelling needs review","read":{"manufacturer":"ACME","partNumber":"SNS-OP30-15","revision":"A"},"catalog":[{"manufacturer":"ACME","partNumber":"SNS-0P30-15","revision":"A"}],"expect":"NEEDS_REVIEW"},
+    {"name":"0/O pair with only the zero row: the zero spelling is unique","read":{"manufacturer":"ACME","partNumber":"SNS-0P30-15","revision":"A"},"catalog":[{"manufacturer":"ACME","partNumber":"SNS-0P30-15","revision":"A"}],"expect":"UNIQUE"}
   ],
   "validator": [
     {"name":"valid citations","tokens":[{"text":"ACME"},{"text":"P/N:"},{"text":"PSU-0X4F-750"},{"text":"REV:"},{"text":"B"},{"text":"S/N:"},{"text":"SYN4471920"}],"proposal":"{\"manufacturer\":[0],\"partNumber\":[2],\"revision\":[4]}","expect":"ok","reason":"literal indices"},
