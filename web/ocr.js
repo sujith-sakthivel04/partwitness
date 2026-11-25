@@ -23,7 +23,9 @@ export async function readLabel(image, { signal } = {}) {
   creating.then(worker => { if (signal?.aborted) worker.terminate().catch(() => {}); }, () => {});
   const worker = await guard(creating);
   try {
-    await guard(worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT }));
+    // A known resolution stops Tesseract printing "Estimating resolution as N" to the console on every read. 300 is the
+    // value its LSTM engine is tuned for.
+    await guard(worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, user_defined_dpi: "300" }));
     const { data } = await guard(worker.recognize(image, {}, { blocks: true, text: false }));
     return (data.blocks ?? [])
       .flatMap(block => block.paragraphs)
