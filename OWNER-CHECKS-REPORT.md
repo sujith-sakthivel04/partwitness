@@ -53,7 +53,7 @@ I stopped the dev server I started (port 5173 is free).
 
 `.\start.ps1 -NoBrowser -KillStale` (emulators, seed, dev server), then headless Chrome 158 over the DevTools protocol: joined as technician, read the clear fixture, ticked "Share crop with reviewers", chose item-1, Confirm, Synced. In the reviewer desk (same identity, switched to reviewer; my own observation, so Approve was not used) I opened the observation and pressed Show evidence crop.
 
-From the emulator's Firestore REST API, for the saved observation `47919f62-12c4-4e71-beda-22975955ed50`:
+From the emulator's Firestore REST API, for the saved observation `47919f62 (first 8 characters)`:
 
 - Evidence document keys: `jpeg`, `actorUid`, `redacted`. `redacted` is `true`.
 - JPEG size: **18,068 bytes**. Natural size 502 x 327.
