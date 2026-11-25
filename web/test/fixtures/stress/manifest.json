@@ -81,6 +81,24 @@
     "expectedKind": "UNIQUE"
   },
   {
+    "file": "c-photo-4032x3024-quarter.jpg",
+    "category": "large photo, label a quarter wide",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
+    "file": "c-photo-3024x4032-portrait.jpg",
+    "category": "large photo, portrait frame",
+    "source": "clear",
+    "manufacturer": "ACME",
+    "partNumber": "PSU-0X4F-750",
+    "revision": "C",
+    "expectedKind": "UNIQUE"
+  },
+  {
     "file": "d-exif6.jpg",
     "category": "exif orientation 6",
     "source": "clear",

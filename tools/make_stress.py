@@ -66,11 +66,12 @@ def desk(rng, width, height):
     return base
 
 
-def photo(rng):
-    """4000 x 3000, the label about a third of the frame wide, slightly turned, on a cluttered desk."""
-    frame = desk(rng, 4000, 3000)
-    label = downscale(CLEAR, 1333).convert("RGBA").rotate(3, resample=Image.BICUBIC, expand=True)
-    frame.paste(label, (1500, 1100), label)
+def photo(rng, width=4000, height=3000, label_width=1333, at=(1500, 1100), angle=3):
+    """A phone-sized frame with the label on a cluttered desk, slightly turned. The default is 4000 x 3000 with the label
+    about a third of the frame wide."""
+    frame = desk(rng, width, height)
+    label = downscale(CLEAR, label_width).convert("RGBA").rotate(angle, resample=Image.BICUBIC, expand=True)
+    frame.paste(label, at, label)
     return frame
 
 
@@ -113,6 +114,10 @@ def specs():
         for quality in (40, 60):
             items.append((f"b-{name}-q{quality}.jpg", "jpeg", name, jpeg_roundtrip(img, quality)))
     items.append(("c-photo-4000x3000.jpg", "large photo", "clear", jpeg_roundtrip(photo(rng), 80)))
+    items.append(("c-photo-4032x3024-quarter.jpg", "large photo, label a quarter wide", "clear",
+                  jpeg_roundtrip(photo(rng_for("photo-quarter"), 4032, 3024, 1008, (1700, 1300), -4), 80)))
+    items.append(("c-photo-3024x4032-portrait.jpg", "large photo, portrait frame", "clear",
+                  jpeg_roundtrip(photo(rng_for("photo-portrait"), 3024, 4032, 1500, (700, 1500), 2), 80)))
     # EXIF: the stored pixels are turned so that applying the orientation tag shows the label upright
     items.append(("d-exif6.jpg", "exif orientation 6", "clear", with_orientation(CLEAR.rotate(90, expand=True), 6)))
     items.append(("d-exif3.jpg", "exif orientation 3", "clear", with_orientation(CLEAR.rotate(180), 3)))

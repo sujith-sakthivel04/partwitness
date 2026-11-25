@@ -38,8 +38,8 @@ describe("stress fixtures", () => {
   const dir = new URL("./test/fixtures/stress/", import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
 
-  test("15 images, each under the app's 10 MB limit, with truth the real matcher agrees with", () => {
-    assert.equal(manifest.length, 15);
+  test("17 images, each under the app's 10 MB limit, with truth the real matcher agrees with", () => {
+    assert.equal(manifest.length, 17);
     for (const entry of manifest) {
       const bytes = readFileSync(new URL(entry.file, dir));
       assert.ok(bytes.length > 0 && bytes.length < 10 * 1024 * 1024, entry.file);
