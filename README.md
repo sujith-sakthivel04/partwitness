@@ -97,14 +97,16 @@ Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and t
 
 | Measure (18 labels with a true value) | OCR and no-model reading | On-device model (Nano) |
 |---|---|---|
-| Manufacturer: true value present among OCR tokens | 18 of 18 | owner run pending |
-| Part number: true value present among OCR tokens | 17 of 18 (one `I` read as `1`) | owner run pending |
-| Revision: true value present among OCR tokens | 18 of 18 | owner run pending |
-| Matcher verdict equals the expected verdict (all 20) | 20 of 20 | owner run pending |
-| **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | owner run pending |
+| Manufacturer: true value present among OCR tokens | 18 of 18 | 5 of 18 |
+| Part number: true value present among OCR tokens | 17 of 18 (one `I` read as `1`) | 9 of 18 |
+| Revision: true value present among OCR tokens | 18 of 18 | 9 of 18 |
+| Matcher verdict equals the expected verdict (all 20) | 20 of 20 | 9 of 20 |
+| **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | **0** |
 | OCR time per read (60 reads, a fresh worker each time) | p50 641 ms, p95 1935 ms (the p95 is the labels that match nothing, which now get up to three reads; p50 has ranged from 389 to 641 ms between runs on this machine) | n/a |
 | Tokens to verdict (normalize, read fields, match) | p50 0.004 ms, p95 0.008 ms | n/a |
-| Model time per read | n/a | owner run pending |
+| Model time per read | n/a | p50 1037 ms, p95 3998 ms (9 reads with a proposal, after 1 warm-up read) |
+
+Nano runs, 2026-11-26, Chrome 158.0.0.0, Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, the same 20 synthetic labels and OCR tokens. The numbers above are from the second run, after one discarded warm-up read. 11 of 20 reads produced no proposal: 9 "invalid-output" (the model replied but the reply failed the app's own checks) and 2 "no-usable-tokens" (the unreadable labels, where no model request is made). A first run without a warm-up got 10 of 20 verdicts, with a different set of fixtures failing, so the model's output varies from run to run. No run produced a false unique match. On these clean renders the no-model reading got 20 of 20 verdicts, so the model is not what makes the match: it proposes token indices, and the catalog matcher and a person decide.
 
 The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). For the model columns, run `node scripts/measure.mjs --nano-url`, open the printed address in Chrome with Gemini Nano, press Prepare model, then Run, and paste the table it prints here.
 
