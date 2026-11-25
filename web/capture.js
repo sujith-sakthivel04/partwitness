@@ -21,6 +21,7 @@ import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
 import { visibleText } from "./visible-text.js";
+import { installRejectionBanner } from "./boot-errors.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
@@ -670,11 +671,18 @@ async function runInterpretation(kind, payload, render) {
   if (pending) {
     staleOpId = started.opId;
     staleModelKind = kind;
-    pending.then(() => {
+    const settle = () => {
       if (staleOpId !== started.opId) return;
       staleOpId = null;
       staleModelKind = undefined;
       updateButtons();
+    };
+    // A model call that rejects after its timeout still lands in the same error line a failed action uses.
+    pending.then(settle, error => {
+      settle();
+      const code = error?.code == null ? "" : ` [${error.code}]`;
+      ui.error.textContent = `${error?.name ?? "Error"}${code}: ${error?.message ?? "unknown error"}`;
+      ui.error.hidden = false;
     });
   }
   applyInterpretation(draft, started, result, response => render(response, active.configuredRoute));
@@ -902,6 +910,8 @@ async function refreshOutbox() {
   }
   updateButtons();
 }
+
+installRejectionBanner(window, text => { ui.error.textContent = text; ui.error.hidden = false; });
 
 startOutbox({ onChange: refreshOutbox }).then(handle => {
   outboxHandle = handle;

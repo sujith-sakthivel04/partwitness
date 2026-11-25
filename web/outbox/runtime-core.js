@@ -2,6 +2,13 @@
 // can be tested with fakes. runtime.js passes in the real ones. See runtime.js for what it does.
 export const TIMER_MS = 5000;
 
+// Errors thrown because the browser could not open its storage. The same error object is rethrown; this only marks it, so a
+// page can tell "no storage" from any other start-up failure without parsing messages.
+const storageFailures = new WeakSet();
+export function isStorageFailure(error) {
+  return typeof error === "object" && error !== null && storageFailures.has(error);
+}
+
 export async function createRuntime({ onChange, deps }) {
   const {
     openStorage, createOutbox, createSyncWorker, createTransport, createSession, describeListenerError,
@@ -9,7 +16,14 @@ export async function createRuntime({ onChange, deps }) {
   } = deps;
 
   // Storage first. If it cannot open, this rejects and the page says observations cannot be saved here.
-  const outbox = createOutbox(await openStorage());
+  let backend;
+  try {
+    backend = await openStorage();
+  } catch (error) {
+    if (typeof error === "object" && error !== null) storageFailures.add(error);
+    throw error;
+  }
+  const outbox = createOutbox(backend);
   outbox.onChange(onChange);
   const handle = { outbox, db: null, uid: () => null, session: null, trigger() {}, dispose() {}, itemsError: () => null, syncAvailable: false };
   handle.session = deps.unconfiguredSession;

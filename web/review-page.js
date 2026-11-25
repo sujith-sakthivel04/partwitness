@@ -1,6 +1,7 @@
 // Wires the reviewer desk to the real Firebase SDK, the session and the DOM.
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { approve, approveMessage } from "./approve.js";
+import { LIST_FAILED_MESSAGE, bootFailure, installRejectionBanner } from "./boot-errors.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { bindNetwork, createReviewDesk } from "./review-desk.js";
@@ -8,6 +9,15 @@ import { renderDesk } from "./review-view.js";
 
 const root = document.getElementById("desk");
 const nav = mountNav(document, document.getElementById("app-nav"), "review");
+
+// One alert line above the desk for failures that are not part of the desk's own state. The desk re-renders into root only,
+// so this survives every render.
+const banner = Object.assign(document.createElement("p"), { className: "error" });
+banner.setAttribute("role", "alert");
+banner.hidden = true;
+root.before(banner);
+const showBanner = text => { banner.textContent = text; banner.hidden = false; };
+installRejectionBanner(window, showBanner);
 
 // Blob URLs for evidence crops live until the next render.
 const blobUrls = new Set();
@@ -40,7 +50,7 @@ const render = state => renderDesk(document, root, state, handlers, urls);
 function syncSession() {
   if (!handle || !desk) return;
   nav.setRole(handle.session.state);
-  handle.outbox.list().then(rows => nav.setTape(rows), () => {});
+  handle.outbox.list().then(rows => nav.setTape(rows), () => showBanner(LIST_FAILED_MESSAGE));
   desk.sessionChanged(handle.session.state, handle.session.describe());
 }
 
@@ -68,8 +78,11 @@ startOutbox({ onChange: syncSession }).then(started => {
   desk.setOnline(navigator.onLine);
   syncSession();
   render(desk.state);
-}).catch(() => {
-  root.replaceChildren(Object.assign(document.createElement("p"), {
-    textContent: "This browser cannot open local storage, so the reviewer desk cannot start.",
-  }));
+}).catch(error => {
+  const { message, retry } = bootFailure(error);
+  const text = Object.assign(document.createElement("p"), { textContent: message });
+  text.setAttribute("role", "alert");
+  const children = [text];
+  if (retry) children.push(Object.assign(document.createElement("button"), { type: "button", textContent: "Try again", onclick: () => location.reload() }));
+  root.replaceChildren(...children);
 });

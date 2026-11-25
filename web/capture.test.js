@@ -21,6 +21,7 @@ import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
 import { interpret, pendingModelCall } from "./interpret.js";
+import { installRejectionBanner } from "./boot-errors.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
@@ -37,8 +38,9 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "" } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall } = {}) {
   const fetches = [];
+  const windowHandlers = {};
   let useReal = realInspect;
   const inputs = Object.fromEntries(manualFields.map(name => [name, { name, value: "" }]));
   const node = id => ({
@@ -74,7 +76,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
@@ -108,7 +110,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     fetch: async url => { fetches.push(url); return { ok: true, blob: async () => image }; },
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
     location: { search, hash, pathname: "/capture.html" }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
-    window: { addEventListener() {} }, LanguageModel: { availability: async () => available() },
+    window: { addEventListener(name, handler) { windowHandlers[name] = handler; } }, LanguageModel: { availability: async () => available() },
     clearUrl: "clear", wornUrl: "worn", performance,
   });
   await flush();
@@ -123,7 +125,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     return nodes["share-preview"].handlers.toggle();
   };
   const setRealInspect = value => { useReal = value; };
-  return { nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
+  return { windowHandlers, nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -1169,5 +1171,38 @@ describe("the capture workbench", () => {
     assert.equal(plate.hidden, true, "a unique, exact read has nothing to doubt");
     app.type("partNumber", "ZZZ-999");
     assert.equal(plate.hidden, true, "no catalog part: no rings either");
+  });
+});
+
+describe("failures outside a user action", () => {
+  test("an unhandled rejection shows one fixed sentence in the error line and never touches the reason", async () => {
+    const app = await mount();
+    const canary = "SERIAL-CANARY-SYN4471920";
+    let reasonRead = false;
+    const logged = [];
+    const originalLog = console.log, originalError = console.error;
+    console.log = (...args) => logged.push(args); console.error = (...args) => logged.push(args);
+    let prevented = false;
+    try {
+      app.windowHandlers.unhandledrejection({ preventDefault() { prevented = true; }, get reason() { reasonRead = true; return canary; } });
+    } finally { console.log = originalLog; console.error = originalError; }
+    assert.equal(prevented, true);
+    assert.equal(reasonRead, false);
+    assert.equal(app.nodes.error.hidden, false);
+    assert.match(app.nodes.error.textContent, /^Something went wrong in the background\./);
+    assert.ok(!app.nodes.error.textContent.includes(canary));
+    assert.deepEqual(logged, []);
+  });
+
+  test("a model call that rejects after its timeout lands in the error line", async () => {
+    const failing = Promise.reject(Object.assign(new Error("model fell over"), { name: "ModelError", code: "late" }));
+    failing.catch(() => {});
+    const app = await mount({ pendingCall: () => failing });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    await flush();
+    assert.equal(app.nodes.error.hidden, false);
+    assert.equal(app.nodes.error.textContent, "ModelError [late]: model fell over");
   });
 });
