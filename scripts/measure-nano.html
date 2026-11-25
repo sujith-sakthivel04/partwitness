@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PartWitness model measurement</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 1rem; max-width: 70rem; }
+    button { min-height: 2.75rem; padding: 0 1rem; margin: 0 0.5rem 0.5rem 0; font: inherit; }
+    pre { overflow-x: auto; padding: 0.75rem; border: 1px solid currentColor; }
+    #status { min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Model measurement (owner run)</h1>
+  <p>Runs the 20 synthetic fixtures through the real on-device model (<code>ONLY_ON_DEVICE</code>, Chrome's Gemini Nano) with the app's own code: the same OCR tokens that <code>scripts/measure.mjs</code> recorded, the same prompt, validation and catalog matcher. Everything stays on this device. Nothing is logged.</p>
+  <p id="gate" hidden>Add <code>?measure=1</code> to the address to use this page.</p>
+  <div id="controls" hidden>
+    <button id="check" type="button">Check readiness</button>
+    <button id="prepare" type="button">Prepare model</button>
+    <button id="run" type="button" disabled>Run the 20 fixtures</button>
+    <button id="copy" type="button" disabled>Copy table</button>
+  </div>
+  <p id="status" role="status"></p>
+  <pre id="table" hidden></pre>
+
+  <script type="module">
+    import { createModelRegistry, modalities } from "../web/model-registry.js";
+    import { interpret, pendingModelCall } from "../web/interpret.js";
+    import { makePrivatePayload } from "../web/privacy/payloads.js";
+    import { matchCatalog } from "../web/catalog.js";
+    import { renderTable } from "./measure-table.mjs";
+
+    const byId = id => document.getElementById(id);
+    const status = text => { byId("status").textContent = text; };
+
+    if (new URLSearchParams(location.search).get("measure") !== "1") {
+      byId("gate").hidden = false;
+    } else {
+      byId("controls").hidden = false;
+      start();
+    }
+
+    function start() {
+      const registry = createModelRegistry();
+      let model;
+      let availability = "unknown";
+      const normalize = value => String(value ?? "").toUpperCase().replace(/\s+/g, "");
+      const percentile = (values, p) => {
+        if (!values.length) return null;
+        const sorted = [...values].sort((a, b) => a - b);
+        return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
+      };
+
+      async function check() {
+        try {
+          availability = await globalThis.LanguageModel?.availability(modalities) ?? "unavailable";
+        } catch {
+          availability = "unavailable";
+        }
+        status(`Model availability: ${availability}.`);
+        return availability;
+      }
+
+      byId("check").addEventListener("click", check);
+
+      byId("prepare").addEventListener("click", async () => {
+        try {
+          model ??= registry.get("localOnly");
+          await model.initializeDeviceModel(progress => status(`Downloading the model: ${Math.round((progress ?? 0) * 100)}%`));
+          await check();
+          byId("run").disabled = availability !== "available";
+        } catch (error) {
+          status(`Preparing the model failed: ${error?.name ?? "Error"}.`);
+        }
+      });
+
+      byId("run").addEventListener("click", async () => {
+        byId("run").disabled = true;
+        byId("copy").disabled = true;
+        try {
+          const manifest = await (await fetch("../web/test/fixtures/measure/manifest.json")).json();
+          const tokenSets = await (await fetch("../web/test/fixtures/measure/ocr-tokens.json")).json();
+          const rows = [];
+          for (const [index, entry] of manifest.entries()) {
+            status(`Running ${index + 1} of ${manifest.length}: ${entry.file}`);
+            const image = await (await fetch(`../web/test/fixtures/measure/${entry.file}`)).blob();
+            const payload = makePrivatePayload(image, tokenSets[entry.file]);
+            const result = await interpret(model, payload, {});
+            await pendingModelCall(model)?.catch(() => {});
+            const values = result.state === "proposed"
+              ? Object.fromEntries(["manufacturer", "partNumber", "revision"].map(name => [name, result.proposal[name].value]))
+              : null;
+            const match = values && Object.values(values).every(Boolean) ? matchCatalog(values) : { kind: "NONE", candidates: [] };
+            rows.push({ entry, result, values, match });
+          }
+          byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent });
+          byId("table").hidden = false;
+          byId("copy").disabled = false;
+          status("Done. Copy the table below.");
+        } catch (error) {
+          status(`The run stopped: ${error?.name ?? "Error"}.`);
+        } finally {
+          byId("run").disabled = false;
+        }
+      });
+
+      byId("copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(byId("table").textContent);
+          status("Copied.");
+        } catch {
+          status("Clipboard unavailable. Select the table and copy it.");
+        }
+      });
+    }
+  </script>
+</body>
+</html>

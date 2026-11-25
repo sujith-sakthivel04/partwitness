@@ -1,0 +1,1680 @@
+{
+ "clear-01-psu-c.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 47,
+    "y0": 39,
+    "x1": 195,
+    "y1": 77
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 51,
+    "y0": 129,
+    "x1": 144,
+    "y1": 166
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "PSU-0X4F-750",
+   "confidence": 90,
+   "bbox": {
+    "x0": 195,
+    "y0": 128,
+    "x1": 533,
+    "y1": 167
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 51,
+    "y0": 217,
+    "x1": 164,
+    "y1": 254
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "C",
+   "confidence": 91,
+   "bbox": {
+    "x0": 213,
+    "y0": 216,
+    "x1": 245,
+    "y1": 254
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 79,
+   "bbox": {
+    "x0": 49,
+    "y0": 303,
+    "x1": 144,
+    "y1": 342
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN4471920",
+   "confidence": 86,
+   "bbox": {
+    "x0": 193,
+    "y0": 303,
+    "x1": 490,
+    "y1": 342
+   },
+   "lineIndex": 3
+  }
+ ],
+ "clear-02-fan-a.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "FAN-24V-120",
+   "confidence": 90,
+   "bbox": {
+    "x0": 196,
+    "y0": 137,
+    "x1": 511,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 70,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN3081142",
+   "confidence": 22,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "clear-03-cam-a.png": [
+  {
+   "text": "KINETIX",
+   "confidence": 91,
+   "bbox": {
+    "x0": 52,
+    "y0": 47,
+    "x1": 253,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "CAM-7741-LNS",
+   "confidence": 91,
+   "bbox": {
+    "x0": 194,
+    "y0": 136,
+    "x1": 563,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "Si",
+   "confidence": 29,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 97,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 101,
+    "y0": 309,
+    "x1": 130,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "S",
+   "confidence": 87,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 223,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "Y",
+   "confidence": 89,
+   "bbox": {
+    "x0": 227,
+    "y0": 309,
+    "x1": 261,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 266,
+    "y0": 309,
+    "x1": 295,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "5",
+   "confidence": 74,
+   "bbox": {
+    "x0": 302,
+    "y0": 309,
+    "x1": 327,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "920937",
+   "confidence": 74,
+   "bbox": {
+    "x0": 331,
+    "y0": 309,
+    "x1": 528,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "clear-04-enc-d.png": [
+  {
+   "text": "ORBITAL",
+   "confidence": 96,
+   "bbox": {
+    "x0": 50,
+    "y0": 46,
+    "x1": 278,
+    "y1": 85
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "ENC-77K-300",
+   "confidence": 91,
+   "bbox": {
+    "x0": 196,
+    "y0": 136,
+    "x1": 517,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "D",
+   "confidence": 92,
+   "bbox": {
+    "x0": 216,
+    "y0": 223,
+    "x1": 247,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 57,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN6612408",
+   "confidence": 32,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 519,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "clear-05-vlv-e.png": [
+  {
+   "text": "NOVATEK",
+   "confidence": 90,
+   "bbox": {
+    "x0": 52,
+    "y0": 46,
+    "x1": 303,
+    "y1": 85
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 91,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "VLV-3300-HP",
+   "confidence": 91,
+   "bbox": {
+    "x0": 192,
+    "y0": 137,
+    "x1": 514,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "E",
+   "confidence": 92,
+   "bbox": {
+    "x0": 216,
+    "y0": 223,
+    "x1": 244,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 70,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN7704519",
+   "confidence": 70,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-01-b8-worn.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 47,
+    "y0": 39,
+    "x1": 195,
+    "y1": 77
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 51,
+    "y0": 129,
+    "x1": 144,
+    "y1": 166
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "PSU-0X4F-750",
+   "confidence": 90,
+   "bbox": {
+    "x0": 195,
+    "y0": 128,
+    "x1": 533,
+    "y1": 167
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 51,
+    "y0": 217,
+    "x1": 164,
+    "y1": 254
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "B",
+   "confidence": 92,
+   "bbox": {
+    "x0": 215,
+    "y0": 217,
+    "x1": 245,
+    "y1": 254
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 79,
+   "bbox": {
+    "x0": 49,
+    "y0": 303,
+    "x1": 144,
+    "y1": 342
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN4471920",
+   "confidence": 86,
+   "bbox": {
+    "x0": 193,
+    "y0": 303,
+    "x1": 490,
+    "y1": 342
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-02-rev8.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 91,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "PSU-0X4F-750",
+   "confidence": 90,
+   "bbox": {
+    "x0": 196,
+    "y0": 136,
+    "x1": 543,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 94,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "8",
+   "confidence": 94,
+   "bbox": {
+    "x0": 214,
+    "y0": 223,
+    "x1": 239,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "SIN",
+   "confidence": 96,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 130,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SY",
+   "confidence": 94,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 261,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 266,
+    "y0": 309,
+    "x1": 295,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "4471921",
+   "confidence": 74,
+   "bbox": {
+    "x0": 301,
+    "y0": 309,
+    "x1": 499,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-03-5s.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 90,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "RLY-5S10-24",
+   "confidence": 89,
+   "bbox": {
+    "x0": 196,
+    "y0": 136,
+    "x1": 510,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 56,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN8815630",
+   "confidence": 51,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-04-1i.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 91,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "VLV-1120-9",
+   "confidence": 89,
+   "bbox": {
+    "x0": 192,
+    "y0": 137,
+    "x1": 456,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 59,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN9926741",
+   "confidence": 59,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 500,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-05-z2.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "MTR-Z200-48",
+   "confidence": 56,
+   "bbox": {
+    "x0": 196,
+    "y0": 137,
+    "x1": 514,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 72,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN1037852",
+   "confidence": 74,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-06-g6.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "CTL-G600-12",
+   "confidence": 90,
+   "bbox": {
+    "x0": 194,
+    "y0": 136,
+    "x1": 510,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "Si",
+   "confidence": 29,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 97,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 101,
+    "y0": 309,
+    "x1": 130,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "S",
+   "confidence": 87,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 223,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "Y",
+   "confidence": 89,
+   "bbox": {
+    "x0": 227,
+    "y0": 309,
+    "x1": 261,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 266,
+    "y0": 309,
+    "x1": 295,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "2",
+   "confidence": 95,
+   "bbox": {
+    "x0": 301,
+    "y0": 309,
+    "x1": 326,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "148963",
+   "confidence": 96,
+   "bbox": {
+    "x0": 333,
+    "y0": 309,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "pair-07-0o.png": [
+  {
+   "text": "ACME",
+   "confidence": 96,
+   "bbox": {
+    "x0": 48,
+    "y0": 46,
+    "x1": 199,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "SNS-0P30-15",
+   "confidence": 91,
+   "bbox": {
+    "x0": 194,
+    "y0": 136,
+    "x1": 512,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 58,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN3259074",
+   "confidence": 58,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "degraded-01-low-contrast.png": [
+  {
+   "text": "NOVATEK",
+   "confidence": 91,
+   "bbox": {
+    "x0": 52,
+    "y0": 46,
+    "x1": 303,
+    "y1": 85
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "PMP-9100-AC",
+   "confidence": 92,
+   "bbox": {
+    "x0": 196,
+    "y0": 136,
+    "x1": 528,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 89,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "F",
+   "confidence": 89,
+   "bbox": {
+    "x0": 216,
+    "y0": 223,
+    "x1": 241,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "SIN",
+   "confidence": 96,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 130,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": ":",
+   "confidence": 60,
+   "bbox": {
+    "x0": 140,
+    "y0": 319,
+    "x1": 147,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SY",
+   "confidence": 94,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 261,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 266,
+    "y0": 309,
+    "x1": 295,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "43601",
+   "confidence": 96,
+   "bbox": {
+    "x0": 301,
+    "y0": 309,
+    "x1": 436,
+    "y1": 375
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "85",
+   "confidence": 66,
+   "bbox": {
+    "x0": 441,
+    "y0": 309,
+    "x1": 528,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "degraded-02-rotated.png": [
+  {
+   "text": "ORBITAL",
+   "confidence": 96,
+   "bbox": {
+    "x0": 40,
+    "y0": 63,
+    "x1": 269,
+    "y1": 118
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 80,
+   "bbox": {
+    "x0": 48,
+    "y0": 164,
+    "x1": 146,
+    "y1": 208
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "SNR-4410-TMP",
+   "confidence": 83,
+   "bbox": {
+    "x0": 191,
+    "y0": 128,
+    "x1": 555,
+    "y1": 195
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 94,
+   "bbox": {
+    "x0": 55,
+    "y0": 248,
+    "x1": 174,
+    "y1": 294
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 95,
+   "bbox": {
+    "x0": 218,
+    "y0": 241,
+    "x1": 255,
+    "y1": 280
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 79,
+   "bbox": {
+    "x0": 63,
+    "y0": 336,
+    "x1": 161,
+    "y1": 379
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN5471296",
+   "confidence": 58,
+   "bbox": {
+    "x0": 206,
+    "y0": 304,
+    "x1": 542,
+    "y1": 381
+   },
+   "lineIndex": 3
+  }
+ ],
+ "degraded-03-scratched.png": [
+  {
+   "text": "KINETIX",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 47,
+    "x1": 253,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "BRK-6200-48",
+   "confidence": 92,
+   "bbox": {
+    "x0": 196,
+    "y0": 137,
+    "x1": 512,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "C",
+   "confidence": 90,
+   "bbox": {
+    "x0": 214,
+    "y0": 222,
+    "x1": 247,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "SIN:",
+   "confidence": 71,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN6582307",
+   "confidence": 67,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "degraded-04-blurred.png": [
+  {
+   "text": "NOVATEK",
+   "confidence": 90,
+   "bbox": {
+    "x0": 50,
+    "y0": 45,
+    "x1": 303,
+    "y1": 86
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 50,
+    "y0": 135,
+    "x1": 148,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REG-5500-DC",
+   "confidence": 91,
+   "bbox": {
+    "x0": 194,
+    "y0": 135,
+    "x1": 528,
+    "y1": 176
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 89,
+   "bbox": {
+    "x0": 50,
+    "y0": 221,
+    "x1": 169,
+    "y1": 262
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "H",
+   "confidence": 89,
+   "bbox": {
+    "x0": 214,
+    "y0": 222,
+    "x1": 247,
+    "y1": 261
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 50,
+    "y0": 307,
+    "x1": 148,
+    "y1": 348
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN7693418",
+   "confidence": 88,
+   "bbox": {
+    "x0": 194,
+    "y0": 307,
+    "x1": 502,
+    "y1": 348
+   },
+   "lineIndex": 3
+  }
+ ],
+ "unknown-01.png": [
+  {
+   "text": "ZENITH",
+   "confidence": 96,
+   "bbox": {
+    "x0": 49,
+    "y0": 47,
+    "x1": 233,
+    "y1": 84
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 90,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "CLP-2250-ST",
+   "confidence": 88,
+   "bbox": {
+    "x0": 194,
+    "y0": 136,
+    "x1": 513,
+    "y1": 175
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 92,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "A",
+   "confidence": 96,
+   "bbox": {
+    "x0": 212,
+    "y0": 223,
+    "x1": 249,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "S/N:",
+   "confidence": 64,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 147,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SYN8704529",
+   "confidence": 64,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 509,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "unknown-02.png": [
+  {
+   "text": "ORBITAL",
+   "confidence": 96,
+   "bbox": {
+    "x0": 50,
+    "y0": 46,
+    "x1": 278,
+    "y1": 85
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "P/N:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 52,
+    "y0": 137,
+    "x1": 147,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "TRM-8800-LK",
+   "confidence": 90,
+   "bbox": {
+    "x0": 193,
+    "y0": 137,
+    "x1": 524,
+    "y1": 174
+   },
+   "lineIndex": 1
+  },
+  {
+   "text": "REV:",
+   "confidence": 93,
+   "bbox": {
+    "x0": 52,
+    "y0": 223,
+    "x1": 168,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "B",
+   "confidence": 92,
+   "bbox": {
+    "x0": 216,
+    "y0": 223,
+    "x1": 247,
+    "y1": 260
+   },
+   "lineIndex": 2
+  },
+  {
+   "text": "Si",
+   "confidence": 29,
+   "bbox": {
+    "x0": 50,
+    "y0": 308,
+    "x1": 97,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 101,
+    "y0": 309,
+    "x1": 130,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "SY",
+   "confidence": 94,
+   "bbox": {
+    "x0": 194,
+    "y0": 308,
+    "x1": 261,
+    "y1": 347
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "N",
+   "confidence": 93,
+   "bbox": {
+    "x0": 266,
+    "y0": 309,
+    "x1": 295,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "9",
+   "confidence": 94,
+   "bbox": {
+    "x0": 302,
+    "y0": 309,
+    "x1": 327,
+    "y1": 346
+   },
+   "lineIndex": 3
+  },
+  {
+   "text": "815630",
+   "confidence": 90,
+   "bbox": {
+    "x0": 331,
+    "y0": 309,
+    "x1": 519,
+    "y1": 375
+   },
+   "lineIndex": 3
+  }
+ ],
+ "unreadable-01-blank.png": [
+  {
+   "text": "SYNTHETIC",
+   "confidence": 95,
+   "bbox": {
+    "x0": 352,
+    "y0": 364,
+    "x1": 435,
+    "y1": 375
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "TEST",
+   "confidence": 96,
+   "bbox": {
+    "x0": 450,
+    "y0": 364,
+    "x1": 478,
+    "y1": 375
+   },
+   "lineIndex": 0
+  },
+  {
+   "text": "LABEL",
+   "confidence": 95,
+   "bbox": {
+    "x0": 483,
+    "y0": 364,
+    "x1": 528,
+    "y1": 375
+   },
+   "lineIndex": 0
+  }
+ ],
+ "unreadable-02-smeared.png": []
+}

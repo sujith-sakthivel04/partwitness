@@ -91,12 +91,24 @@ npm run verify    # tests, build, and repository checks; prints PASS or FAIL per
 
 ## Measured results
 
-| Measure | Result |
-|---|---|
-| Reading accuracy on 20 label fixtures (OCR and on-device model) | pending 20-fixture run |
-| Time per read on those fixtures | pending 20-fixture run |
+Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and the real catalog matcher, in headless Chrome 158 on Windows 11 (12th Gen Intel Core i5-12500H), served by the Vite dev server (unminified code). It reads 20 **synthetic** labels from `web/test/fixtures/measure/` (`manifest.json` holds the true values and the expected verdict for each): 5 clear, 7 look-alike pairs (B/8, 5/S, 1/I, Z/2, G/6, 0/O, plus a clear "8"), 4 degraded (low contrast, tilted, scratched, blurred), 2 parts that are not in the catalog, and 2 unreadable. They are clean computer renders, so these numbers say nothing about how real, worn labels will do.
 
-Nothing is claimed here until that run is done. [`JUDGE-STRESS-CHECKLIST.md`](JUDGE-STRESS-CHECKLIST.md) lists the stress scenarios with what passed, with its evidence, and what has not been run.
+"No-model reading" below is what the capture page shows when there is no model: the first OCR token is the manufacturer, and the part number and revision follow their `P/N` and `REV` prefixes. The on-device model needs Gemini Nano and has **not** been run.
+
+| Measure (18 labels with a true value) | OCR and no-model reading | On-device model (Nano) |
+|---|---|---|
+| Manufacturer: true value present among OCR tokens | 18 of 18 | owner run pending |
+| Part number: true value present among OCR tokens | 17 of 18 (one `I` read as `1`) | owner run pending |
+| Revision: true value present among OCR tokens | 18 of 18 | owner run pending |
+| Matcher verdict equals the expected verdict (all 20) | 20 of 20 | owner run pending |
+| **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | owner run pending |
+| OCR time per read (60 reads, a fresh worker each time) | p50 592 ms, p95 685 ms | n/a |
+| Tokens to verdict (normalize, read fields, match) | p50 0.005 ms, p95 0.008 ms | n/a |
+| Model time per read | n/a | owner run pending |
+
+The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). For the model columns, run `node scripts/measure.mjs --nano-url`, open the printed address in Chrome with Gemini Nano, press Prepare model, then Run, and paste the table it prints here.
+
+[`JUDGE-STRESS-CHECKLIST.md`](JUDGE-STRESS-CHECKLIST.md) lists the stress scenarios with what passed, its evidence, and what has not been run.
 
 ## Layout
 

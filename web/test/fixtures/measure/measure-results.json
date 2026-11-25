@@ -1,0 +1,203 @@
+{
+ "measuredWith": "scripts/measure.mjs",
+ "stableAcrossPasses": true,
+ "labelsWithTrueFields": 18,
+ "recall": {
+  "manufacturer": {
+   "found": 18,
+   "of": 18
+  },
+  "partNumber": {
+   "found": 17,
+   "of": 18
+  },
+  "revision": {
+   "found": 18,
+   "of": 18
+  }
+ },
+ "seeded": {
+  "manufacturer": {
+   "exact": 18,
+   "of": 18
+  },
+  "partNumber": {
+   "exact": 17,
+   "of": 18
+  },
+  "revision": {
+   "exact": 18,
+   "of": 18
+  }
+ },
+ "verdicts": [
+  {
+   "file": "clear-01-psu-c.png",
+   "category": "clear",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "clear-02-fan-a.png",
+   "category": "clear",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "clear-03-cam-a.png",
+   "category": "clear",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "clear-04-enc-d.png",
+   "category": "clear",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "clear-05-vlv-e.png",
+   "category": "clear",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "pair-01-b8-worn.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "pair-02-rev8.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "pair-03-5s.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "pair-04-1i.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "pair-05-z2.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "pair-06-g6.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "pair-07-0o.png",
+   "category": "confusable",
+   "expected": "AMBIGUOUS",
+   "actual": "AMBIGUOUS",
+   "agree": true
+  },
+  {
+   "file": "degraded-01-low-contrast.png",
+   "category": "degraded",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "degraded-02-rotated.png",
+   "category": "degraded",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "degraded-03-scratched.png",
+   "category": "degraded",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "degraded-04-blurred.png",
+   "category": "degraded",
+   "expected": "UNIQUE",
+   "actual": "UNIQUE",
+   "agree": true
+  },
+  {
+   "file": "unknown-01.png",
+   "category": "unknown",
+   "expected": "NONE",
+   "actual": "NONE",
+   "agree": true
+  },
+  {
+   "file": "unknown-02.png",
+   "category": "unknown",
+   "expected": "NONE",
+   "actual": "NONE",
+   "agree": true
+  },
+  {
+   "file": "unreadable-01-blank.png",
+   "category": "unreadable",
+   "expected": "NONE",
+   "actual": "NONE",
+   "agree": true
+  },
+  {
+   "file": "unreadable-02-smeared.png",
+   "category": "unreadable",
+   "expected": "NONE",
+   "actual": "NONE",
+   "agree": true
+  }
+ ],
+ "agreeing": 20,
+ "matrix": {
+  "UNIQUE": {
+   "UNIQUE": 9
+  },
+  "AMBIGUOUS": {
+   "AMBIGUOUS": 7
+  },
+  "NONE": {
+   "NONE": 4
+  }
+ },
+ "falseUnique": [],
+ "latency": {
+  "runs": 3,
+  "reads": 60,
+  "coldFirstReadMs": 463.0999999642372,
+  "ocr": {
+   "p50": 592.2999999523163,
+   "p95": 684.6000000238419,
+   "max": 714
+  },
+  "match": {
+   "p50": 0.005200000047683716,
+   "p95": 0.008,
+   "max": 0.009
+  }
+ }
+}

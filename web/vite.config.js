@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [tailwindcss()],
   server: {
     fs: {
-      allow: [".", "../contracts"].map(path => fileURLToPath(new URL(path, import.meta.url))),
+      allow: [".", "../contracts", "../scripts"].map(path => fileURLToPath(new URL(path, import.meta.url))),
     },
   },
   build: {
