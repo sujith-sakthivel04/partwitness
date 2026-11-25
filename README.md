@@ -38,6 +38,8 @@ There are two kinds of payload, and the type decides where each may go (`web/rou
 
 The reviewer can see a cropped image of the label only if the technician ticks "Share crop with reviewers". The crop is redacted and capped at 200 KB, and it is stored for the reviewer, not sent to any model. OCR text and images are never logged. Without Nano, the app falls back to manual entry (pre-filled from OCR) and the optional confirmed cloud second opinion.
 
+What it does not do: the web build reads labels by OCR only and has no barcode path. Photograph the label level; a strongly tilted label falls back to manual entry. Every number in this README was measured on synthetic labels, not on real phone photos.
+
 ## The Android attempt
 
 The repo also contains `android/`, a one-screen Android runtime proof. It builds the on-device model with Firebase AI Logic (`ONLY_ON_DEVICE`, Nano preview), sends a bundled synthetic label, and shows the result, the timing and the SDK's `inferenceSource`. **It has never returned a model response on a device**: the test phone reported the model as `UNAVAILABLE` (device or developer-preview enrollment), so nothing on Android is verified. The submitted product is the Chrome web app in `web/`. Android is left untouched as the start of a future port. Its setup is in [`android/README.md`](android/README.md).
