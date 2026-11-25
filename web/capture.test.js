@@ -1308,3 +1308,40 @@ describe("the image the OCR engine reads", () => {
     assert.deepEqual(sizes(app), [[1600, 1200]]);
   });
 });
+
+describe("when OCR finds no part number", () => {
+  // each entry is [text, line]: words on one line share a line index, as OCR reports them
+  const word = ([text, line], i) => ({ text, confidence: 99, bbox: { x0: i * 10, y0: line * 10, x1: i * 10 + 8, y1: line * 10 + 5 }, lineIndex: line });
+  const read = list => async () => list.map(word);
+
+  test("the status line says so, names a likely cause and the next step, and the field stays empty", async () => {
+    const app = await mount({ available: () => "unavailable", ocr: read([["ACME", 0], ["PIN:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["B", 2]]) });
+    await app.load();
+    assert.match(app.nodes.status.textContent, /^OCR read 5 tokens in \d+ ms\. No part number was found\. The label may be too small or blurry\. Enter the fields manually\.$/);
+    assert.equal(app.inputs.partNumber.value, "", "no guess in the part number field");
+    assert.equal(app.nodes["manual-form"].hidden, false, "manual entry is there to use");
+    assert.ok(!/Proposed match/i.test(app.nodes.match.textContent), "no match is proposed");
+    assert.equal(app.nodes["confirm-observation"].disabled, true);
+  });
+
+  test("a label with a part number gets the ordinary status line", async () => {
+    const app = await mount({ available: () => "unavailable", ocr: read([["ACME", 0], ["P/N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2]]) });
+    await app.load();
+    assert.match(app.nodes.status.textContent, /^OCR read 5 tokens in \d+ ms\.$/);
+    assert.equal(app.inputs.partNumber.value, "PSU-0X4F-750");
+  });
+
+  test("a lost maker line leaves the maker empty and the part number filled, with no extra warning", async () => {
+    const app = await mount({ available: () => "unavailable", ocr: read([["P/N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2]]) });
+    await app.load();
+    assert.equal(app.inputs.manufacturer.value, "");
+    assert.equal(app.inputs.partNumber.value, "PSU-0X4F-750");
+    assert.match(app.nodes.status.textContent, /^OCR read 4 tokens in \d+ ms\.$/);
+  });
+
+  test("no tokens at all keeps the existing sentence", async () => {
+    const app = await mount({ available: () => "unavailable", ocr: async () => [] });
+    await app.load();
+    assert.equal(app.nodes.status.textContent, "OCR found no tokens. Try a clearer crop.");
+  });
+});

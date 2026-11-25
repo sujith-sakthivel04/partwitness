@@ -423,6 +423,10 @@ async function loadLabel(getBlob) {
     : "OCR found no tokens. Try a clearer crop.";
   ui["share-preview"].hidden = !tokens.length;
   if (readiness().manual) showManualEntry("unavailable");
+  // Words were read but no part number came out of them: say so plainly, and show no guess (the field stays empty).
+  if (tokens.length && readiness().manual && !manualValues().partNumber.trim()) {
+    ui.status.textContent = `${ui.status.textContent} No part number was found. The label may be too small or blurry. Enter the fields manually.`;
+  }
   updateButtons();
 }
 
