@@ -102,11 +102,31 @@ Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and t
 | Revision: true value present among OCR tokens | 18 of 18 | owner run pending |
 | Matcher verdict equals the expected verdict (all 20) | 20 of 20 | owner run pending |
 | **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | owner run pending |
-| OCR time per read (60 reads, a fresh worker each time) | p50 592 ms, p95 685 ms | n/a |
-| Tokens to verdict (normalize, read fields, match) | p50 0.005 ms, p95 0.008 ms | n/a |
+| OCR time per read (60 reads, a fresh worker each time) | p50 389 ms, p95 706 ms (p50 has ranged from 389 to 641 ms between runs on this machine) | n/a |
+| Tokens to verdict (normalize, read fields, match) | p50 0.004 ms, p95 0.008 ms | n/a |
 | Model time per read | n/a | owner run pending |
 
 The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). For the model columns, run `node scripts/measure.mjs --nano-url`, open the printed address in Chrome with Gemini Nano, press Prepare model, then Run, and paste the table it prints here.
+
+### Stress set (synthetic)
+
+A second set of 17 images in `web/test/fixtures/stress/` tries to look like the trouble a phone photo brings: the two sample labels shrunk to 320 and 480 px wide, saved as JPEG at quality 40 and 60, put in a 4000 x 3000 and a 4032 x 3024 frame on a noisy desk-coloured background (and a 3024 x 4032 portrait frame), stored with EXIF orientation 6 and 3, turned by 8 and 15 degrees, and lit with glare and with a dark-to-light gradient. `python tools/make_stress.py` builds them, `node scripts/measure.mjs --set stress` measures them. **They are synthetic: a script made them from clean renders. They are not real phone photos and do not replace testing with real ones.**
+
+Measured on 2026-11-25 (3 passes, same machine and method as above), before and after the hardening pass:
+
+| Measure (17 images) | Before | After |
+|---|---|---|
+| Part number: true value present among OCR tokens | 13 of 17 | 13 of 17 |
+| Part number exact in the no-model reading | 10 of 17 | 13 of 17 |
+| Manufacturer exact in the no-model reading | 15 of 17 | 15 of 17 |
+| Revision exact in the no-model reading | 14 of 17 | 14 of 17 |
+| Matcher verdict equals the expected verdict | 10 of 17 | 12 of 17 |
+| **False UNIQUE matches** | **0** | **0** |
+| OCR reads that hit the 20 s limit | 0 | 0 |
+
+What changed: images under 800 px are enlarged to 1000 px for the OCR engine only (the kept image, the preview and the evidence crop are untouched), and the no-model reading now finds the part number after `PIN:` or `SIN:`, which is how OCR often reads the slash, and never takes a field prefix as the manufacturer. The 20 baseline fixtures above did not change (20 of 20 verdicts, 0 false UNIQUE). EXIF-rotated photos read correctly with no change, and the large photos read in about 0.7 to 1.2 s, so nothing was changed for large images.
+
+Still failing (5 of 17), all safe: a label turned 8 or 15 degrees (the tilted lines are not read as lines), the uneven-lighting label (OCR finds only 2 words), one large photo read as `PSU-0x4F-750` with a lowercase x, and one read as `PSU-OX4F-750` with a letter O. The first four give "no catalog match" and the last gives "needs review"; none gives UNIQUE. When OCR reads words but no part number, the status line now says so and that manual entry is available.
 
 [`JUDGE-STRESS-CHECKLIST.md`](JUDGE-STRESS-CHECKLIST.md) lists the stress scenarios with what passed, its evidence, and what has not been run.
 
