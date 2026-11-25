@@ -1319,7 +1319,7 @@ describe("when OCR finds no part number", () => {
   const read = list => async () => list.map(word);
 
   test("the status line says so, names a likely cause and the next step, and the field stays empty", async () => {
-    const app = await mount({ available: () => "unavailable", ocr: read([["ACME", 0], ["PIN:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["B", 2]]) });
+    const app = await mount({ available: () => "unavailable", ocr: read([["ACME", 0], ["N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["B", 2]]) });
     await app.load();
     assert.match(app.nodes.status.textContent, /^OCR read 5 tokens in \d+ ms\. No part number was found\. The label may be too small or blurry\. Enter the fields manually\.$/);
     assert.equal(app.inputs.partNumber.value, "", "no guess in the part number field");

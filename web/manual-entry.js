@@ -1,17 +1,21 @@
 import { PREFIX_TOKEN, onSameLine } from "./label-fields.js";
 import { matchCatalog } from "./catalog.js";
 
+// The prefixes the no-model reading looks for: the shared ones, plus PIN and SIN, which is how OCR often reads a slash in P/N and
+// S/N on a small or tilted photo. Used only to find the fields; what leaves the device is still decided by PREFIX_TOKEN.
+const READING_PREFIX = /^(P\/?N|PIN|REV|S\/?N|SIN|SERIAL)\s*[:=#.]?$/i;
+
 export const manualFields = ["manufacturer", "partNumber", "revision"];
 
 export function manualFallback(state, tokens) {
   if (state === "proposed") return null;
 
   function afterPrefix(initial) {
-    const index = tokens.findIndex(({ text }) => PREFIX_TOKEN.test(text) && text[0].toUpperCase() === initial);
+    const index = tokens.findIndex(({ text }) => READING_PREFIX.test(text) && text[0].toUpperCase() === initial);
     if (index === -1) return "";
     const words = [];
     for (const token of tokens.slice(index + 1)) {
-      if (PREFIX_TOKEN.test(token.text) || !onSameLine(tokens[index], token)) break;
+      if (READING_PREFIX.test(token.text) || !onSameLine(tokens[index], token)) break;
       words.push(token.text);
     }
     return words.join(" ");
@@ -20,7 +24,7 @@ export function manualFallback(state, tokens) {
   return {
     // A first token that is a field prefix (P/N, PN, REV, S/N) is the start of a field, never the maker: when the maker line was
     // lost (blur, glare, a crop), the maker stays empty for the person to fill in, instead of showing "P/N:" as the maker.
-    manufacturer: tokens[0] && !PREFIX_TOKEN.test(tokens[0].text.trim()) ? tokens[0].text : "",
+    manufacturer: tokens[0] && !READING_PREFIX.test(tokens[0].text.trim()) ? tokens[0].text : "",
     partNumber: afterPrefix("P"),
     revision: afterPrefix("R"),
   };

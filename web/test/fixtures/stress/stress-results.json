@@ -13,7 +13,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 680,
+   "ocrMs": 563,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -36,7 +36,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 641,
+   "ocrMs": 408,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -59,7 +59,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 640,
+   "ocrMs": 386,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -82,7 +82,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 633,
+   "ocrMs": 374,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -105,7 +105,7 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 641,
+   "ocrMs": 422,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -128,7 +128,7 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 726,
+   "ocrMs": 412,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -151,7 +151,7 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 719,
+   "ocrMs": 375,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -174,7 +174,7 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 661,
+   "ocrMs": 394,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -193,11 +193,11 @@
    "tokenCount": 7,
    "values": {
     "manufacturer": "ACME",
-    "partNumber": "",
+    "partNumber": "PSU-OX4F-750",
     "revision": "C"
    },
-   "kind": "NONE",
-   "ocrMs": 669,
+   "kind": "NEEDS_REVIEW",
+   "ocrMs": 421,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -216,11 +216,11 @@
    "tokenCount": 8,
    "values": {
     "manufacturer": "ACME",
-    "partNumber": "",
+    "partNumber": "PSU-0x4F-750",
     "revision": "¢"
    },
    "kind": "NONE",
-   "ocrMs": 661,
+   "ocrMs": 613,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -239,11 +239,11 @@
    "tokenCount": 7,
    "values": {
     "manufacturer": "ACME",
-    "partNumber": "",
+    "partNumber": "PSU-0X4F-750",
     "revision": "C"
    },
-   "kind": "NONE",
-   "ocrMs": 691,
+   "kind": "UNIQUE",
+   "ocrMs": 732,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -266,7 +266,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 641,
+   "ocrMs": 626,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -289,7 +289,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 575,
+   "ocrMs": 610,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -308,11 +308,11 @@
    "tokenCount": 9,
    "values": {
     "manufacturer": "ACME",
-    "partNumber": "",
+    "partNumber": "PSU",
     "revision": "C"
    },
    "kind": "NONE",
-   "ocrMs": 535,
+   "ocrMs": 587,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -335,7 +335,7 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 421,
+   "ocrMs": 699,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -358,7 +358,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 363,
+   "ocrMs": 662,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -381,7 +381,7 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 206,
+   "ocrMs": 342,
    "timedOut": false,
    "sizes": {
     "original": [
@@ -415,7 +415,7 @@
    "of": 17
   },
   "partNumber": {
-   "exact": 11,
+   "exact": 13,
    "of": 17
   },
   "revision": {
@@ -484,7 +484,7 @@
    "file": "c-photo-4000x3000.jpg",
    "category": "large photo",
    "expected": "UNIQUE",
-   "actual": "NONE",
+   "actual": "NEEDS_REVIEW",
    "agree": false
   },
   {
@@ -498,8 +498,8 @@
    "file": "c-photo-3024x4032-portrait.jpg",
    "category": "large photo, portrait frame",
    "expected": "UNIQUE",
-   "actual": "NONE",
-   "agree": false
+   "actual": "UNIQUE",
+   "agree": true
   },
   {
    "file": "d-exif6.jpg",
@@ -544,11 +544,12 @@
    "agree": false
   }
  ],
- "agreeing": 11,
+ "agreeing": 12,
  "matrix": {
   "UNIQUE": {
-   "UNIQUE": 7,
-   "NONE": 6
+   "UNIQUE": 8,
+   "NEEDS_REVIEW": 1,
+   "NONE": 4
   },
   "AMBIGUOUS": {
    "AMBIGUOUS": 4
@@ -558,16 +559,16 @@
  "latency": {
   "runs": 1,
   "reads": 17,
-  "coldFirstReadMs": 680.4000000357628,
+  "coldFirstReadMs": 562.6000000238419,
   "ocr": {
-   "p50": 641.1999999880791,
-   "p95": 725.5,
-   "max": 725.5
+   "p50": 421.69999998807907,
+   "p95": 732.1000000238419,
+   "max": 732.1000000238419
   },
   "match": {
-   "p50": 0.004400000095367431,
-   "p95": 0.015,
-   "max": 0.015
+   "p50": 0.005,
+   "p95": 0.010199999928474427,
+   "max": 0.010199999928474427
   }
  }
 }

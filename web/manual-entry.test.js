@@ -48,3 +48,16 @@ test("a first token that is a field prefix is never the manufacturer", () => {
   // with no maker the match is NONE: it never guesses
   assert.equal(matchManualEntry(read(["P/N:", "PSU-0X4F-750", "REV:", "C"])).match.kind, "NONE");
 });
+
+test("OCR's usual misreads of the slash, PIN: and SIN:, still find the part number and never become the manufacturer", () => {
+  const read = lines => manualFallback("unavailable", lines.map(([text, lineIndex]) => ({ text, lineIndex, confidence: 99 })));
+  assert.deepEqual(
+    read([["ACME", 0], ["PIN:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2], ["SIN:", 3], ["SYN4471920", 3]]),
+    { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "C" });
+  assert.deepEqual(read([["PIN:", 1], ["PSU-0X4F-750", 1]]), { manufacturer: "", partNumber: "PSU-0X4F-750", revision: "" });
+  assert.equal(read([["SIN", 1], ["SYN4471920", 1]]).manufacturer, "");
+  // the serial is not read into the revision when its prefix was misread
+  assert.equal(read([["REV:", 2], ["C", 2], ["SIN:", 2], ["SYN4471920", 2]]).revision, "C");
+  // a real word is still a manufacturer
+  assert.equal(read([["PINNACLE", 0], ["P/N:", 1], ["X-1", 1]]).manufacturer, "PINNACLE");
+});
