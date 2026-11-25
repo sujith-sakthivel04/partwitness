@@ -181,7 +181,7 @@ const PAGE_SCRIPT = (dir, files, runs) => `(async () => {
   return JSON.stringify(out);
 })()`;
 
-async function startVite() {
+export async function startVite() {
   const log = [];
   const child = spawn(process.execPath, [join(web, "node_modules", "vite", "bin", "vite.js"), "--host", "localhost", "--port", String(PORT), "--strictPort"], { cwd: web, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.on("data", chunk => log.push(String(chunk)));
@@ -195,7 +195,7 @@ async function startVite() {
   throw new Error(`Vite did not start on port ${PORT}: ${log.join("").slice(-300)}`);
 }
 
-async function launchChrome() {
+export async function launchChrome() {
   if (!CHROME) throw new Error("Chrome was not found. Set CHROME to its path.");
   const dir = mkdtempSync(join(tmpdir(), "pw-measure-"));
   const child = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "about:blank"], { stdio: "ignore" });

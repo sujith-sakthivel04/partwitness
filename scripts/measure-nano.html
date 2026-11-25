@@ -26,11 +26,14 @@
   <pre id="table" hidden></pre>
 
   <script type="module">
-    import { createModelRegistry, modalities } from "../web/model-registry.js";
-    import { interpret, pendingModelCall } from "../web/interpret.js";
-    import { makePrivatePayload } from "../web/privacy/payloads.js";
-    import { matchCatalog } from "../web/catalog.js";
-    import { renderTable } from "./measure-table.mjs";
+    // Every import of the app is by the address the dev server itself uses ("/model-registry.js"), never "../web/...". Vite rewrites the
+    // imports inside the app to root-relative addresses, so a "../web/..." import here would load a second copy of each module (the page
+    // would build its wrapper in one copy and interpret() would check it against another, and fail with "requires a registry wrapper").
+    import { createModelRegistry, modalities } from "/model-registry.js";
+    import { interpret, pendingModelCall } from "/interpret.js";
+    import { makePrivatePayload } from "/privacy/payloads.js";
+    import { matchCatalog } from "/catalog.js";
+    import { describeStop, renderTable } from "./measure-table.mjs";
 
     const byId = id => document.getElementById(id);
     const status = text => { byId("status").textContent = text; };
@@ -79,13 +82,15 @@
       byId("run").addEventListener("click", async () => {
         byId("run").disabled = true;
         byId("copy").disabled = true;
+        let current = "";
         try {
-          const manifest = await (await fetch("../web/test/fixtures/measure/manifest.json")).json();
-          const tokenSets = await (await fetch("../web/test/fixtures/measure/ocr-tokens.json")).json();
+          const manifest = await (await fetch("/test/fixtures/measure/manifest.json")).json();
+          const tokenSets = await (await fetch("/test/fixtures/measure/ocr-tokens.json")).json();
           const rows = [];
           for (const [index, entry] of manifest.entries()) {
+            current = entry.file;
             status(`Running ${index + 1} of ${manifest.length}: ${entry.file}`);
-            const image = await (await fetch(`../web/test/fixtures/measure/${entry.file}`)).blob();
+            const image = await (await fetch(`/test/fixtures/measure/${entry.file}`)).blob();
             const payload = makePrivatePayload(image, tokenSets[entry.file]);
             const result = await interpret(model, payload, {});
             await pendingModelCall(model)?.catch(() => {});
@@ -100,7 +105,7 @@
           byId("copy").disabled = false;
           status("Done. Copy the table below.");
         } catch (error) {
-          status(`The run stopped: ${error?.name ?? "Error"}.`);
+          status(describeStop(error, current));
         } finally {
           byId("run").disabled = false;
         }

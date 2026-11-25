@@ -36,3 +36,13 @@ export function renderTable(manifest, rows, { availability = "unknown", userAgen
     `Reads that did not produce a proposal (timeout, cap or failure): ${rows.length - times.length}.`,
   ].join("\n");
 }
+
+// The one-line explanation shown when the owner run stops. Our own code's errors (Error, TypeError, RangeError, SyntaxError) show
+// their name and message, cut to 200 characters; anything else (a browser or model error object) shows its name only, because its
+// message can carry model output. It never reads tokens, fields or image data, and it names the fixture the run stopped on.
+export function describeStop(error, file) {
+  const own = error instanceof Error && ["Error", "TypeError", "RangeError", "SyntaxError"].includes(error.name);
+  const name = typeof error?.name === "string" ? error.name.slice(0, 60) : "Error";
+  const detail = own && typeof error.message === "string" && error.message ? `: ${error.message.slice(0, 200)}` : "";
+  return `The run stopped${file ? ` (stopped on ${file})` : ""}: ${name}${detail}.`;
+}
