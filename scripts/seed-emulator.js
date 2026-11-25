@@ -44,7 +44,7 @@ export const CATALOG_ROWS = [...seeded, ...confusablePairs.flat(), ...measuremen
   manufacturer, partNumber, revision,
 }));
 
-export const ITEMS = ["item-1", "item-2", "item-3"];
+export const ITEMS = ["item-1", "item-2", "item-3", "item-4", "item-5", "item-6"];
 
 // Document shapes shared with scripts/seed-project.js.
 export const demoConfigDoc = () => ({ joinOpen: true });
@@ -54,6 +54,10 @@ export const SEED_OBSERVATIONS = Object.freeze([
   { opId: "seed-op-1", itemId: "item-1", manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B", matchResult: "AMBIGUOUS" },
   { opId: "seed-op-2", itemId: "item-2", manufacturer: "ACME", partNumber: "RLY-5S10-24", revision: "A", matchResult: "AMBIGUOUS" },
   { opId: "seed-op-3", itemId: "item-3", manufacturer: "ACME", partNumber: "MTR-Z200-48", revision: "A", matchResult: "NEEDS_REVIEW" },
+  // Items 4 to 6: one ambiguous read each, from the 1/I, G/6 and 0/O pairs (see tools/make_fixtures.py).
+  { opId: "seed-op-4", itemId: "item-4", manufacturer: "ACME", partNumber: "VLV-1I20-9", revision: "A", matchResult: "AMBIGUOUS" },
+  { opId: "seed-op-5", itemId: "item-5", manufacturer: "ACME", partNumber: "CTL-G600-12", revision: "A", matchResult: "AMBIGUOUS" },
+  { opId: "seed-op-6", itemId: "item-6", manufacturer: "ACME", partNumber: "SNS-0P30-15", revision: "A", matchResult: "AMBIGUOUS" },
 ]);
 
 // The rules-shaped observation document, without receivedAt (the caller adds a server timestamp).

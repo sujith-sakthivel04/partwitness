@@ -34,12 +34,12 @@ test("seed-project refuses emulator-only demo- ids and key files inside the repo
 
 test("planItems writes new items and items at or below the seed revision", () => {
   const plan = planItems(new Map([["item-1", 7], ["item-2", 3]]), 7);
-  assert.deepEqual(plan, { write: ["item-1", "item-2", "item-3"], skipped: [] });
+  assert.deepEqual(plan, { write: ITEMS, skipped: [] });
 });
 
 test("planItems skips an item whose revision is already higher and reports it", () => {
   const plan = planItems(new Map([["item-1", 8], ["item-3", 12]]), 7);
-  assert.deepEqual(plan.write, ["item-2"]);
+  assert.deepEqual(plan.write, ["item-2", "item-4", "item-5", "item-6"]);
   assert.deepEqual(plan.skipped, [{ id: "item-1", revision: 8 }, { id: "item-3", revision: 12 }]);
 });
 
@@ -79,7 +79,7 @@ test("the real-project author is nobody's uid, so any reviewer may approve", () 
 });
 
 test("planObservations creates only for items with no observation yet, never overwriting", () => {
-  assert.deepEqual(planObservations(new Set()).map(o => o.opId), ["seed-op-1", "seed-op-2", "seed-op-3"]);
-  assert.deepEqual(planObservations(new Set(["item-2"])).map(o => o.opId), ["seed-op-1", "seed-op-3"]);
+  assert.deepEqual(planObservations(new Set()).map(o => o.opId), ["seed-op-1", "seed-op-2", "seed-op-3", "seed-op-4", "seed-op-5", "seed-op-6"]);
+  assert.deepEqual(planObservations(new Set(["item-2"])).map(o => o.opId), ["seed-op-1", "seed-op-3", "seed-op-4", "seed-op-5", "seed-op-6"]);
   assert.deepEqual(planObservations(new Set(ITEMS)), []);
 });
