@@ -86,6 +86,16 @@
         try {
           const manifest = await (await fetch("/test/fixtures/measure/manifest.json")).json();
           const tokenSets = await (await fetch("/test/fixtures/measure/ocr-tokens.json")).json();
+          // One discarded read of the first fixture, so the first timed read does not pay for loading the model into memory. Its result is
+          // not recorded, counted or shown anywhere.
+          current = "the warm-up read";
+          status("Warming up the model (1 read, not counted)…");
+          {
+            const first = manifest[0];
+            const image = await (await fetch(`/test/fixtures/measure/${first.file}`)).blob();
+            await interpret(model, makePrivatePayload(image, tokenSets[first.file]), {});
+            await pendingModelCall(model)?.catch(() => {});
+          }
           const rows = [];
           for (const [index, entry] of manifest.entries()) {
             current = entry.file;
@@ -100,7 +110,7 @@
             const match = values && Object.values(values).every(Boolean) ? matchCatalog(values) : { kind: "NONE", candidates: [] };
             rows.push({ entry, result, values, match });
           }
-          byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent });
+          byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent, warmedUp: true });
           byId("table").hidden = false;
           byId("copy").disabled = false;
           status("Done. Copy the table below.");

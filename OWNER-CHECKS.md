@@ -24,8 +24,8 @@ You need: the Chrome profile where Gemini Nano works (the capture page's **Check
 3. In the Chrome profile with Gemini Nano, open the printed address. Without `?measure=1` the page does nothing.
 4. Press **Check readiness**. It should say `available` or `downloadable`.
 5. Press **Prepare model**. If it downloads, wait until the status says the download finished and availability is `available`. **Run the 20 fixtures** stays disabled until then.
-6. Press **Run the 20 fixtures**. It takes about 20 reads, a few seconds each. Do not switch tabs while it runs.
-7. When the status says "Done", press **Copy table**. The table is one line per fixture, then four summary lines. If nothing is copied, select the text on the page and copy it.
+6. Press **Run the 20 fixtures**. It first does one warm-up read of the first fixture (not counted, not shown), then the 20 timed reads, a few seconds each. Do not switch tabs while it runs. If it stops, the status line says which fixture and what error.
+7. When the status says "Done", press **Copy table**. The table is one line per fixture, then summary lines. The last column, **Reason**, says why a read produced no proposal, as one of: `timeout`, `capped`, `app-check`, `no-usable-tokens`, `invalid-output` (the model answered but the answer failed the app's checks), `model-error` (the model call itself failed) or `other`; a read that gave a proposal shows `-`. The last summary line counts the reads by reason. The header says the timings are after 1 warm-up read. No model text is ever shown. If nothing is copied, select the text on the page and copy it.
 8. Stop the web app with Ctrl+C.
 
 What the table is: the same 20 synthetic labels and the same OCR tokens as `scripts/measure.mjs`, sent to the on-device model only, then checked by the app's own validation and matcher. Look at the last four lines first: **FALSE UNIQUE MATCHES must be 0.** If it is not 0, do not paste anything; keep the table and send it to whoever maintains the repo.

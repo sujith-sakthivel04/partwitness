@@ -89,8 +89,8 @@ describe("the owner-run table (scripts/measure-table.mjs)", () => {
   test("prints a markdown table, the counts, the latency and the false-unique line", () => {
     const text = renderTable(entries, rows, { availability: "available", userAgent: "Mozilla/5.0 Chrome/140.0.0.0 Safari" });
     assert.match(text, /availability available\. Browser: Chrome\/140\.0\.0\.0/);
-    assert.match(text, /\| a\.png \| UNIQUE \| proposed \| yes \| yes \| yes \| UNIQUE \| yes \| 900 \|/);
-    assert.match(text, /\| c\.png \| NONE \| timeout \| n\/a \| n\/a \| n\/a \| NONE \| yes \| n\/a \|/);
+    assert.match(text, /\| a\.png \| UNIQUE \| proposed \| yes \| yes \| yes \| UNIQUE \| yes \| 900 \| - \|/);
+    assert.match(text, /\| c\.png \| NONE \| timeout \| n\/a \| n\/a \| n\/a \| NONE \| yes \| n\/a \| timeout \|/);
     assert.match(text, /Exact fields \(of 2 labels with true fields\): manufacturer 2, part number 2, revision 2\./);
     assert.match(text, /FALSE UNIQUE MATCHES: 0\./);
     assert.match(text, /p50 900 ms, p95 1100 ms/);
