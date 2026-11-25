@@ -21,8 +21,35 @@ test("serial blur rectangle is padded and mapped to scaled crop coordinates", ()
 test("portrait geometry caps the long edge and rejects missing redaction coordinates", () => {
   const tokens = [{ bbox: box(0, 0, 400, 1024) }];
   assert.deepEqual(cropGeometry(400, 1024, tokens, []), {
-    bounds: box(0, 0, 400, 1024), scale: 0.5, width: 200, height: 512, blurRects: [],
+    bounds: box(0, 0, 400, 1024), scale: 0.5, width: 200, height: 512, blurRects: [], keepRects: [],
   });
   assert.throws(() => cropGeometry(400, 1024, tokens, [undefined]), /serial.*bounds/);
   assert.throws(() => cropGeometry(400, 1024, [], []), /OCR bounds/);
+});
+
+test("only the padded boxes of the kept words keep their pixels, in scaled crop coordinates", () => {
+  const all = [{ bbox: box(0, 0, 1000, 800) }];
+  const result = cropGeometry(1000, 800, all, [], [{ text: "ACME", bbox: box(108, 108, 192, 192) }]);
+  assert.deepEqual(result.keepRects, [{ x: 51, y: 51, width: 52, height: 52 }], "same padding and mapping as a serial blur rectangle");
+});
+
+test("kept words are clipped to the crop, and words with no usable box keep nothing", () => {
+  const tokens = [{ bbox: box(10, 10, 90, 50) }];
+  const result = cropGeometry(100, 60, tokens, [], [{ text: "A", bbox: box(0, 0, 20, 20) }, { text: "B" }, { text: "C", bbox: box(50, 50, 40, 40) }, { text: "D", bbox: box(95, 40, 200, 90) }]);
+  for (const rect of result.keepRects) {
+    assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= result.width && rect.y + rect.height <= result.height);
+  }
+  assert.equal(result.keepRects.length, 2, "the two words with real boxes");
+});
+
+test("with no kept words (the default) the whole crop is masked", () => {
+  assert.deepEqual(cropGeometry(100, 60, [{ bbox: box(10, 10, 90, 50) }], []).keepRects, []);
+});
+
+test("the crop rectangle is still the union of every OCR word, whatever is kept", () => {
+  const tokens = [{ bbox: box(10, 10, 40, 20) }, { bbox: box(60, 30, 90, 50) }];
+  const withKept = cropGeometry(100, 60, tokens, [], [tokens[0]]);
+  const without = cropGeometry(100, 60, tokens, []);
+  assert.deepEqual(withKept.bounds, without.bounds);
+  assert.deepEqual([withKept.width, withKept.height], [without.width, without.height]);
 });

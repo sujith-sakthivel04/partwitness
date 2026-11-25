@@ -223,7 +223,7 @@ ui["share-preview"].addEventListener("toggle", async () => {
   const payload = makeShareablePayload(makePrivatePayload(image, tokens));
   const entries = modelEntries(payload);
   sharePreviewPayload = entries?.length ? payload : undefined;
-  const job = makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox));
+  const job = makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox), payload.tokens);
   sharePreviewJob = job;
   ui["share-preview-tokens"].replaceChildren(...(entries ?? []).map(({ text, index }) => {
     const item = document.createElement("li");
@@ -814,7 +814,7 @@ function setConfirmStatus(text) {
 async function redactedCropBytes() {
   if (!image || !tokens.length) throw new Error("A crop needs the OCR bounds of a loaded label.");
   const payload = makeShareablePayload(makePrivatePayload(image, tokens));
-  const crop = await makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox));
+  const crop = await makeRedactedCrop(image, tokens, payload.removed.map(({ index }) => tokens[index].bbox), payload.tokens);
   return new Uint8Array(await crop.arrayBuffer());
 }
 

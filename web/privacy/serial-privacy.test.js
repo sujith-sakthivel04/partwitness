@@ -51,7 +51,7 @@ function visibleParts(geometry, rect) {
 
 function shared(tokens) {
   const payload = makeShareablePayload(makePrivatePayload(image, tokens));
-  return { payload, geometry: cropGeometry(W, H, tokens, payload.removed.map(({ index }) => tokens[index].bbox)) };
+  return { payload, geometry: cropGeometry(W, H, tokens, payload.removed.map(({ index }) => tokens[index].bbox), payload.tokens) };
 }
 
 const PREFIXES = [["SIN:"], ["S1N:"], ["5/N:"], ["SN"], ["S.N."], ["SERIAL", "NO"], ["S/N:"], ["SERIAL"]];
@@ -84,7 +84,7 @@ describe("a serial the OCR did not detect at all", () => {
     assert.ok(serialBox.x0 >= geometry.bounds.x0 && serialBox.x1 <= geometry.bounds.x1 && serialBox.y0 >= geometry.bounds.y0 && serialBox.y1 <= geometry.bounds.y1);
   });
 
-  test("none of its pixels may be visible in the shared crop", { todo: "known failing: fixed by the allowlist crop (item 2)" }, () => {
+  test("none of its pixels may be visible in the shared crop", () => {
     const { tokens, serialBox } = missed();
     const { geometry } = shared(tokens);
     assert.deepEqual(visibleParts(geometry, serialBox), [], "pixels OCR never found must not survive in the crop");

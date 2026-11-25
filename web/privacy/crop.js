@@ -31,7 +31,10 @@ export async function fitBlob(encode, { limit = MAX_CROP_BYTES, qualities = CROP
   return null;
 }
 
-export function cropGeometry(width, height, tokens, serialBoxes) {
+// `keptTokens` are the words that may be shared (the allowlisted ones, ShareablePayload.tokens). Inside the crop rectangle only
+// their padded boxes keep their pixels: everything else, including any serial OCR missed, is masked. With no kept tokens the
+// whole crop is masked.
+export function cropGeometry(width, height, tokens, serialBoxes, keptTokens = []) {
   const words = tokens.map(token => clipBox(token.bbox, width, height)).filter(Boolean);
   if (!words.length) throw new Error("OCR bounds are required for a shareable crop.");
   const serials = serialBoxes.map(box => {
@@ -56,7 +59,19 @@ export function cropGeometry(width, height, tokens, serialBoxes) {
     width: Math.ceil(toX(box.x1)) - Math.floor(toX(box.x0)),
     height: Math.ceil(toY(box.y1)) - Math.floor(toY(box.y0)),
   }));
-  return { bounds, scale, width: outputWidth, height: outputHeight, blurRects };
+  // Kept words, padded like the serial boxes, clipped to the crop, in output pixels. Words with no usable box keep nothing.
+  const keepRects = keptTokens.map(token => clipBox(token?.bbox, width, height)).filter(Boolean)
+    .map(box => clipBox(expand(box), width, height)).filter(Boolean)
+    .map(box => ({
+      x0: Math.max(bounds.x0, box.x0), y0: Math.max(bounds.y0, box.y0), x1: Math.min(bounds.x1, box.x1), y1: Math.min(bounds.y1, box.y1),
+    }))
+    .filter(box => box.x1 > box.x0 && box.y1 > box.y0)
+    .map(box => {
+      const x = Math.floor(toX(box.x0));
+      const y = Math.floor(toY(box.y0));
+      return { x, y, width: Math.ceil(toX(box.x1)) - x, height: Math.ceil(toY(box.y1)) - y };
+    });
+  return { bounds, scale, width: outputWidth, height: outputHeight, blurRects, keepRects };
 }
 
 function canvas(width, height) {
@@ -66,10 +81,10 @@ function canvas(width, height) {
   return element;
 }
 
-export async function makeRedactedCrop(image, tokens, serialBoxes) {
+export async function makeRedactedCrop(image, tokens, serialBoxes, keptTokens = []) {
   const bitmap = await createImageBitmap(image);
   try {
-    const { bounds, width, height, blurRects } = cropGeometry(bitmap.width, bitmap.height, tokens, serialBoxes);
+    const { bounds, width, height, blurRects, keepRects } = cropGeometry(bitmap.width, bitmap.height, tokens, serialBoxes, keptTokens);
     const clean = canvas(width, height);
     const context = clean.getContext("2d");
     context.fillStyle = "white";
@@ -81,6 +96,14 @@ export async function makeRedactedCrop(image, tokens, serialBoxes) {
       frame.data[i] = frame.data[i + 1] = frame.data[i + 2] = gray;
     }
     context.putImageData(frame, 0, 0);
+
+    // Mask everything except the kept (allowlisted) words, so pixels OCR never found cannot survive. Same grey as the blur fill.
+    const masked = canvas(width, height);
+    const maskContext = masked.getContext("2d");
+    maskContext.fillStyle = "#bdbdbd";
+    maskContext.fillRect(0, 0, width, height);
+    for (const { x, y, width: w, height: h } of keepRects) maskContext.drawImage(clean, x, y, w, h, x, y, w, h);
+    context.drawImage(masked, 0, 0);
 
     // Replace the glyph pixels before blurring so the blur cannot retain readable serials.
     context.fillStyle = "#bdbdbd";
