@@ -95,7 +95,7 @@ npm run verify    # tests, build, and repository checks; prints PASS or FAIL per
 
 Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and the real catalog matcher, in headless Chrome 158 on Windows 11 (12th Gen Intel Core i5-12500H), served by the Vite dev server (unminified code). It reads 20 **synthetic** labels from `web/test/fixtures/measure/` (`manifest.json` holds the true values and the expected verdict for each): 5 clear, 7 look-alike pairs (B/8, 5/S, 1/I, Z/2, G/6, 0/O, plus a clear "8"), 4 degraded (low contrast, tilted, scratched, blurred), 2 parts that are not in the catalog, and 2 unreadable. They are clean computer renders, so these numbers say nothing about how real, worn labels will do.
 
-"No-model reading" below is what the capture page shows when there is no model: the first OCR token is the manufacturer, and the part number and revision follow their `P/N` and `REV` prefixes. The on-device model needs Gemini Nano and has **not** been run.
+"No-model reading" below is what the capture page shows when there is no model: the first OCR token is the manufacturer, and the part number and revision follow their `P/N` and `REV` prefixes. The on-device model (Gemini Nano) needs Chrome with Nano, so its column comes from an owner run, described under the table.
 
 | Measure (18 labels with a true value) | OCR and no-model reading | On-device model (Nano) |
 |---|---|---|
@@ -110,7 +110,7 @@ Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and t
 
 Nano runs, 2026-11-26, Chrome 158.0.0.0, Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, the same 20 synthetic labels and OCR tokens. The numbers above are from the second run, after one discarded warm-up read. 11 of 20 reads produced no proposal: 9 "invalid-output" (the model replied but the reply failed the app's own checks) and 2 "no-usable-tokens" (the unreadable labels, where no model request is made). A first run without a warm-up got 10 of 20 verdicts, with a different set of fixtures failing, so the model's output varies from run to run. No run produced a false unique match. On these clean renders the no-model reading got 20 of 20 verdicts, so the model is not what makes the match: it proposes token indices, and the catalog matcher and a person decide.
 
-The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). For the model columns, run `node scripts/measure.mjs --nano-url`, open the printed address in Chrome with Gemini Nano, press Prepare model, then Run, and paste the table it prints here.
+The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). The model column comes from `node scripts/measure.mjs --nano-url`: open the printed address in Chrome with Gemini Nano, press Prepare model, then Run. The result is in the paragraph above.
 
 ### Stress set (synthetic)
 
