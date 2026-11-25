@@ -24,6 +24,7 @@ import { visibleText } from "./visible-text.js";
 import { installRejectionBanner } from "./boot-errors.js";
 import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
+import { isStorageFailure } from "./outbox/runtime-core.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
@@ -957,9 +958,12 @@ installRejectionBanner(window, text => { ui.error.textContent = text; ui.error.h
 startOutbox({ onChange: refreshOutbox }).then(handle => {
   outboxHandle = handle;
   return refreshOutbox();
-}).catch(() => {
-  // No storage: reading labels still works, saving does not. Confirm stays off because there is no outbox.
-  setConfirmStatus("This browser cannot save on the device. You can still read labels, but observations cannot be saved.");
+}).catch(error => {
+  // No outbox: reading labels still works, saving does not. Confirm stays off. Only a real storage failure says the browser
+  // cannot store anything; any other start-up failure gets an honest, different sentence (the same split review-page.js makes).
+  setConfirmStatus(isStorageFailure(error)
+    ? "This browser cannot save on the device. You can still read labels, but observations cannot be saved."
+    : "Saving on this device could not start. You can still read labels, but observations cannot be saved. Reload the page to try again.");
   updateButtons();
 });
 

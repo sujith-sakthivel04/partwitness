@@ -22,6 +22,7 @@ import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js"
 import { normalizeTokens } from "./privacy/redact.js";
 import { interpret, pendingModelCall } from "./interpret.js";
 import { installRejectionBanner } from "./boot-errors.js";
+import { createRuntime, isStorageFailure } from "./outbox/runtime-core.js";
 import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
@@ -79,7 +80,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
@@ -757,7 +758,10 @@ describe("storage and lifecycle faults on the capture page", () => {
   const MESSAGE = "This browser cannot save on the device. You can still read labels, but observations cannot be saved.";
 
   test("no IndexedDB: the page still reads labels, says saving is impossible, and Confirm stays off", async () => {
-    const app = await mount({ startFails: Object.assign(new Error("denied"), { name: "SecurityError" }) });
+    // marked the way createRuntime marks an error from openStorage
+    const denied = Object.assign(new Error("denied"), { name: "SecurityError" });
+    await assert.rejects(createRuntime({ onChange() {}, deps: { openStorage: async () => { throw denied; } } }));
+    const app = await mount({ startFails: denied });
     await sleep(10);
     assert.equal(app.nodes["confirm-status"].textContent, MESSAGE);
     await app.load();
@@ -1343,5 +1347,28 @@ describe("when OCR finds no part number", () => {
     const app = await mount({ available: () => "unavailable", ocr: async () => [] });
     await app.load();
     assert.equal(app.nodes.status.textContent, "OCR found no tokens. Try a clearer crop.");
+  });
+});
+
+describe("capture start-up failures", () => {
+  const STORAGE = "This browser cannot save on the device. You can still read labels, but observations cannot be saved.";
+  const GENERIC = "Saving on this device could not start. You can still read labels, but observations cannot be saved. Reload the page to try again.";
+
+  test("a failure that is not about storage does not blame the browser's storage", async () => {
+    const app = await mount({ startFails: new Error("local storage exploded in some other module") });
+    await sleep(10);
+    assert.equal(app.nodes["confirm-status"].textContent, GENERIC);
+    assert.notEqual(app.nodes["confirm-status"].textContent, STORAGE);
+    await app.load();
+    assert.match(app.nodes.status.textContent, /OCR read \d+ tokens/, "reading labels still works");
+    assert.equal(app.nodes["confirm-observation"].disabled, true, "Confirm stays off with no outbox");
+  });
+
+  test("odd things that are thrown (a string, undefined) get the generic sentence too", async () => {
+    for (const thrown of ["a string", undefined, 42]) {
+      const app = await mount({ startFails: thrown ?? Symbol.for("x") });
+      await sleep(5);
+      assert.equal(app.nodes["confirm-status"].textContent, GENERIC);
+    }
   });
 });
