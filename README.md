@@ -104,11 +104,11 @@ Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and t
 | Revision: true value present among OCR tokens | 18 of 18 | 9 of 18 |
 | Matcher verdict equals the expected verdict (all 20) | 20 of 20 | 9 of 20 |
 | **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | **0** |
-| OCR time per read (60 reads, a fresh worker each time) | p50 641 ms, p95 1935 ms (the p95 is the labels that match nothing, which now get up to three reads; p50 has ranged from 389 to 641 ms between runs on this machine) | n/a |
+| OCR time per read (60 reads, a fresh worker each time) | p50 533 ms, p95 4404 ms (the p95 is the labels that match nothing, which now get up to nine reads; p50 has ranged from 389 to 641 ms between runs on this machine) | n/a |
 | Tokens to verdict (normalize, read fields, match) | p50 0.004 ms, p95 0.008 ms | n/a |
 | Model time per read | n/a | p50 1037 ms, p95 3998 ms (9 reads with a proposal, after 1 warm-up read) |
 
-Nano runs, 2026-11-26, Chrome 158.0.0.0, Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, the same 20 synthetic labels and OCR tokens. The numbers above are from the second run, after one discarded warm-up read. 11 of 20 reads produced no proposal: 9 "invalid-output" (the model replied but the reply failed the app's own checks) and 2 "no-usable-tokens" (the unreadable labels, where no model request is made). A first run without a warm-up got 10 of 20 verdicts, with a different set of fixtures failing, so the model's output varies from run to run. No run produced a false unique match. On these clean renders the no-model reading got 20 of 20 verdicts, so the model is not what makes the match: it proposes token indices, and the catalog matcher and a person decide.
+Nano runs, 2026-11-26, Chrome 158.0.0.0, Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, the same 20 synthetic labels and OCR tokens. The numbers above are from the second run, after one discarded warm-up read. 11 of 20 reads produced no proposal: 9 "invalid-output" (the model replied but the reply failed the app's own checks) and 2 "no-usable-tokens" (the unreadable labels, where no model request is made). A first run without a warm-up got 10 of 20 verdicts, with a different set of fixtures failing, so the model's output varies from run to run. No run produced a false unique match. On these clean renders the no-model reading got 20 of 20 verdicts, so the model is not what makes the match: it proposes token indices, and the catalog matcher and a person decide. These Nano numbers were measured before the app started showing the plain OCR reading for a field the model left empty or got wrong (marked "from OCR"); they have to be re-measured with `scripts/measure-nano.html`, whose table now reconciles the same way.
 
 The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). The model column comes from `node scripts/measure.mjs --nano-url`: open the printed address in Chrome with Gemini Nano, press Prepare model, then Run. The result is in the paragraph above.
 
@@ -116,24 +116,24 @@ The one part-number miss still gave the right verdict: the look-alike pair makes
 
 A second set of 17 images in `web/test/fixtures/stress/` tries to look like the trouble a phone photo brings: the two sample labels shrunk to 320 and 480 px wide, saved as JPEG at quality 40 and 60, put in a 4000 x 3000 and a 4032 x 3024 frame on a noisy desk-coloured background (and a 3024 x 4032 portrait frame), stored with EXIF orientation 6 and 3, turned by 8 and 15 degrees, and lit with glare and with a dark-to-light gradient. `python tools/make_stress.py` builds them, `node scripts/measure.mjs --set stress` measures them. **They are synthetic: a script made them from clean renders. They are not real phone photos and do not replace testing with real ones.**
 
-Measured on 2026-11-25 (3 passes, same machine and method as above). "Before" is the state after the first hardening pass; "After" adds the fallback OCR passes of the second:
+Measured on 2026-11-26 (3 passes, same machine and method as above). "Before" is the state at the end of the second hardening pass; "After" adds the tilt search:
 
 | Measure (17 images) | Before | After |
 |---|---|---|
-| Part number: true value present among OCR tokens | 13 of 17 | 15 of 17 |
-| Part number exact in the no-model reading | 13 of 17 | 15 of 17 |
-| Manufacturer exact in the no-model reading | 15 of 17 | 16 of 17 |
-| Revision exact in the no-model reading | 14 of 17 | 16 of 17 |
-| Matcher verdict equals the expected verdict | 12 of 17 | 15 of 17 |
+| Part number: true value present among OCR tokens | 15 of 17 | 17 of 17 |
+| Part number exact in the no-model reading | 15 of 17 | 17 of 17 |
+| Manufacturer exact in the no-model reading | 16 of 17 | 17 of 17 |
+| Revision exact in the no-model reading | 16 of 17 | 17 of 17 |
+| Matcher verdict equals the expected verdict | 15 of 17 | 17 of 17 |
 | **False UNIQUE matches** | **0** | **0** |
 | OCR reads that hit the 20 s limit | 0 | 0 |
-| OCR time per read, p50 / p95 | 626 / 688 ms | 716 / 2626 ms |
+| OCR time per read, p50 / p95 | 716 / 2626 ms | 586 / 4473 ms |
 
-What changed in the second pass: when the first OCR read finds no catalog match, the page reads again, up to two more times, inside the same 20 s limit: once with local (Sauvola) thresholding, which fixed the uneven-lighting label, and once with Tesseract's own deskew, which fixed two of the large photos (a few degrees of tilt). A fallback reading is kept only if it ranks strictly higher (no match, then a close part, then a catalog match). The 20 baseline fixtures above did not change: 20 of 20 verdicts, 0 false UNIQUE, and no fallback reading was kept for any of them. The cost is time: a label that matches nothing (an unknown part, an unreadable one) now takes up to three reads, so the 20-fixture OCR p95 went from about 0.7 s to about 1.9 s.
+What the fallback does: when the first OCR read finds no catalog match, the page reads again, one pass at a time, inside the same 20 s limit: local (Sauvola) thresholding (fixed the uneven-lighting label), Tesseract's own deskew (fixed two of the large photos), then a bounded search over fixed angles of 5, -5, 10, -10, 15 and -15 degrees on a turned copy of the image (fixed the labels turned by 8 and by 15 degrees, found at +5 and +15 degrees). A fallback reading is kept only if it ranks strictly higher (no match, then a close part, then a catalog match), or, for a turned copy, if it has at least 4 more words; the search stops at the first catalog match. The kept image, the preview and the evidence crop are never replaced: boxes found on a turned copy are mapped back to the kept image. The 20 baseline fixtures above did not change: 20 of 20 verdicts, 0 false UNIQUE, and no fallback reading was kept for any of them. The cost is time: a label that matches nothing (an unknown part, an unreadable one) now gets up to nine reads, so the 20-fixture OCR p95 is about 4.4 s, still inside the 20 s limit.
 
-Still failing (2 of 17), both safe (no catalog match, never UNIQUE): a label turned by 8 or by 15 degrees. Tesseract's automatic deskew did not find those angles, and its "auto" page-analysis modes read nothing useful on a label, so they are not used.
+These 17 images are synthetic, made by a script from two clean renders. 17 of 17 says the fallback handles the specific tilts, glare, blur, size and noise I made, not that real phone photos will do as well; the angle search only covers 5, 10 and 15 degrees either way, and a real photo can be turned by anything and also be out of focus, curved or partly hidden.
 
-Separately, the picture shared with the reviewer now keeps pixels only inside the padded boxes of the words that are allowed to leave the device; everything else in the crop, including a serial number OCR never detected, is masked grey before the blur step. The owner judges the result by eye: `docs/screenshots/e2-shared-crop-v2.png` and `e2-serial-zoom-v2.png`.
+Separately, the picture shared with the reviewer keeps pixels only inside the padded boxes of the words that are allowed to leave the device; everything else in the crop, including a serial number OCR never detected, is masked grey before the blur step. The owner judges the result by eye: `docs/screenshots/e2-shared-crop-v2.png` and `e2-serial-zoom-v2.png`.
 
 [`JUDGE-STRESS-CHECKLIST.md`](JUDGE-STRESS-CHECKLIST.md) lists the stress scenarios with what passed, its evidence, and what has not been run.
 
