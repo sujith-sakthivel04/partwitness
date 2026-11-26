@@ -745,7 +745,10 @@ function renderSecondOpinion(reference, payload, result, mode) {
     cloudFixture = { raw: result.rawText, tokens: JSON.stringify(payload.tokens, null, 2) };
   }
   if (result.reason === "app-check") {
-    showAppCheckFailure();
+    // Only a second opinion that could not verify this device: the local assessment stays exactly as it was and the manual form stays
+    // closed (every other second-opinion failure does the same). The draft is still saved. The save and sync path is unaffected.
+    try { localStorage.setItem(draftStorageKey, JSON.stringify(reference.values)); } catch { /* storage blocked: the assessment is still on screen */ }
+    ui.status.textContent = "Second opinion could not verify this device. Your local assessment is still available.";
     return;
   }
   if (result.state !== "proposed") {

@@ -230,7 +230,9 @@ test("actual second-opinion handler cannot generate before explicit confirmation
   assert.equal(calls.length, 2);
 });
 
-test("an App Check rejection refreshes once, retries one operation, and saves manual fields", async () => {
+// Rewritten on purpose (second-opinion App Check fix): this test used to assert that the failure opened the manual form and showed
+// appCheckRejectionStatus. A second opinion that cannot verify the device now keeps the local assessment, like every other failure.
+test("an App Check rejection of a second opinion refreshes once, retries one operation, keeps the local assessment and says so", async () => {
   let refreshes = 0;
   const cloudInstances = [];
   const app = await mount({
@@ -242,16 +244,52 @@ test("an App Check rejection refreshes once, retries one operation, and saves ma
     },
   });
   await openOpinion(app);
+  const matchBefore = app.nodes.match.textContent;
   await app.click("second-opinion");
   await app.click("confirm-second-opinion");
   assert.equal(refreshes, 1);
   assert.deepEqual(cloudInstances, [2, 2]);
   assert.deepEqual(app.operations.map(({ opId, draftVersion }) => [opId, draftVersion]), [[1, 1], [2, 1]]);
-  assert.equal(app.nodes.status.textContent, appCheckRejectionStatus);
+  assert.equal(app.nodes.status.textContent, "Second opinion could not verify this device. Your local assessment is still available.");
+  assert.notEqual(app.nodes.status.textContent, appCheckRejectionStatus);
+  assert.equal(app.nodes["manual-form"].hidden, true, "the manual form stays closed");
+  assert.equal(app.nodes.match.textContent, matchBefore, "the match panel is the local one, untouched");
+  assert.equal(JSON.parse([...app.storage.values()][0]).revision, "B", "the draft is still saved");
+});
+
+test("after an App Check failure of a second opinion the local assessment is the model's, unchanged: saving it records the on-device values", async () => {
+  const app = await mount({
+    generate(_parts, _instance, options) {
+      if (!options.inCloudParams) return response(valid);
+      throw Object.assign(new Error("[403 Forbidden] PERMISSION_DENIED"), { customErrorData: { status: 403 } });
+    },
+  });
+  await openOpinion(app);
+  await app.click("second-opinion");
+  await app.click("confirm-second-opinion");
+  assert.equal(app.nodes["manual-form"].hidden, true);
+  app.nodes["item-picker"].value = "item-1";
+  await app.nodes["item-picker"].handlers.change();
+  assert.equal(app.nodes["confirm-observation"].disabled, false, "the local assessment can still be confirmed");
+  await app.click("confirm-observation");
+  await flush();
+  const { observation } = app.enqueued[0];
+  assert.equal(observation.engine, "on_device", "not replaced by the manual (plain OCR) assessment");
+  assert.notEqual(observation.modelId, "manual");
+  assert.deepEqual(observation.tokenRefs, [0, 2, 4], "the model's own token references are kept");
+  assert.equal(observation.revision, "B");
+});
+
+test("an App Check rejection of the model's own local reading still takes the manual route (the path this fix did not touch)", async () => {
+  const app = await mount({
+    generate() { throw Object.assign(new Error("[403 Forbidden] PERMISSION_DENIED"), { customErrorData: { status: 403 } }); },
+    timeoutMs: 3000,
+  });
+  await app.load();
+  await app.click("prepare");
+  await app.click("interpret");
   assert.equal(app.nodes["manual-form"].hidden, false);
-  assert.equal(JSON.parse([...app.storage.values()][0]).revision, "B");
-  app.type("revision", "8");
-  assert.match(app.nodes.match.textContent, /2 candidates/);
+  assert.equal(app.nodes.status.textContent, appCheckRejectionStatus);
 });
 
 test("catalog disagreement renders both proposals without replacing the local match", async () => {
