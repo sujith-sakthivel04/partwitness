@@ -1,5 +1,6 @@
 import { createWorker, OEM, PSM } from "tesseract.js";
 import { unrotateBox } from "./image-prep.js";
+import { mapBackBox, rotateImage } from "./image-rotate.js";
 
 // Reading modes. "sparse" is the normal first pass: a label is a few separate lines of text. The others are for the fallback
 // pass (see ocr-fallback.js): "sparse-local" thresholds with a local (Sauvola) window instead of one global value, which helps
@@ -16,8 +17,13 @@ export const READ_MODES = Object.freeze({
 // Reads a label. `signal` lets the caller stop it: on abort the worker is terminated and the
 // promise rejects with an AbortError, so a stuck read can never hold the page.
 // Word boxes are always on the image that was given, even when Tesseract turned the image first.
+// A mode "rotate:<degrees>" reads a turned copy of the image with the normal first-pass settings (the tilt fallback; see
+// ocr-fallback.js), and maps the boxes back to the image that was given.
+const ROTATE_MODE = /^rotate:(-?\d+(?:\.\d+)?)$/;
+
 export async function readLabel(image, { signal, mode = "sparse" } = {}) {
-  const chosen = READ_MODES[mode];
+  const rotate = ROTATE_MODE.exec(mode);
+  const chosen = rotate ? READ_MODES.sparse : READ_MODES[mode];
   if (!chosen) throw new TypeError("Unknown OCR reading mode.");
   const assets = new URL("./ocr/", location.href);
   const aborted = new Promise((_, reject) => {
@@ -42,9 +48,16 @@ export async function readLabel(image, { signal, mode = "sparse" } = {}) {
     // A known resolution stops Tesseract printing "Estimating resolution as N" to the console on every read. 300 is the
     // value its LSTM engine is tuned for.
     await guard(worker.setParameters({ tessedit_pageseg_mode: chosen.psm, user_defined_dpi: "300", ...chosen.parameters }));
-    const { data } = await guard(worker.recognize(image, chosen.recognize, { blocks: true, text: false }));
-    // After a deskew the boxes are on the turned image: put them back on the image we were given.
+    let source = image;
     let place = box => box;
+    if (rotate) {
+      const degrees = Number(rotate[1]);
+      const turned = await guard(rotateImage(image, degrees));
+      source = turned.blob;
+      place = box => mapBackBox(box, degrees, turned.original, turned.turned);
+    }
+    const { data } = await guard(worker.recognize(source, chosen.recognize, { blocks: true, text: false }));
+    // After a deskew the boxes are on the turned image: put them back on the image we were given.
     if (chosen.recognize.rotateAuto && Number.isFinite(data.rotateRadians) && data.rotateRadians !== 0) {
       const bitmap = await createImageBitmap(image);
       const { width, height } = bitmap;

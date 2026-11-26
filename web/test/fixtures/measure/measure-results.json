@@ -13,7 +13,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 575,
+   "ocrMs": 433,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -37,7 +37,7 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 718,
+   "ocrMs": 385,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -61,7 +61,7 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 700,
+   "ocrMs": 516,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -85,7 +85,7 @@
     "revision": "D"
    },
    "kind": "UNIQUE",
-   "ocrMs": 657,
+   "ocrMs": 591,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -109,7 +109,7 @@
     "revision": "E"
    },
    "kind": "UNIQUE",
-   "ocrMs": 663,
+   "ocrMs": 583,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -133,7 +133,7 @@
     "revision": "B"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 592,
+   "ocrMs": 536,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -157,7 +157,7 @@
     "revision": "8"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 531,
+   "ocrMs": 576,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -181,7 +181,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 573,
+   "ocrMs": 535,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -205,7 +205,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 560,
+   "ocrMs": 518,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -229,7 +229,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 572,
+   "ocrMs": 592,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -253,7 +253,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 546,
+   "ocrMs": 578,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -277,7 +277,7 @@
     "revision": "A"
    },
    "kind": "AMBIGUOUS",
-   "ocrMs": 537,
+   "ocrMs": 561,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -301,7 +301,7 @@
     "revision": "F"
    },
    "kind": "UNIQUE",
-   "ocrMs": 582,
+   "ocrMs": 609,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -325,7 +325,7 @@
     "revision": "A"
    },
    "kind": "UNIQUE",
-   "ocrMs": 514,
+   "ocrMs": 564,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -349,7 +349,7 @@
     "revision": "C"
    },
    "kind": "UNIQUE",
-   "ocrMs": 523,
+   "ocrMs": 497,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -373,7 +373,7 @@
     "revision": "H"
    },
    "kind": "UNIQUE",
-   "ocrMs": 651,
+   "ocrMs": 573,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -397,7 +397,7 @@
     "revision": "A"
    },
    "kind": "NONE",
-   "ocrMs": 1896,
+   "ocrMs": 4619,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -421,7 +421,7 @@
     "revision": "B"
    },
    "kind": "NONE",
-   "ocrMs": 1935,
+   "ocrMs": 5087,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -445,7 +445,7 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 1111,
+   "ocrMs": 2558,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -469,7 +469,7 @@
     "revision": ""
    },
    "kind": "NONE",
-   "ocrMs": 894,
+   "ocrMs": 2832,
    "timedOut": false,
    "pass": "first",
    "sizes": {
@@ -670,16 +670,16 @@
  "latency": {
   "runs": 3,
   "reads": 60,
-  "coldFirstReadMs": 575.3000000119209,
+  "coldFirstReadMs": 433.30000001192093,
   "ocr": {
-   "p50": 640.8000000119209,
-   "p95": 1935.0999999642372,
-   "max": 2047.5999999642372
+   "p50": 583.1999999880791,
+   "p95": 4618.800000011921,
+   "max": 5087.300000011921
   },
   "match": {
-   "p50": 0.005600000023841858,
-   "p95": 0.008200000047683715,
-   "max": 0.010799999952316284
+   "p50": 0.005199999928474426,
+   "p95": 0.008600000023841857,
+   "max": 0.009800000071525573
   }
  }
 }

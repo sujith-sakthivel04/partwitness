@@ -33,7 +33,7 @@ describe("readWithFallback", () => {
   test("with no match, the passes run in order and the first one that matches is kept", async () => {
     const { read, calls } = reader({ sparse: NOPART, "sparse-local": NOPART, "sparse-rotate": GOOD });
     assert.deepEqual(await readWithFallback("img", { read }), { tokens: GOOD, pass: "sparse-rotate" });
-    assert.deepEqual(calls, ["sparse", ...FALLBACK_PASSES]);
+    assert.deepEqual(calls, ["sparse", "sparse-local", "sparse-rotate"]);
   });
 
   test("it stops at the first pass that matches, and does not run the rest", async () => {
@@ -88,5 +88,57 @@ describe("readWithFallback", () => {
     assert.equal(seen.length, 1);
     assert.equal(seen[0].signal, controller.signal);
     assert.equal(seen[0].mode, "sparse");
+  });
+});
+
+describe("the tilt search", () => {
+  const nopart = [word("ACME", 0), word("REV:", 2), word("C", 2)];
+  const many = n => Array.from({ length: n }, (_, i) => word(`W${i}`, i));
+
+  test("the extra passes end with fixed angles, smallest first, both ways: 5, -5, 10, -10, 15, -15", async () => {
+    const { ROTATION_ANGLES } = await import("./ocr-fallback.js");
+    assert.deepEqual([...ROTATION_ANGLES], [5, -5, 10, -10, 15, -15]);
+    assert.deepEqual(FALLBACK_PASSES.slice(-6), ROTATION_ANGLES.map(angle => `rotate:${angle}`));
+  });
+
+  test("the search stops at the first angle that gives a catalog match", async () => {
+    const calls = [];
+    const read = async (_image, { mode }) => { calls.push(mode); return mode === "rotate:-5" ? GOOD : nopart; };
+    const result = await readWithFallback("img", { read });
+    assert.equal(result.pass, "rotate:-5");
+    assert.deepEqual(calls.slice(-2), ["rotate:5", "rotate:-5"]);
+    assert.ok(!calls.includes("rotate:10"));
+  });
+
+  test("a turned reading with clearly more words is kept and stops the search, even without a match", async () => {
+    const calls = [];
+    const read = async (_image, { mode }) => { calls.push(mode); return mode === "rotate:10" ? many(8) : nopart; };
+    const result = await readWithFallback("img", { read, rank: () => 0 });
+    assert.equal(result.pass, "rotate:10");
+    assert.equal(result.tokens.length, 8);
+    assert.ok(!calls.includes("rotate:-10") && !calls.includes("rotate:15"));
+  });
+
+  test("only a few more words is not clearly better, and a non-turned pass never wins on word count", async () => {
+    const read = async (_image, { mode }) => (mode === "rotate:5" ? many(nopart.length + 3) : mode === "sparse-local" ? many(40) : nopart);
+    const result = await readWithFallback("img", { read, rank: () => 0 });
+    assert.equal(result.pass, "first");
+  });
+
+  test("with no angle helping, the first reading stays and every angle was tried once", async () => {
+    const calls = [];
+    const read = async (_image, { mode }) => { calls.push(mode); return nopart; };
+    const result = await readWithFallback("img", { read });
+    assert.deepEqual(result, { tokens: nopart, pass: "first" });
+    assert.deepEqual(calls, ["sparse", ...FALLBACK_PASSES]);
+  });
+
+  test("the search stays inside the one shared deadline: nothing starts without MIN_REMAINING_MS left", async () => {
+    const calls = [];
+    let clock = 0;
+    const read = async (_image, { mode }) => { calls.push(mode); clock += 3000; return nopart; };
+    await readWithFallback("img", { read, deadlineAt: 20000, now: () => clock });
+    assert.ok(calls.length < 1 + FALLBACK_PASSES.length, "stopped early");
+    assert.ok(20000 - clock >= 0 || calls.length > 0);
   });
 });

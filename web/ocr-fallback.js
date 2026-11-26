@@ -3,8 +3,12 @@
 import { manualFallback, matchManualEntry } from "./manual-entry.js";
 import { normalizeTokens } from "./privacy/redact.js";
 
-// The extra passes, in order: local thresholding (uneven light), then Tesseract's own deskew (tilt).
-export const FALLBACK_PASSES = Object.freeze(["sparse-local", "sparse-rotate"]);
+// The extra passes, in order: local thresholding (uneven light), Tesseract's own deskew, then a bounded search over fixed angles
+// (a turned copy of the image, for OCR only), smallest angle first.
+export const ROTATION_ANGLES = Object.freeze([5, -5, 10, -10, 15, -15]);
+export const FALLBACK_PASSES = Object.freeze(["sparse-local", "sparse-rotate", ...ROTATION_ANGLES.map(angle => `rotate:${angle}`)]);
+// A turned reading with no better match is still kept, and the search stops, when it has at least this many more words.
+export const CLEARLY_MORE_WORDS = 4;
 // A fallback pass is only started with at least this much of the shared deadline left, and is stopped one second before it.
 export const MIN_REMAINING_MS = 4000;
 const END_MARGIN_MS = 1000;
@@ -38,6 +42,10 @@ export async function readWithFallback(image, {
       const tokens = await read(image, { signal: both, mode });
       const score = rank(tokens);
       if (score > bestRank) { best = tokens; bestRank = score; kept = mode; }
+      else if (mode.startsWith("rotate:") && score === bestRank && tokens.length >= best.length + CLEARLY_MORE_WORDS) {
+        best = tokens; kept = mode;
+        break;
+      }
     } catch (error) {
       if (signal?.aborted) throw error; // the watchdog: same as a first pass that took too long
       if (own.signal.aborted) break;     // this pass ran out of its share: keep what we have
