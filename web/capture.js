@@ -26,6 +26,7 @@ import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { isStorageFailure } from "./outbox/runtime-core.js";
 import { readWithFallback } from "./ocr-fallback.js";
+import { reconcileProposal } from "./reconcile.js";
 import { stripBox } from "./overlay.js";
 import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
@@ -499,7 +500,7 @@ function renderMatch({ kind, candidates, read, catalogRow }) {
   ui.choices.hidden = false;
 }
 
-function renderFields(fields) {
+function renderFields(fields, reconciled) {
   for (const name of fieldNames) {
     const group = document.createElement("div");
     const label = document.createElement("dt");
@@ -507,6 +508,8 @@ function renderFields(fields) {
     label.textContent = fieldLabels[name];
     const field = fields[name];
     value.textContent = field.indices.length ? `${field.value} (tokens ${field.indices.join(", ")})` : "Unreadable";
+    // A field the model left empty or got wrong is shown from the plain OCR reading instead, with what the model said beside it.
+    if (reconciled?.fields[name].source === "ocr") value.textContent = `${reconciled.fields[name].value} (from OCR; the model gave ${reconciled.fields[name].modelValue || "nothing"})`;
     group.append(label, value);
     ui.fields.append(group);
   }
@@ -694,13 +697,13 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }, 
   ui["manual-form"].hidden = true;
   ui.route.textContent = source ? `Read on device (source: ${source})` : `Configured route: ${configuredRoute}`;
   ui.route.hidden = false;
-  renderFields(proposal);
-  const values = Object.fromEntries(fieldNames.map(name => [name, proposal[name].value]));
-  const tokenRefs = [...new Set(fieldNames.flatMap(name => proposal[name].indices))].sort((a, b) => a - b);
+  const reconciled = reconcileProposal(proposal, tokens);
+  renderFields(proposal, reconciled);
+  const { values, tokenRefs } = reconciled;
   localAssessment = { values, match: matchCatalog(values), tokenRefs, engine: engineFrom(source, mode) };
   renderMatch(localAssessment.match);
   renderRings(values, localAssessment.match.kind);
-  ui.status.textContent = `Proposal validated in ${ms} ms.`;
+  ui.status.textContent = `Proposal validated in ${ms} ms.${reconciled.fromOcr.length ? ` ${reconciled.fromOcr.map(name => fieldLabels[name]).join(", ")} from OCR.` : ""}`;
 }
 
 async function runInterpretation(kind, payload, render) {

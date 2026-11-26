@@ -33,6 +33,7 @@
     import { interpret, pendingModelCall } from "/interpret.js";
     import { makePrivatePayload } from "/privacy/payloads.js";
     import { matchCatalog } from "/catalog.js";
+    import { reconcileProposal } from "/reconcile.js";
     import { describeStop, renderTable } from "./measure-table.mjs";
 
     const byId = id => document.getElementById(id);
@@ -104,13 +105,14 @@
             const payload = makePrivatePayload(image, tokenSets[entry.file]);
             const result = await interpret(model, payload, {});
             await pendingModelCall(model)?.catch(() => {});
-            const values = result.state === "proposed"
-              ? Object.fromEntries(["manufacturer", "partNumber", "revision"].map(name => [name, result.proposal[name].value]))
-              : null;
+            // As the app does: a field the model left empty (or a manufacturer that disagrees with the plain OCR reading) is shown from OCR.
+            const reconciled = result.state === "proposed" ? reconcileProposal(result.proposal, payload.tokens) : null;
+            const values = reconciled ? reconciled.values : null;
+            const sources = reconciled ? Object.fromEntries(Object.entries(reconciled.fields).map(([name, field]) => [name, field.source])) : null;
             const match = values && Object.values(values).every(Boolean) ? matchCatalog(values) : { kind: "NONE", candidates: [] };
-            rows.push({ entry, result, values, match });
+            rows.push({ entry, result, values, match, sources });
           }
-          byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent, warmedUp: true });
+          byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent, warmedUp: true, reconciled: true });
           byId("table").hidden = false;
           byId("copy").disabled = false;
           status("Done. Copy the table below.");

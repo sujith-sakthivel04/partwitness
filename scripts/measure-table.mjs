@@ -33,7 +33,7 @@ export function reasonOf(result) {
   return "other";
 }
 
-export function renderTable(manifest, rows, { availability = "unknown", userAgent = "", warmedUp = false } = {}) {
+export function renderTable(manifest, rows, { availability = "unknown", userAgent = "", warmedUp = false, reconciled = false } = {}) {
   const withTruth = rows.filter(({ entry }) => entry.manufacturer !== null);
   const exact = name => withTruth.filter(({ entry, values }) => values && normalize(values[name]) === normalize(entry[name])).length;
   const sameRow = (row, entry) => FIELDS.every(name => normalize(row?.[name]) === normalize(entry[name]));
@@ -43,12 +43,12 @@ export function renderTable(manifest, rows, { availability = "unknown", userAgen
   const yes = value => (value ? "yes" : "no");
   const secs = p => (percentile(times, p) === null ? "n/a" : `${Math.round(percentile(times, p))} ms`);
   return [
-    `Model: Chrome Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, availability ${availability}. Browser: ${userAgent.match(/Chrome\/[\d.]+/)?.[0] ?? "unknown"}. Fixtures: ${rows.length}.${warmedUp ? " Timings are after 1 warm-up read (not counted anywhere)." : ""}`,
+    `Model: Chrome Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, availability ${availability}. Browser: ${userAgent.match(/Chrome\/[\d.]+/)?.[0] ?? "unknown"}. Fixtures: ${rows.length}.${warmedUp ? " Timings are after 1 warm-up read (not counted anywhere)." : ""}${reconciled ? " Fields are reconciled with the plain OCR reading as the app does; (from OCR) marks a field taken from it instead of the model." : ""}`,
     "",
     `| Fixture | Expected | Model state | Manufacturer | Part number | Revision | Verdict | Verdict agrees | Model ms${warmedUp ? " (after 1 warm-up read)" : ""} | Reason |`,
     "|---|---|---|---|---|---|---|---|---|---|",
-    ...rows.map(({ entry, result, values, match }) => {
-      const cell = name => (entry.manufacturer === null ? "n/a" : yes(values && normalize(values[name]) === normalize(entry[name])));
+    ...rows.map(({ entry, result, values, match, sources }) => {
+      const cell = name => (entry.manufacturer === null ? "n/a" : `${yes(values && normalize(values[name]) === normalize(entry[name]))}${reconciled && sources?.[name] === "ocr" ? " (from OCR)" : ""}`);
       return `| ${entry.file} | ${entry.expectedKind} | ${STATES.includes(result.state) ? result.state : "other"} | ${FIELDS.map(cell).join(" | ")} | ${match.kind} | ${yes(match.kind === entry.expectedKind)} | ${result.state === "proposed" ? Math.round(result.ms) : "n/a"} | ${reasonOf(result)} |`;
     }),
     "",
@@ -58,6 +58,7 @@ export function renderTable(manifest, rows, { availability = "unknown", userAgen
     `Model latency over ${times.length} proposed reads: p50 ${secs(50)}, p95 ${secs(95)}.`,
     `Reads that did not produce a proposal (timeout, cap or failure): ${rows.length - times.length}.`,
     `Reasons for reads without a proposal: ${reasonSummary(rows)}.`,
+    ...(reconciled ? [`Fields shown from OCR instead of the model: ${rows.reduce((n, { sources }) => n + Object.values(sources ?? {}).filter(source => source === "ocr").length, 0)}.`] : []),
   ].join("\n");
 }
 

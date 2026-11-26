@@ -24,6 +24,7 @@ import { interpret, pendingModelCall } from "./interpret.js";
 import { installRejectionBanner } from "./boot-errors.js";
 import { createRuntime, isStorageFailure } from "./outbox/runtime-core.js";
 import { readWithFallback } from "./ocr-fallback.js";
+import { reconcileProposal } from "./reconcile.js";
 import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
 import { image, response, sdkMethod } from "./test/model-stub.js";
@@ -81,7 +82,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, readWithFallback, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
@@ -1409,5 +1410,36 @@ describe("the fallback OCR passes on the capture page", () => {
     await sleep(60);
     assert.deepEqual(modes, ["sparse"]);
     assert.equal(app.nodes.status.textContent, "Reading took too long. Enter the fields manually.");
+  });
+});
+
+describe("a model proposal that left the manufacturer empty", () => {
+  const noMaker = '{"manufacturer":[],"partNumber":[2],"revision":[4]}';
+  const wrongMaker = '{"manufacturer":[4],"partNumber":[2],"revision":[]}';
+
+  test("the plain OCR reading is shown for it, the status line says so, and the match still comes from the matcher", async () => {
+    const app = await mount({ generate: () => response(noMaker) });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    assert.match(app.nodes.status.textContent, /^Proposal validated in \d+ ms\. Manufacturer from OCR\.$/);
+    assert.ok(!/No catalog match/.test(app.nodes.match.textContent), app.nodes.match.textContent);
+    assert.equal(app.nodes["confirm-observation"].disabled, true, "nothing is confirmed on its own: an item must still be chosen and Confirm pressed");
+  });
+
+  test("a manufacturer that disagrees with the OCR reading is replaced the same way", async () => {
+    const app = await mount({ generate: () => response(wrongMaker) });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    assert.match(app.nodes.status.textContent, /Manufacturer, Revision from OCR\.$/);
+  });
+
+  test("a proposal that agrees with the OCR reading gets the ordinary status line", async () => {
+    const app = await mount({ generate: () => response(valid) });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    assert.match(app.nodes.status.textContent, /^Proposal validated in \d+ ms\.$/);
   });
 });

@@ -83,3 +83,26 @@ describe("the warm-up read on the owner-run page", () => {
     assert.match(script, /warmedUp: true/);
   });
 });
+
+describe("fields taken from OCR on the owner-run page", () => {
+  const entries = [{ file: "a.png", manufacturer: "ACME", partNumber: "P", revision: "A", expectedKind: "UNIQUE" }];
+  const row = sources => ({ entry: entries[0], result: { state: "proposed", ms: 5 }, values: { manufacturer: "ACME", partNumber: "P", revision: "A" }, match: { kind: "UNIQUE", candidates: [{ manufacturer: "ACME", partNumber: "P", revision: "A" }] }, sources });
+
+  test("a field from OCR is marked in its cell and counted, and the header says how fields are reconciled", () => {
+    const text = renderTable(entries, [row({ manufacturer: "ocr", partNumber: "model", revision: "model" })], { reconciled: true });
+    assert.match(text, /\| a\.png \| UNIQUE \| proposed \| yes \(from OCR\) \| yes \| yes \|/);
+    assert.match(text, /Fields shown from OCR instead of the model: 1\./);
+    assert.match(text, /\(from OCR\) marks a field taken from it/);
+  });
+
+  test("without reconciliation nothing is marked", () => {
+    const text = renderTable(entries, [row({ manufacturer: "ocr" })]);
+    assert.ok(!/from OCR/.test(text));
+  });
+
+  test("the page reconciles with the app's own module, imported the one way (root-relative)", () => {
+    const page = readFileSync(new URL("../scripts/measure-nano.html", import.meta.url), "utf8");
+    assert.match(page, /import \{ reconcileProposal \} from "\/reconcile\.js";/);
+    assert.match(page, /reconcileProposal\(result\.proposal, payload\.tokens\)/);
+  });
+});
