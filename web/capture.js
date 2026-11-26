@@ -4,7 +4,7 @@ import { matchCatalog } from "./catalog.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
 import { configuredRoute, createModelRegistry, modalities, modelEntries } from "./model-registry.js";
 import { readLabel } from "./ocr.js";
-import { interpret, pendingModelCall } from "./interpret.js";
+import { interpret, lateFailureOf, pendingModelCall } from "./interpret.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
 import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
@@ -718,18 +718,28 @@ async function runInterpretation(kind, payload, render) {
   if (pending) {
     staleOpId = started.opId;
     staleModelKind = kind;
+    // Releases the lock if it is still this call's (a reset or a newer call may have taken it); says whether it did.
     const settle = () => {
-      if (staleOpId !== started.opId) return;
+      if (staleOpId !== started.opId) return false;
       staleOpId = null;
       staleModelKind = undefined;
       updateButtons();
+      return true;
     };
-    // A model call that rejects after its timeout still lands in the same error line a failed action uses.
-    pending.then(settle, error => {
-      settle();
+    const showLateFailure = error => {
       const code = error?.code == null ? "" : ` [${error.code}]`;
       ui.error.textContent = `${error?.name ?? "Error"}${code}: ${error?.message ?? "unknown error"}`;
       ui.error.hidden = false;
+    };
+    // A model call that fails after its timeout lands in the same error line a failed action uses, once, and only if the page is
+    // still waiting for that call (not after a reset).
+    pending.then(async () => {
+      const waiting = settle();
+      const error = await lateFailureOf(active);
+      if (waiting && error) showLateFailure(error);
+    }, error => {
+      settle();
+      showLateFailure(error);
     });
   }
   applyInterpretation(draft, started, result, response => render(response, active.configuredRoute));

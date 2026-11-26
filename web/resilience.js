@@ -83,6 +83,9 @@ export async function interpret(generate, {
       kind: refreshing ? "failed" : "timeout",
       ...(refreshing && { reason: "app-check" }),
       settled: active?.then(() => {}, () => {}),
+      // How the stuck call ended, if it ended in failure: the error, or null. Always resolves, so nobody has to catch it; it lets the
+      // page say what went wrong once a call that already timed out finally fails.
+      failure: active?.then(() => null, error => error ?? new Error("The model call failed.")),
     };
   }
 }

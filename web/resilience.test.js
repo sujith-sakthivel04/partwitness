@@ -183,3 +183,33 @@ test("the first attestation rejection still gets one recovery if it follows a no
   assert.equal(refreshes, 1);
   assert.equal(calls, 3);
 });
+
+test("a call that fails after the timeout reports its error through `failure`, and `settled` still resolves", async () => {
+  const clock = fakeClock();
+  let rejectCall;
+  const work = interpret(() => new Promise((_, reject) => { rejectCall = reject; }), options(clock));
+  await clock.advance(6000);
+  const result = await work;
+  assert.equal(result.kind, "timeout");
+  const boom = new Error("late SDK failure");
+  rejectCall(boom);
+  await result.settled;
+  assert.equal(await result.failure, boom);
+});
+
+test("a call that succeeds after the timeout has no failure, and one that rejects with nothing still gets an error", async () => {
+  const clock = fakeClock();
+  let settleCall;
+  const work = interpret(() => new Promise(resolve => { settleCall = resolve; }), options(clock));
+  await clock.advance(6000);
+  const result = await work;
+  settleCall(undefined);
+  assert.equal(await result.failure, null);
+  const clock2 = fakeClock();
+  let rejectCall;
+  const work2 = interpret(() => new Promise((_, reject) => { rejectCall = reject; }), options(clock2));
+  await clock2.advance(6000);
+  const result2 = await work2;
+  rejectCall(undefined);
+  assert.ok((await result2.failure) instanceof Error);
+});

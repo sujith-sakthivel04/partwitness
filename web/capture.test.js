@@ -20,7 +20,7 @@ import { visibleText } from "./visible-text.js";
 import { modelReadiness } from "./readiness.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
-import { interpret, pendingModelCall } from "./interpret.js";
+import { interpret, lateFailureOf, pendingModelCall } from "./interpret.js";
 import { installRejectionBanner } from "./boot-errors.js";
 import { createRuntime, isStorageFailure } from "./outbox/runtime-core.js";
 import { readWithFallback } from "./ocr-fallback.js";
@@ -82,7 +82,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
-    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
+    normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, lateFailureOf, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
     describeStoreError, visibleText, stripBox, groupOf, describeResolution, tokenResolution,
@@ -1563,13 +1563,27 @@ describe("a model call that never settles", () => {
     assert.equal(app.nodes["second-opinion"].disabled, false);
   });
 
-  // KNOWN GAP, found by this test: resilience.js hands interpret() a "settled" promise that swallows a late rejection, so the page's
-  // handler for a late failure (capture.js, pending.then(settle, showError)) never receives it. The lock is released (d1) but no error
-  // line appears. Fixing it changes web/ behaviour, which this diagnostics pass does not do.
-  test("(d2) a late failure of the stuck call shows the error line", { todo: "known gap: the late rejection is swallowed in resilience.js" }, async () => {
+  test("(d2) a late failure of the stuck call shows the error line, once", async () => {
     const app = await timedOutSecondOpinion(lateFailure);
     await sleep(250);
     assert.match(app.nodes.error.textContent, /LateError: late failure/);
     assert.equal(app.nodes.error.hidden, false);
+  });
+
+  test("(d3) a late failure after Reset is not shown: the page is no longer waiting for that call", async () => {
+    const app = await timedOutSecondOpinion(lateFailure);
+    await app.click("reset-model");
+    await flush();
+    await sleep(250);
+    assert.equal(app.nodes.error.hidden, true);
+    assert.equal(app.nodes["model-busy"].hidden, true);
+  });
+
+  test("(d4) a stuck call that finally succeeds shows no error", async () => {
+    const lateOk = (_parts, _instance, options) => (options.inCloudParams ? new Promise(resolve => setTimeout(() => resolve(response(valid)), 150)) : response(valid));
+    const app = await timedOutSecondOpinion(lateOk);
+    await sleep(250);
+    assert.equal(app.nodes["model-busy"].hidden, true);
+    assert.equal(app.nodes.error.hidden, true);
   });
 });

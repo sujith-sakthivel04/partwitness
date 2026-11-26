@@ -4,9 +4,15 @@ import { ShareablePayload } from "./privacy/payloads.js";
 import { interpret as runAttempts } from "./resilience.js";
 
 const pendingCalls = new WeakMap();
+const lateFailures = new WeakMap();
 
 export function pendingModelCall(model) {
   return pendingCalls.get(model);
+}
+
+// The error a call that had already timed out finally failed with (once pendingModelCall has settled), or null.
+export function lateFailureOf(model) {
+  return lateFailures.get(model) ?? Promise.resolve(null);
 }
 
 export async function interpret(model, payload, { timeoutMs, opId, draftVersion } = {}) {
@@ -21,7 +27,7 @@ export async function interpret(model, payload, { timeoutMs, opId, draftVersion 
   if (entries === null) return finish("capped");
   if (!entries.length) return finish("failed");
   const allowedIndices = new Set(entries.map(({ index }) => index));
-  const { kind, fields, raw, source, settled, reason } = await runAttempts(repair => model.generate(payload, { repair }), {
+  const { kind, fields, raw, source, settled, failure, reason } = await runAttempts(repair => model.generate(payload, { repair }), {
     request(repair) {
       attempts++;
       return repair;
@@ -32,6 +38,7 @@ export async function interpret(model, payload, { timeoutMs, opId, draftVersion 
   });
   if (settled) {
     pendingCalls.set(model, settled);
+    lateFailures.set(model, failure);
     settled.then(() => {
       if (pendingCalls.get(model) === settled) pendingCalls.delete(model);
     });
