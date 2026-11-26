@@ -27,7 +27,7 @@ import { readWithFallback } from "./ocr-fallback.js";
 import { reconcileProposal } from "./reconcile.js";
 import { MORE_SAMPLES } from "./more-samples.js";
 import { labelImageSize, ocrImageSize, rescaleTokens } from "./image-prep.js";
-import { image, response, sdkMethod } from "./test/model-stub.js";
+import { image, modelStub, payloadFor, response, sdkMethod } from "./test/model-stub.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { describeState } from "./session.js";
@@ -1510,5 +1510,66 @@ describe("the cloud second opinion when it cannot be asked", () => {
     await app.click("second-opinion");
     await app.click("confirm-second-opinion");
     assert.equal(app.nodes.status.textContent, "Second opinion timed out. The local assessment is still available.");
+  });
+});
+
+describe("a model call that never settles", () => {
+  const never = () => new Promise(() => {});
+  const cloudNever = (_parts, _instance, options) => (options.inCloudParams ? never() : response(valid));
+
+  async function timedOutSecondOpinion(generate = cloudNever) {
+    const app = await mount({ timeoutMs: 20, generate });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    await sleep(40);
+    return app;
+  }
+
+  test("(a) interpret() returns timeout, and the call is remembered as still pending", async () => {
+    const model = modelStub(never);
+    const result = await interpret(model, payloadFor(sample), { timeoutMs: 20 });
+    assert.equal(result.state, "timeout");
+    assert.ok(pendingModelCall(model), "the unsettled call is tracked so a new one cannot start on top of it");
+  });
+
+  test("(b) the page shows 'Model busy' and the Reset model session control, and says it timed out", async () => {
+    const app = await timedOutSecondOpinion();
+    assert.equal(app.nodes["model-busy"].hidden, false);
+    assert.equal(app.nodes["reset-model"].hidden, false);
+    assert.equal(app.nodes.status.textContent, "Second opinion timed out. The local assessment is still available.");
+    assert.equal(app.nodes["second-opinion"].disabled, true, "no second call can start on top of the stuck one");
+  });
+
+  test("(c) clicking Reset clears the busy state and enables the cloud button again", async () => {
+    const app = await timedOutSecondOpinion();
+    await app.click("reset-model");
+    await flush();
+    assert.equal(app.nodes["model-busy"].hidden, true);
+    assert.equal(app.nodes["reset-model"].hidden, true);
+    assert.equal(app.nodes["second-opinion"].disabled, false);
+    assert.equal(app.nodes.status.textContent, "Second-opinion model reset. Confirm again to retry.");
+  });
+
+  const lateFailure = (_parts, _instance, options) => (options.inCloudParams
+    ? new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error("late failure"), { name: "LateError" })), 150))
+    : response(valid));
+
+  test("(d1) a late failure of the stuck call clears the busy state", async () => {
+    const app = await timedOutSecondOpinion(lateFailure);
+    assert.equal(app.nodes["model-busy"].hidden, false, "still busy right after the timeout");
+    await sleep(250);
+    assert.equal(app.nodes["model-busy"].hidden, true, "the late settle releases the lock");
+    assert.equal(app.nodes["second-opinion"].disabled, false);
+  });
+
+  // KNOWN GAP, found by this test: resilience.js hands interpret() a "settled" promise that swallows a late rejection, so the page's
+  // handler for a late failure (capture.js, pending.then(settle, showError)) never receives it. The lock is released (d1) but no error
+  // line appears. Fixing it changes web/ behaviour, which this diagnostics pass does not do.
+  test("(d2) a late failure of the stuck call shows the error line", { todo: "known gap: the late rejection is swallowed in resilience.js" }, async () => {
+    const app = await timedOutSecondOpinion(lateFailure);
+    await sleep(250);
+    assert.match(app.nodes.error.textContent, /LateError: late failure/);
+    assert.equal(app.nodes.error.hidden, false);
   });
 });

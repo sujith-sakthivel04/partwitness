@@ -47,9 +47,9 @@ export function renderTable(manifest, rows, { availability = "unknown", userAgen
     "",
     `| Fixture | Expected | Model state | Manufacturer | Part number | Revision | Verdict | Verdict agrees | Model ms${warmedUp ? " (after 1 warm-up read)" : ""} | Reason |`,
     "|---|---|---|---|---|---|---|---|---|---|",
-    ...rows.map(({ entry, result, values, match, sources }) => {
+    ...rows.map(({ entry, result, values, match, sources, diagnostics }) => {
       const cell = name => (entry.manufacturer === null ? "n/a" : `${yes(values && normalize(values[name]) === normalize(entry[name]))}${reconciled && sources?.[name] === "ocr" ? " (from OCR)" : ""}`);
-      return `| ${entry.file} | ${entry.expectedKind} | ${STATES.includes(result.state) ? result.state : "other"} | ${FIELDS.map(cell).join(" | ")} | ${match.kind} | ${yes(match.kind === entry.expectedKind)} | ${result.state === "proposed" ? Math.round(result.ms) : "n/a"} | ${reasonOf(result)} |`;
+      return `| ${entry.file} | ${entry.expectedKind} | ${STATES.includes(result.state) ? result.state : "other"} | ${FIELDS.map(cell).join(" | ")} | ${match.kind} | ${yes(match.kind === entry.expectedKind)} | ${result.state === "proposed" ? Math.round(result.ms) : "n/a"} | ${reasonOf(result)}${formatDiagnostics(diagnostics)} |`;
     }),
     "",
     `Exact fields (of ${withTruth.length} labels with true fields): manufacturer ${exact("manufacturer")}, part number ${exact("partNumber")}, revision ${exact("revision")}.`,
@@ -58,6 +58,7 @@ export function renderTable(manifest, rows, { availability = "unknown", userAgen
     `Model latency over ${times.length} proposed reads: p50 ${secs(50)}, p95 ${secs(95)}.`,
     `Reads that did not produce a proposal (timeout, cap or failure): ${rows.length - times.length}.`,
     `Reasons for reads without a proposal: ${reasonSummary(rows)}.`,
+    ...diagnosticSummary(rows),
     ...(reconciled ? [`Fields shown from OCR instead of the model: ${rows.reduce((n, { sources }) => n + Object.values(sources ?? {}).filter(source => source === "ocr").length, 0)}.`] : []),
   ].join("\n");
 }
@@ -81,4 +82,88 @@ export function describeStop(error, file) {
   const name = typeof error?.name === "string" ? error.name.slice(0, 60) : "Error";
   const detail = own && typeof error.message === "string" && error.message ? `: ${error.message.slice(0, 200)}` : "";
   return `The run stopped${file ? ` (stopped on ${file})` : ""}: ${name}${detail}.`;
+}
+
+// ---- why an invalid reply was invalid (diagnostics for the owner run) ----------------------------------------------------
+// The fixtures are synthetic and the reply is only ever shown as three arrays of whole numbers under the three field names plus a
+// category code from a fixed list; any other text in a reply (keys, strings, nested values) is dropped and never printed.
+export const FAILURE_CATEGORIES = Object.freeze(["not-json", "keys", "not-array", "bad-index", "reused", "not-allowed", "non-consecutive", "prefix", "serial", "line", "other"]);
+const NAMES = ["manufacturer", "partNumber", "revision"];
+
+// The three index arrays of a reply, whole numbers only (at most 12 each), or null when the reply is not an object with arrays.
+export function indicesOf(raw) {
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const out = {};
+  for (const name of NAMES) {
+    if (Array.isArray(parsed[name])) out[name] = parsed[name].filter(Number.isInteger).slice(0, 12);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// The category of the first thing wrong with one reply. `validate(raw)` is the app's own validateProposal, bound to this label's
+// tokens (it throws on a bad reply); `tokenCount` and `allowed` (a Set of indices the model may use) let the broad
+// "Invalid token index" error be told apart. Returns { category, indices }; category "valid" when it passes.
+export function classifyReply(raw, { validate, tokenCount, allowed }) {
+  const indices = indicesOf(raw);
+  try {
+    validate(raw);
+    return { category: "valid", indices };
+  } catch (error) {
+    if (error?.name === "SyntaxError") return { category: "not-json", indices };
+    const message = typeof error?.message === "string" ? error.message : "";
+    if (/^Expected exactly three field keys/.test(message)) return { category: "keys", indices };
+    if (/must be an index array/.test(message)) return { category: "not-array", indices };
+    if (/^Prefix token cannot/.test(message)) return { category: "prefix", indices };
+    if (/^Serial token cannot/.test(message)) return { category: "serial", indices };
+    if (/must be on the same line/.test(message)) return { category: "line", indices };
+    if (/^Invalid token index/.test(message)) {
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { return { category: "other", indices }; }
+      const used = new Set();
+      for (const name of NAMES) {
+        const list = Array.isArray(parsed?.[name]) ? parsed[name] : [];
+        for (const [position, index] of list.entries()) {
+          if (!Number.isInteger(index) || Object.is(index, -0) || index < 0 || index >= tokenCount) return { category: "bad-index", indices };
+          if (used.has(index)) return { category: "reused", indices };
+          if (allowed && !allowed.has(index)) return { category: "not-allowed", indices };
+          if (position > 0 && index !== list[position - 1] + 1) return { category: "non-consecutive", indices };
+          used.add(index);
+        }
+      }
+    }
+    return { category: "other", indices };
+  }
+}
+
+// `diagnostics` is one { category, indices } per model reply of the read, in order: [first attempt, repair retry]. Printed as
+// "attempt 1: bad-index {...}; attempt 2 (repair retry): reused {...}". Anything outside the fixed categories prints "other".
+export function formatDiagnostics(diagnostics) {
+  if (!Array.isArray(diagnostics) || !diagnostics.length) return "";
+  const parts = diagnostics.slice(0, 2).map((item, index) => {
+    const category = FAILURE_CATEGORIES.includes(item?.category) ? item.category : item?.category === "valid" ? "valid" : "other";
+    const indices = item?.indices && typeof item.indices === "object" ? Object.fromEntries(NAMES.filter(name => Array.isArray(item.indices[name])).map(name => [name, item.indices[name].filter(Number.isInteger).slice(0, 12)])) : null;
+    return `attempt ${index + 1}${index === 1 ? " (repair retry)" : ""}: ${category}${indices && Object.keys(indices).length ? ` ${JSON.stringify(indices)}` : ""}`;
+  });
+  return ` [${parts.join("; ")}${diagnostics.length === 1 ? "; no repair retry reply" : ""}]`;
+}
+
+// Summary lines: the category of the last reply of each failed read, and whether the failure was on the first attempt only or
+// still there after the repair retry.
+export function diagnosticSummary(rows) {
+  const withDiagnostics = rows.filter(({ diagnostics }) => Array.isArray(diagnostics) && diagnostics.length);
+  if (!withDiagnostics.length) return [];
+  const counts = new Map();
+  for (const { diagnostics } of withDiagnostics) {
+    const last = diagnostics[Math.min(diagnostics.length, 2) - 1]?.category;
+    const category = FAILURE_CATEGORIES.includes(last) ? last : "other";
+    counts.set(category, (counts.get(category) ?? 0) + 1);
+  }
+  const byCategory = FAILURE_CATEGORIES.filter(category => counts.has(category)).map(category => `${category} ${counts.get(category)}`).join(", ");
+  const twice = withDiagnostics.filter(({ diagnostics }) => diagnostics.length >= 2).length;
+  return [
+    `Invalid replies by category (the last reply of each read): ${byCategory}.`,
+    `Invalid on the first attempt and again after the repair retry: ${twice} of ${withDiagnostics.length}; only the first attempt was seen: ${withDiagnostics.length - twice}.`,
+  ];
 }

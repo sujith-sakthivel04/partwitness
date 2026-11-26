@@ -52,7 +52,7 @@ try {
   const status = await evaluate("document.getElementById('status').textContent");
   const table = await evaluate("document.getElementById('table').hidden ? '' : document.getElementById('table').textContent");
   console.log(`status: ${status}`);
-  console.log(table.split("\n").filter(line => /^(Model:|Exact fields|Verdict agrees|FALSE UNIQUE|Model latency|Reads that did not)/.test(line)).join("\n"));
+  console.log(table.split("\n").filter(line => /^(Model:|Exact fields|Verdict agrees|FALSE UNIQUE|Model latency|Reads that did not|Reasons for|Invalid |Fields shown)/.test(line)).join("\n"));
   if (!/^Done\./.test(status)) throw new Error(`The run did not finish: ${status}`);
   if (!/\| clear-01-psu-c\.png \| UNIQUE \| proposed \|/.test(table)) throw new Error("The first fixture did not reach the model and back.");
   if (table.split("\n").filter(line => /^\| \S+\.png \|/.test(line)).length !== 20) throw new Error("The table does not have 20 fixture rows.");

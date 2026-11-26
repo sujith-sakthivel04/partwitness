@@ -29,12 +29,33 @@
     // Every import of the app is by the address the dev server itself uses ("/model-registry.js"), never "../web/...". Vite rewrites the
     // imports inside the app to root-relative addresses, so a "../web/..." import here would load a second copy of each module (the page
     // would build its wrapper in one copy and interpret() would check it against another, and fail with "requires a registry wrapper").
-    import { createModelRegistry, modalities } from "/model-registry.js";
+    import { createModelRegistry, modalities, modelEntries } from "/model-registry.js";
+    import { validateProposal } from "/label-fields.js";
     import { interpret, pendingModelCall } from "/interpret.js";
     import { makePrivatePayload } from "/privacy/payloads.js";
     import { matchCatalog } from "/catalog.js";
     import { reconcileProposal } from "/reconcile.js";
-    import { describeStop, renderTable } from "./measure-table.mjs";
+    import { classifyReply, describeStop, renderTable } from "./measure-table.mjs";
+
+    // Diagnostics only: remember the raw text of every reply the model gives, in order (a read may have a first attempt and a repair
+    // retry), so a read that failed validation can be classified. The replies are never shown; only a category and the whole-number
+    // index arrays are (see classifyReply). Nothing here changes what the app does with the model.
+    const replies = [];
+    if (typeof globalThis.LanguageModel?.create === "function") {
+      const create = globalThis.LanguageModel.create.bind(globalThis.LanguageModel);
+      globalThis.LanguageModel.create = async (...args) => {
+        const session = await create(...args);
+        if (typeof session?.prompt === "function") {
+          const prompt = session.prompt.bind(session);
+          session.prompt = async (...more) => {
+            const text = await prompt(...more);
+            replies.push(text);
+            return text;
+          };
+        }
+        return session;
+      };
+    }
 
     const byId = id => document.getElementById(id);
     const status = text => { byId("status").textContent = text; };
@@ -103,6 +124,7 @@
             status(`Running ${index + 1} of ${manifest.length}: ${entry.file}`);
             const image = await (await fetch(`/test/fixtures/measure/${entry.file}`)).blob();
             const payload = makePrivatePayload(image, tokenSets[entry.file]);
+            const repliesBefore = replies.length;
             const result = await interpret(model, payload, {});
             await pendingModelCall(model)?.catch(() => {});
             // As the app does: a field the model left empty (or a manufacturer that disagrees with the plain OCR reading) is shown from OCR.
@@ -110,7 +132,16 @@
             const values = reconciled ? reconciled.values : null;
             const sources = reconciled ? Object.fromEntries(Object.entries(reconciled.fields).map(([name, field]) => [name, field.source])) : null;
             const match = values && Object.values(values).every(Boolean) ? matchCatalog(values) : { kind: "NONE", candidates: [] };
-            rows.push({ entry, result, values, match, sources });
+            // For a read whose reply was invalid: which check each reply broke (first attempt, then the repair retry).
+            let diagnostics = null;
+            if (result.state === "failed" && result.rawText !== undefined && result.reason !== "app-check") {
+              const allowed = new Set((modelEntries(payload) ?? []).map(item => item.index));
+              diagnostics = replies.slice(repliesBefore).map(raw => classifyReply(raw, {
+                validate: text => validateProposal(text, payload.tokens, allowed, { redacted: false }),
+                tokenCount: payload.tokens.length, allowed,
+              }));
+            }
+            rows.push({ entry, result, values, match, sources, diagnostics });
           }
           byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent, warmedUp: true, reconciled: true });
           byId("table").hidden = false;
