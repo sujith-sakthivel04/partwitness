@@ -1443,3 +1443,34 @@ describe("a model proposal that left the manufacturer empty", () => {
     assert.match(app.nodes.status.textContent, /^Proposal validated in \d+ ms\.$/);
   });
 });
+
+describe("the cloud second opinion when it cannot be asked", () => {
+  test("offline with no on-device model: a plain message, and nothing is sent", async () => {
+    const calls = [];
+    const app = await mount({ available: () => "unavailable", online: false, generate(_parts, _i, options) { calls.push(options.inCloudParams ? "cloud" : "device"); return response(valid); } });
+    await app.load();
+    await app.preview();
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    assert.equal(app.nodes.status.textContent, "You are offline. The cloud second opinion needs a connection. The local assessment is still available.");
+    assert.deepEqual(calls, []);
+    assert.equal(app.nodes["confirm-second-opinion"].disabled, false, "nothing is left busy: it can be tried again when back online");
+  });
+
+  test("a cloud call that fails for any other reason ends in the plain failure line, not a stuck state", async () => {
+    const app = await mount({ timeoutMs: 3000, generate(_parts, _i, options) { if (options.inCloudParams) throw new Error("fetch failed"); return response(valid); } });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    assert.equal(app.nodes.status.textContent, "Second opinion failed. The local assessment is still available.");
+    assert.equal(app.nodes["confirm-second-opinion"].disabled, false);
+  });
+
+  test("a cloud call that never answers is stopped by the deadline with its own line", async () => {
+    const app = await mount({ timeoutMs: 30, generate(_parts, _i, options) { return options.inCloudParams ? new Promise(() => {}) : response(valid); } });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    assert.equal(app.nodes.status.textContent, "Second opinion timed out. The local assessment is still available.");
+  });
+});

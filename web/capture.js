@@ -795,6 +795,11 @@ ui["confirm-second-opinion"].addEventListener("click", () => {
   resetSecondOpinion();
   const kind = route(payload, { nanoReady: prepared && readiness().available, online: navigator.onLine,
     reviewerAskedSecondOpinion: true });
+  // Offline with no on-device model there is nothing to ask: say so, instead of a vague failure after a network error.
+  if (kind === "hybridLocalFirst" && !navigator.onLine && !(prepared && readiness().available)) {
+    ui.status.textContent = "You are offline. The cloud second opinion needs a connection. The local assessment is still available.";
+    return;
+  }
   return perform("Getting second opinion…", () => runInterpretation(kind, payload,
     (result, mode) => renderSecondOpinion(reference, payload, result, mode)));
 });
