@@ -212,20 +212,6 @@
             <label class="file-control">Part number <input name="partNumber" autocomplete="off" maxlength="40"></label>
             <label class="file-control">Revision <input name="revision" autocomplete="off" maxlength="12"></label>
           </form>
-          <details id="share-preview" hidden>
-            <summary>Preview what would be shared</summary>
-            <p id="share-preview-status" role="status"></p>
-            <figure id="reviewer-evidence" hidden>
-              <figcaption>Redacted crop for reviewer evidence only</figcaption>
-              <img id="share-preview-crop" alt="Redacted label crop" hidden>
-            </figure>
-            <ol id="share-preview-tokens" start="0" class="tokens" aria-label="Redacted OCR tokens"></ol>
-            <p id="share-preview-removed" hidden></p>
-            <div id="second-opinion-confirmation" hidden>
-              <p>Only the numbered tokens above may be sent to the configured cloud model.</p>
-              <button id="confirm-second-opinion" type="button">Confirm second opinion</button>
-            </div>
-          </details>
         </div>
 
         <div class="panel rig-card">
@@ -234,7 +220,10 @@
           <p id="match-plate" class="match-plate data" hidden></p>
           <fieldset id="choices" hidden></fieldset>
           <p id="selection" role="status"></p>
-          <button id="second-opinion" type="button" hidden>Get cloud second opinion</button>
+          <div class="actions second-opinion-ask">
+            <button id="second-opinion" type="button" aria-haspopup="dialog" disabled>Ask for a second opinion</button>
+            <span id="second-opinion-reason" class="small" role="status"></span>
+          </div>
           <div id="cloud-copy-tools" class="actions" hidden>
             <button id="copy-cloud-raw" type="button">Copy raw cloud response</button>
             <button id="copy-cloud-tokens" type="button">Copy redacted token list</button>
@@ -276,6 +265,54 @@
         </section>
       </section>
     </main>
+
+    <dialog id="second-opinion-dialog" class="so-dialog" aria-labelledby="so-title">
+      <h2 id="so-title">Ask for a second opinion</h2>
+      <div id="so-step-share">
+        <h3>What would be shared</h3>
+        <div id="share-preview">
+          <p id="share-preview-status" role="status"></p>
+          <figure id="reviewer-evidence" hidden>
+            <figcaption>Redacted crop for reviewer evidence only. It is not sent.</figcaption>
+            <img id="share-preview-crop" alt="Redacted label crop" hidden>
+          </figure>
+          <ol id="share-preview-tokens" start="0" class="tokens" aria-label="Redacted OCR tokens"></ol>
+          <p id="share-preview-removed" hidden></p>
+        </div>
+        <div id="second-opinion-confirmation" hidden>
+          <p>Only the numbered text tokens above may be sent to the configured cloud model. The crop is for reviewer evidence only and is not sent. Nothing is sent until you press Send.</p>
+        </div>
+        <div class="actions">
+          <button id="confirm-second-opinion" type="button">Send for second opinion</button>
+          <button id="cancel-second-opinion" class="btn-secondary" type="button" autofocus>Cancel</button>
+        </div>
+      </div>
+      <div id="so-step-progress" hidden>
+        <p id="so-progress-text" role="status">Asking the cloud model…</p>
+        <div class="so-bar" aria-hidden="true"><span></span></div>
+        <p class="small">Each attempt waits up to 8 seconds. Your local assessment is not changed.</p>
+        <div class="actions"><button id="so-cancel-run" class="btn-secondary" type="button">Cancel</button></div>
+      </div>
+      <div id="so-step-result" hidden>
+        <h3 id="so-result-heading"></h3>
+        <p><span id="so-result-engine" class="chip" hidden></span></p>
+        <p id="so-result-message" role="status"></p>
+        <div class="two-up">
+          <div id="so-result-reference" hidden>
+            <h4>Local proposal</h4>
+            <pre id="so-result-local"></pre>
+          </div>
+          <div id="so-result-candidates" hidden>
+            <h4>Second opinion</h4>
+            <pre id="so-result-cloud"></pre>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="so-retry" type="button" hidden>Try again</button>
+          <button id="so-close" class="btn-secondary" type="button">Close</button>
+        </div>
+      </div>
+    </dialog>
 
     <footer class="rig-footer"><p>Check the evidence before you confirm.</p><a href="/proof.html">Chrome runtime proof</a></footer>
     <!-- Layer 3: film grain and an edge vignette -->

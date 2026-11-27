@@ -66,6 +66,8 @@ let sharePreviewJob;
 let sharePreviewPayload;
 let localAssessment;
 let approval;
+let lastAsk;     // what the last dialog asked about, so Try again can send the same approved payload
+let soStep = "share";
 let cloudFixture;
 let rawModelOutput;
 let manualSeeded = false;
@@ -134,10 +136,17 @@ function updateButtons() {
   ui["reset-model"].hidden = !modelBusy && !cloudRun;
   ui["reset-model"].disabled = (busy && !cloudRun) || reading;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
-  ui["second-opinion"].hidden = !localAssessment || !sharePreviewPayload;
-  ui["second-opinion"].disabled = busy || modelBusy || reading;
+  // "Ask for a second opinion" sits in the Catalog match card from the start. It is off, with the reason beside it, until a local
+  // assessment exists, and while the page is offline or busy.
+  const soReason = !localAssessment ? "Read a label first."
+    : navigator.onLine === false ? "You are offline. A second opinion needs a connection."
+      : (busy || modelBusy || reading) ? "Wait for the current step to finish." : "";
+  ui["second-opinion"].hidden = false;
+  ui["second-opinion"].disabled = soReason !== "";
+  ui["second-opinion-reason"].textContent = soReason;
   ui["second-opinion-confirmation"].hidden = !approval;
-  ui["confirm-second-opinion"].disabled = busy || modelBusy || reading;
+  ui["confirm-second-opinion"].disabled = busy || modelBusy || reading || !approval;
+  ui["so-cancel-run"].disabled = !cloudRun;
   ui["cloud-copy-tools"].hidden = !debug || !cloudFixture;
   ui["copy-cloud-raw"].disabled = busy;
   ui["copy-cloud-tokens"].disabled = busy;
@@ -232,13 +241,12 @@ function resetMatch() {
   ui.selection.textContent = "";
 }
 
-function resetSharePreview() {
+// The preview lives inside the second-opinion dialog. Clearing it also closes the dialog (a new label replaces what would be shared).
+function clearSharePreview() {
   if (shareCropUrl) URL.revokeObjectURL(shareCropUrl);
   shareCropUrl = undefined;
   sharePreviewJob = undefined;
   sharePreviewPayload = undefined;
-  ui["share-preview"].open = false;
-  ui["share-preview"].hidden = true;
   ui["share-preview-status"].textContent = "";
   ui["share-preview-crop"].hidden = true;
   ui["reviewer-evidence"].hidden = true;
@@ -248,8 +256,16 @@ function resetSharePreview() {
   ui["share-preview-removed"].textContent = "";
 }
 
-ui["share-preview"].addEventListener("toggle", async () => {
-  if (!ui["share-preview"].open || !image || !tokens.length || sharePreviewJob) return;
+function resetSharePreview() {
+  if (cloudRun) cancelCloudRun();
+  if (ui["second-opinion-dialog"].open) ui["second-opinion-dialog"].close();
+  lastAsk = undefined;
+  clearSharePreview();
+}
+
+// What would be shared: the same redacted token list and removed-token note the page has always shown, built from the same shareable
+// payload that a send would use. The token list is ready at once; the redacted crop (reviewer evidence, never sent) follows.
+async function buildSharePreview() {
   const payload = makeShareablePayload(makePrivatePayload(image, tokens));
   const entries = modelEntries(payload);
   sharePreviewPayload = entries?.length ? payload : undefined;
@@ -267,8 +283,7 @@ ui["share-preview"].addEventListener("toggle", async () => {
     ? `Removed from normalized OCR: ${removed.join(", ")}.`
     : "No tokens removed.";
   ui["share-preview-removed"].hidden = false;
-  updateButtons();
-  ui["share-preview-status"].textContent = "Preparing redacted preview…";
+  ui["share-preview-status"].textContent = sharePreviewPayload ? "Preparing redacted preview…" : "Nothing on this label can be shared.";
   try {
     const crop = await job;
     if (job !== sharePreviewJob) return;
@@ -276,12 +291,55 @@ ui["share-preview"].addEventListener("toggle", async () => {
     ui["share-preview-crop"].src = shareCropUrl;
     ui["share-preview-crop"].hidden = false;
     ui["reviewer-evidence"].hidden = false;
-    ui["share-preview-status"].textContent = "";
+    if (sharePreviewPayload) ui["share-preview-status"].textContent = "";
   } catch {
     if (job !== sharePreviewJob) return;
-    ui["share-preview-status"].textContent = "Could not create a redacted crop for this label.";
+    ui["share-preview-status"].textContent = "Could not create a redacted crop for this label. The token list can still be sent.";
   }
+}
+
+// ---- the second-opinion dialog: three steps (what would be shared, progress, result) in one native modal <dialog>
+const SO_STEPS = ["share", "progress", "result"];
+function setSoStep(step, focusId) {
+  soStep = step;
+  for (const name of SO_STEPS) ui[`so-step-${name}`].hidden = name !== step;
+  const target = focusId ?? { share: "cancel-second-opinion", progress: "so-cancel-run", result: "so-close" }[step];
+  ui[target]?.focus?.();
+}
+ui["second-opinion-dialog"].addEventListener("cancel", () => {
+  // Escape while a request is running cancels it (the dialog then closes), exactly as the Cancel button does.
+  if (soStep === "progress") cancelCloudRun();
 });
+ui["second-opinion-dialog"].addEventListener("close", () => {
+  // Closed at the first step: nothing was sent, and nothing stays approved.
+  if (soStep === "share") approval = undefined;
+  clearSharePreview();
+  updateButtons();
+});
+ui["cancel-second-opinion"].addEventListener("click", () => ui["second-opinion-dialog"].close());
+ui["so-close"].addEventListener("click", () => ui["second-opinion-dialog"].close());
+ui["so-cancel-run"].addEventListener("click", () => {
+  if (!cancelCloudRun()) return;
+  showSoResult({ heading: "Second opinion cancelled", message: "Cancelled. Your local assessment is still available.", retry: true });
+});
+ui["so-retry"].addEventListener("click", () => {
+  if (!lastAsk || busy || staleOpId !== null || lastAsk.draftVersion !== draft.draftVersion) return;
+  approval = { ...lastAsk };
+  return sendSecondOpinion();
+});
+
+function showSoResult({ heading, message, retry = false, engine, local, cloud, localShown = false }) {
+  ui["so-result-heading"].textContent = heading;
+  ui["so-result-message"].textContent = message;
+  ui["so-result-engine"].hidden = !engine;
+  ui["so-result-engine"].textContent = engine ?? "";
+  ui["so-result-reference"].hidden = !localShown;
+  ui["so-result-local"].textContent = local ?? "";
+  ui["so-result-candidates"].hidden = cloud === undefined;
+  ui["so-result-cloud"].textContent = cloud ?? "";
+  ui["so-retry"].hidden = !retry;
+  if (ui["second-opinion-dialog"].open) setSoStep("result", retry ? "so-retry" : "so-close");
+}
 
 // One strip per OCR word, positioned from its bounding box. The picture and the boxes share the
 // prepared image's pixel size, so percentages line up at any display size.
@@ -453,7 +511,6 @@ async function loadLabel(getBlob) {
   ui.status.textContent = tokens.length
     ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
     : "OCR found no tokens. Try a clearer crop.";
-  ui["share-preview"].hidden = !tokens.length;
   if (readiness().manual) showManualEntry("unavailable");
   // Words were read but no part number came out of them: say so plainly, and show no guess (the field stays empty).
   if (tokens.length && readiness().manual && !manualValues().partNumber.trim()) {
@@ -683,7 +740,7 @@ ui.prepare.addEventListener("click", () => {
   if (staleOpId !== null) return;
   return perform("Preparing model…", prepareModel);
 });
-ui["reset-model"].addEventListener("click", () => {
+function cancelCloudRun() {
   if (cloudRun) {
     // A cloud request (or its retry pause) is in flight. Cancel the client request and any retry, drop its result (the operation id
     // moves on, so the read that is still unwinding cannot render or touch the manual fields), and reset the route. This does not
@@ -697,8 +754,12 @@ ui["reset-model"].addEventListener("click", () => {
     registry.reset(kind);
     ui.status.textContent = "Second-opinion model reset. Confirm again to retry.";
     updateButtons();
-    return;
+    return true;
   }
+  return false;
+}
+ui["reset-model"].addEventListener("click", () => {
+  if (cancelCloudRun()) return;
   if (staleOpId === null) return;
   return perform("Resetting model session…", async () => {
     startInterpretation(draft);
@@ -838,6 +899,7 @@ function renderSecondOpinion(reference, payload, result, mode) {
     // closed (every other second-opinion failure does the same). The draft is still saved. The save and sync path is unaffected.
     try { localStorage.setItem(draftStorageKey, JSON.stringify(reference.values)); } catch { /* storage blocked: the assessment is still on screen */ }
     ui.status.textContent = "Second opinion could not verify this device. Your local assessment is still available.";
+    showSoResult({ heading: "Second opinion unavailable", message: ui.status.textContent, retry: true });
     return;
   }
   if (result.state !== "proposed") {
@@ -846,18 +908,34 @@ function renderSecondOpinion(reference, payload, result, mode) {
         ? "Second opinion timed out after an unusable answer. The local assessment is still available."
         : "Second opinion timed out. The local assessment is still available.")
       : "Second opinion failed. The local assessment is still available.";
+    showSoResult({
+      heading: result.state === "timeout" ? "The second opinion did not arrive in time" : "The second opinion could not be read",
+      message: `${ui.status.textContent} Press Try again, or close this window.`,
+      retry: true,
+    });
     return;
   }
   const values = Object.fromEntries(fieldNames.map(name => [name, result.proposal[name].value]));
   const second = { values, match: matchCatalog(values) };
   const disagrees = catalogDisagrees(reference.match, second.match);
-  ui["second-opinion-heading"].textContent = disagrees ? "Engine disagreement: needs review" : "Second opinion";
+  const heading = disagrees ? "Engine disagreement: needs review" : "Second opinion";
+  ui["second-opinion-heading"].textContent = heading;
   ui["second-opinion-engine"].textContent = engineLabel(result.source, mode);
   ui["second-opinion-local"].textContent = assessmentText(reference);
   ui["second-opinion-reference"].hidden = !disagrees;
   ui["second-opinion-cloud"].textContent = assessmentText(second);
   ui["second-opinion-result"].hidden = false;
   ui.status.textContent = disagrees ? "Review both proposals." : "Second opinion received.";
+  // The same result, in the dialog while it is open (and in the Catalog match card above once it closes).
+  showSoResult({
+    heading,
+    engine: engineLabel(result.source, mode),
+    message: disagrees
+      ? "The cloud model read this label differently from the local assessment. Review both before you save."
+      : "The cloud model agrees with the local assessment.",
+    local: assessmentText(reference), localShown: disagrees,
+    cloud: assessmentText(second),
+  });
 }
 
 ui.interpret.addEventListener("click", () => {
@@ -875,28 +953,42 @@ ui.interpret.addEventListener("click", () => {
   });
 });
 
-ui["second-opinion"].addEventListener("click", () => {
-  if (busy || staleOpId !== null || !sharePreviewPayload || !localAssessment) return;
-  approval = { payload: sharePreviewPayload, draftVersion: draft.draftVersion, reference: localAssessment };
-  ui["share-preview"].open = true;
+// Opens the dialog at its first step. Nothing is sent by opening it: the token list below is only what a send would contain.
+ui["second-opinion"].addEventListener("click", async () => {
+  if (busy || reading || staleOpId !== null || !localAssessment || !image || !tokens.length) return;
+  resetSecondOpinion();
+  // Already open (the first step, after the draft changed underneath it): the same press asks again for this draft.
+  if (!ui["second-opinion-dialog"].open) ui["second-opinion-dialog"].showModal();
+  setSoStep("share");
+  const preview = buildSharePreview(); // the token list is built at once; the crop follows
+  if (sharePreviewPayload) {
+    approval = { payload: sharePreviewPayload, draftVersion: draft.draftVersion, reference: localAssessment };
+    lastAsk = approval;
+  }
   updateButtons();
+  await preview;
 });
 
-ui["confirm-second-opinion"].addEventListener("click", () => {
-  if (busy || staleOpId !== null || !approval || !ui["share-preview"].open ||
-      approval.draftVersion !== draft.draftVersion || approval.payload !== sharePreviewPayload) return;
+// The explicit "Send for second opinion": the only place a cloud call starts. It needs an approval made by opening the dialog for this
+// very draft, and it clears that approval first, so a second press cannot send twice.
+function sendSecondOpinion() {
+  if (busy || staleOpId !== null || !approval || !ui["second-opinion-dialog"].open || approval.draftVersion !== draft.draftVersion) return;
   const { payload, reference } = approval;
+  lastAsk = { payload, reference, draftVersion: approval.draftVersion };
   resetSecondOpinion();
   const kind = route(payload, { nanoReady: prepared && readiness().available, online: navigator.onLine,
     reviewerAskedSecondOpinion: true });
   // Offline with no on-device model there is nothing to ask: say so, instead of a vague failure after a network error.
   if (kind === "hybridLocalFirst" && !navigator.onLine && !(prepared && readiness().available)) {
     ui.status.textContent = "You are offline. The cloud second opinion needs a connection. The local assessment is still available.";
+    showSoResult({ heading: "You are offline", message: "A second opinion needs a connection. Your local assessment is still available.", retry: true });
     return;
   }
+  setSoStep("progress");
   return perform("Getting second opinion…", () => runInterpretation(kind, payload,
     (result, mode) => renderSecondOpinion(reference, payload, result, mode)));
-});
+}
+ui["confirm-second-opinion"].addEventListener("click", sendSecondOpinion);
 
 async function copyCloudFixture(field) {
   if (!debug || busy || !cloudFixture) return;

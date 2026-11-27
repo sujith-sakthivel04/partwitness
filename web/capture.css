@@ -190,8 +190,22 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border: 2px solid var(
 .reading-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: reading-pulse 1s ease-in-out infinite; }
 @keyframes reading-pulse { 50% { opacity: 0.25; } }
 
+/* the second-opinion dialog: a native modal, so focus stays inside it, Escape closes it and focus returns to the button that opened it */
+.second-opinion-ask { align-items: center; gap: 0.75rem; }
+.so-dialog { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; margin: auto; padding: 1.25rem; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 12px; background: #0f0f12; color: #fff; box-shadow: 0 24px 64px rgb(0 0 0 / 0.6); }
+.so-dialog::backdrop { background: rgb(0 0 0 / 0.65); }
+.so-dialog h2 { margin: 0 0 0.75rem; font: 600 1.125rem/1.3 var(--font-display); }
+.so-dialog h3 { margin: 0.75rem 0 0.5rem; font: 600 0.875rem/1.3 var(--font-sans); }
+.so-dialog .tokens { max-height: 12rem; overflow: auto; }
+.so-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.so-bar { height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.12); overflow: hidden; margin: 0.75rem 0; }
+.so-bar span { display: block; height: 100%; background: var(--color-safety); transform-origin: left; animation: so-progress 8s linear forwards; }
+@keyframes so-progress { from { transform: scaleX(0.04); } to { transform: scaleX(1); } }
+@media (max-width: 719px) { .so-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); padding: 1rem; } .so-dialog .actions button { flex: 1 1 auto; } }
+
 @media (prefers-reduced-motion: reduce) {
   .reading-dot { animation: none; }
+  .so-bar span { animation: none; transform: scaleX(1); opacity: 0.5; }
   .dropzone, .tokens li, .image-stage img, fieldset#choices label, :where(.capture-page) button { transition: none; }
 }
 

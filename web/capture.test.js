@@ -57,6 +57,8 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     addEventListener(name, handler) { this.handlers[name] = handler; },
     setAttribute(name, value) { this.attrs[name] = String(value); }, getAttribute(name) { return this.attrs[name] ?? null; },
     replaceChildren(...children) { this.children = children; }, removeAttribute() {}, append() {},
+    // <dialog>: showModal opens it, close() ends it and fires the close event, like the real element
+    showModal() { this.open = true; }, close() { if (!this.open) return; this.open = false; this.handlers.close?.(); }, focus() {},
   });
   const nodes = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, node(id)]));
   nodes["manual-form"].elements = { namedItem: name => inputs[name] };
@@ -132,10 +134,8 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     inputs[name].value = value;
     nodes["manual-form"].handlers.input({ target: inputs[name] });
   };
-  const preview = () => {
-    nodes["share-preview"].open = true;
-    return nodes["share-preview"].handlers.toggle();
-  };
+  // Opening the dialog (the Ask for a second opinion button) builds the preview; nothing is sent by it.
+  const preview = () => nodes["second-opinion"].handlers.click();
   const setRealInspect = value => { useReal = value; };
   return { windowHandlers, canvases, nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
 }
@@ -219,8 +219,14 @@ test("actual second-opinion handler cannot generate before explicit confirmation
     return response(valid);
   } });
   await openOpinion(app);
+  assert.equal(app.nodes["second-opinion-dialog"].open, true, "the button opened the dialog at its first step");
+  assert.equal(app.nodes["so-step-share"].hidden, false);
+  assert.equal(app.nodes["second-opinion-confirmation"].hidden, false);
+  assert.equal(calls.length, 1, "opening the dialog and its preview sent nothing");
+  await app.click("cancel-second-opinion");
+  assert.equal(app.nodes["second-opinion-dialog"].open, false);
   await app.click("confirm-second-opinion");
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 1, "a cancelled dialog leaves nothing approved");
   await app.click("second-opinion");
   assert.equal(app.nodes["second-opinion-confirmation"].hidden, false);
   assert.equal(calls.length, 1);
@@ -1525,7 +1531,8 @@ describe("the cloud second opinion when it cannot be asked", () => {
     await app.click("second-opinion");
     await app.click("confirm-second-opinion");
     assert.equal(app.nodes.status.textContent, "Second opinion failed. The local assessment is still available.");
-    assert.equal(app.nodes["confirm-second-opinion"].disabled, false);
+    assert.equal(app.nodes["so-retry"].hidden, false, "Try again is offered in the dialog");
+    assert.equal(app.nodes["so-step-result"].hidden, false);
   });
 
   test("a cloud call that never answers is stopped by the deadline with its own line", async () => {
@@ -2008,5 +2015,137 @@ describe("the item picker during refreshes", () => {
     await flush();
     assert.equal(app.nodes["item-picker"].children, before, "same option objects: nothing was replaced");
     assert.equal(app.nodes["item-picker"].value, "item-1", "the choice survives the refreshes");
+  });
+});
+
+describe("the second-opinion dialog", () => {
+  const dialogHtml = html.slice(html.indexOf('<dialog id="second-opinion-dialog"'), html.indexOf("</dialog>"));
+
+  test("the button is always in the Catalog match card: off with a short reason until there is an assessment, then on", async () => {
+    const app = await mount();
+    assert.equal(app.nodes["second-opinion"].hidden, false);
+    assert.equal(app.nodes["second-opinion"].disabled, true);
+    assert.equal(app.nodes["second-opinion-reason"].textContent, "Read a label first.");
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    assert.equal(app.nodes["second-opinion"].disabled, false);
+    assert.equal(app.nodes["second-opinion-reason"].textContent, "");
+  });
+
+  test("offline the button is off and says why", async () => {
+    const app = await mount({ online: false });
+    await openOpinionWith(app);
+    assert.equal(app.nodes["second-opinion"].disabled, true);
+    assert.match(app.nodes["second-opinion-reason"].textContent, /offline/i);
+  });
+
+  async function openOpinionWith(app) {
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+  }
+
+  test("three steps: what would be shared, progress while it runs, then the result in the dialog and in the Catalog match card", async () => {
+    let release;
+    const app = await mount({ timeoutMs: 2000, generate(_parts, _i, options) {
+      if (!options.inCloudParams) return response(valid);
+      return new Promise(resolve => { release = resolve; });
+    } });
+    const fromCloud = text => ({ response: { text: () => text, inferenceSource: "in_cloud" } });
+    await openOpinionWith(app);
+    await app.click("second-opinion");
+    assert.equal(app.nodes["second-opinion-dialog"].open, true);
+    assert.equal(app.nodes["so-step-share"].hidden, false);
+    assert.equal(app.nodes["so-step-progress"].hidden, true);
+    assert.ok(app.nodes["share-preview-tokens"].children.length > 0, "the redacted token list is in the dialog");
+    assert.equal(app.nodes["share-preview-removed"].hidden, false);
+    const sending = app.click("confirm-second-opinion");
+    await flush();
+    assert.equal(app.nodes["so-step-share"].hidden, true);
+    assert.equal(app.nodes["so-step-progress"].hidden, false, "progress while the request runs");
+    release(fromCloud(opinion));
+    await sending;
+    assert.equal(app.nodes["so-step-result"].hidden, false);
+    assert.equal(app.nodes["so-step-progress"].hidden, true);
+    assert.equal(app.nodes["so-result-engine"].textContent, app.nodes["second-opinion-engine"].textContent);
+    assert.match(app.nodes["so-result-engine"].textContent, /^Read in cloud \(redacted\)/);
+    assert.equal(app.nodes["so-result-heading"].textContent, app.nodes["second-opinion-heading"].textContent);
+    assert.equal(app.nodes["so-result-cloud"].textContent, app.nodes["second-opinion-cloud"].textContent, "the same result in both places");
+    assert.equal(app.nodes["second-opinion-result"].hidden, false, "and it stays in the Catalog match card after the dialog closes");
+    assert.equal(app.nodes["so-retry"].hidden, true);
+    await app.click("so-close");
+    assert.equal(app.nodes["second-opinion-dialog"].open, false);
+    assert.equal(app.nodes["second-opinion-result"].hidden, false);
+  });
+
+  test("a failure is calm, keeps the local assessment, and Try again sends the same approved payload once more", async () => {
+    let calls = 0;
+    const app = await mount({ timeoutMs: 2000, generate(_parts, _i, options) {
+      if (!options.inCloudParams) return response(valid);
+      calls += 1;
+      if (calls === 1) throw new Error("fetch failed");
+      return { response: { text: () => opinion, inferenceSource: "in_cloud" } };
+    } });
+    await openOpinionWith(app);
+    const local = app.nodes.match.textContent;
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion");
+    assert.equal(app.nodes["so-step-result"].hidden, false);
+    assert.match(app.nodes["so-result-message"].textContent, /Second opinion failed\. The local assessment is still available\. Press Try again/);
+    assert.equal(app.nodes["so-retry"].hidden, false);
+    assert.equal(app.nodes.match.textContent, local, "the local assessment is untouched");
+    await app.click("so-retry");
+    assert.equal(calls, 2);
+    assert.equal(app.nodes["so-retry"].hidden, true, "the retry worked");
+    assert.equal(app.nodes["so-result-engine"].hidden, false);
+  });
+
+  test("Cancel while it runs (and Escape, the dialog's cancel event) stops the request and offers Try again", async () => {
+    for (const how of ["button", "escape"]) {
+      const app = await mount({ timeoutMs: 60000, generate: (_p, _i, options) => (options.inCloudParams ? new Promise(() => {}) : response(valid)) });
+      await openOpinionWith(app);
+      await app.click("second-opinion");
+      app.click("confirm-second-opinion");
+      await flush();
+      assert.equal(app.nodes["so-step-progress"].hidden, false, how);
+      assert.equal(app.nodes["so-cancel-run"].disabled, false, how);
+      if (how === "button") {
+        await app.click("so-cancel-run");
+        assert.equal(app.nodes["so-step-result"].hidden, false);
+        assert.equal(app.nodes["so-retry"].hidden, false);
+        assert.match(app.nodes["so-result-message"].textContent, /Your local assessment is still available/);
+      } else {
+        app.nodes["second-opinion-dialog"].handlers.cancel();
+        await sleep(60);
+        assert.equal(app.nodes["second-opinion"].disabled, false, "nothing is left running");
+      }
+    }
+  });
+
+  test("a new label closes the dialog and clears what would be shared", async () => {
+    const app = await mount();
+    await openOpinionWith(app);
+    await app.click("second-opinion");
+    assert.equal(app.nodes["second-opinion-dialog"].open, true);
+    await app.load();
+    assert.equal(app.nodes["second-opinion-dialog"].open, false);
+    assert.equal(app.nodes["share-preview-tokens"].children.length, 0);
+  });
+
+  test("the markup: an accessible modal that holds the preview and the consent words; the old controls are gone", () => {
+    assert.match(dialogHtml, /<dialog id="second-opinion-dialog" class="so-dialog" aria-labelledby="so-title">/);
+    assert.match(dialogHtml, /<h2 id="so-title">/);
+    for (const id of ["share-preview-tokens", "share-preview-removed", "share-preview-crop", "confirm-second-opinion", "cancel-second-opinion", "so-retry"]) {
+      assert.ok(dialogHtml.includes(`id="${id}"`), id);
+    }
+    assert.match(dialogHtml, /numbered text tokens/);
+    assert.match(dialogHtml, /not sent/);
+    assert.match(dialogHtml, /Nothing is sent until you press Send/);
+    assert.doesNotMatch(html, /<details id="share-preview"/);
+    assert.doesNotMatch(html, /Get cloud second opinion|Preview what would be shared/);
+    assert.match(html, /<button id="second-opinion" type="button" aria-haspopup="dialog" disabled>Ask for a second opinion<\/button>/);
+    assert.ok(html.indexOf('id="second-opinion"') > html.indexOf('id="catalog-read-heading"'), "the button is in the Catalog match card");
+    assert.ok(html.indexOf('id="second-opinion"') < html.indexOf('id="confirm-heading"'), "and before the Save card");
   });
 });
