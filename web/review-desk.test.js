@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { ApproveError, approveMessage } from "./approve.js";
 import { DESK_TEXT, accessFor, bindNetwork, createReviewDesk, describeListenerError } from "./review-desk.js";
 
-const flush = () => new Promise(setImmediate);
 const ts = ms => ({ toMillis: () => ms });
 const REVIEWER = { kind: "member", role: "reviewer" };
 const view = text => ({ text, buttons: [] });

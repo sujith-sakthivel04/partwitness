@@ -348,7 +348,7 @@ describe("canonical JSON and payloadHash", () => {
   });
 
   test("a sparse array is rejected, not written as invalid JSON", () => {
-    assert.throws(() => canonicalJson([, 1]), TypeError);
+    assert.throws(() => canonicalJson([, 1]), TypeError); // eslint-disable-line no-sparse-arrays -- the sparse array is the point of this test
     assert.throws(() => canonicalJson(new Array(3)), TypeError);
   });
 

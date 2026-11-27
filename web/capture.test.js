@@ -1072,7 +1072,7 @@ describe("privacy canary", () => {
     assert.equal(plain.nodes["copy-raw"].disabled, true);
 
     const copied = [];
-    const { app } = await runWholeFlow({
+    await runWholeFlow({
       search: "?debug=1", clipboard: { writeText: async text => { copied.push(text); } },
       afterSecond: async page => {
         assert.equal(page.nodes["copy-output"].hidden, false);

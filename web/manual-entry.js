@@ -1,4 +1,4 @@
-import { PREFIX_TOKEN, onSameLine } from "./label-fields.js";
+import { onSameLine } from "./label-fields.js";
 import { matchCatalog } from "./catalog.js";
 import { plausibleManufacturer } from "./plausible-manufacturer.js";
 
