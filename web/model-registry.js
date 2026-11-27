@@ -1,7 +1,7 @@
 import { getApps, initializeApp } from "firebase/app";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
 import prompt from "../contracts/prompt-v1.json" with { type: "json" };
-import { indexSchema, interpretationPrompt, preparePromptTokens } from "./label-fields.js";
+import { indexSchema, interpretationPrompt, preparePromptTokens, selectableIndices } from "./label-fields.js";
 import { PrivatePayload, ShareablePayload } from "./privacy/payloads.js";
 import { buildShareableTokens } from "./privacy/redact.js";
 import { initializePartWitnessAppCheck, refreshAppCheckToken } from "./app-check.js";
@@ -64,11 +64,23 @@ export function isModelWrapper(value) {
   return registryWrappers.has(value);
 }
 
-export function modelEntries(payload) {
-  if (ShareablePayload.has(payload)) return preparePromptTokens(payload.tokens);
+// The privacy allowlist as an index test: a shareable payload is already filtered; a private one drops what the allowlist removes.
+function allowedFor(payload) {
+  if (ShareablePayload.has(payload)) return () => true;
   if (!PrivatePayload.has(payload)) throw new TypeError("A typed payload is required.");
   const removed = new Set(buildShareableTokens(payload.tokens).removed.map(({ index }) => index));
-  return preparePromptTokens(payload.tokens, index => !removed.has(index));
+  return index => !removed.has(index);
+}
+
+export function modelEntries(payload) {
+  const allowed = allowedFor(payload);
+  return preparePromptTokens(payload.tokens, allowed);
+}
+
+// The indices a model reply may select as field values (confident and allowed). Context labels in modelEntries are not among them.
+export function selectableModelIndices(payload) {
+  const allowed = allowedFor(payload);
+  return selectableIndices(payload.tokens, allowed);
 }
 
 export function createModelRegistry({
@@ -117,7 +129,7 @@ export function createModelRegistry({
         configuredRoute: modes[kind].toUpperCase(),
         initializeDeviceModel: progress => instance().initializeDeviceModel(progress),
         /** @param {PrivatePayload | ShareablePayload} payload */
-        generate(payload, { repair = false } = {}) {
+        generate(payload, { repair = false, signal } = {}) {
           const isPrivate = PrivatePayload.has(payload);
           if (kind !== "localOnly" && payload?.crop != null) throw new TypeError("Models cannot use reviewer crops.");
           if (!ShareablePayload.has(payload) && !(kind === "localOnly" && isPrivate)) {
@@ -130,7 +142,10 @@ export function createModelRegistry({
           const entries = modelEntries(payload);
           if (entries === null) throw new RangeError("Too many OCR tokens.");
           const text = interpretationPrompt(entries, repair);
-          return instance().generateContent([text]);
+          // An abort signal goes only to the cloud-capable routes. It cancels the client request on the cloud leg; the SDK's on-device
+          // call takes no options, so a call that has fallen back to the on-device model is not cancelled by it. The on-device-only
+          // route is called exactly as before.
+          return signal && kind !== "localOnly" ? instance().generateContent([text], { signal }) : instance().generateContent([text]);
         },
       });
       registryWrappers.add(wrapper);

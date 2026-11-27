@@ -17,9 +17,24 @@ export const indexSchema = {
   required: fieldNames,
 };
 
+// A genuine field label (P/N, REV, S/N, SERIAL with an optional : = # .). Never a value.
+const isFieldLabel = text => PREFIX_TOKEN.test(text);
+
+// The OCR indices the model may SELECT as a field value: confident (>= the threshold) and allowed. This is the original rule, unchanged.
+export function selectableIndices(tokens, allowed = () => true) {
+  return new Set(tokens.flatMap(({ confidence }, index) =>
+    confidence >= OCR_CONFIDENCE_THRESHOLD && allowed(index) ? [index] : [],
+  ));
+}
+
+// The entries shown to the model: every selectable token, plus any genuine field label that is allowed but below the confidence
+// threshold, as CONTEXT only (so the model sees the label that follows a value). Context labels keep their original index and text,
+// their confidence is not changed, and they are not in selectableIndices, so the validator rejects any reply that selects one.
+// The cap counts every entry shown.
 export function preparePromptTokens(tokens, allowed = () => true) {
+  const selectable = selectableIndices(tokens, allowed);
   const entries = tokens.flatMap(({ text, confidence }, index) =>
-    confidence >= OCR_CONFIDENCE_THRESHOLD && allowed(index) ? [{ index, text }] : [],
+    selectable.has(index) || (allowed(index) && Number.isFinite(confidence) && isFieldLabel(text)) ? [{ index, text }] : [],
   );
   return entries.length > MAX_PROMPT_TOKENS ? null : entries;
 }
