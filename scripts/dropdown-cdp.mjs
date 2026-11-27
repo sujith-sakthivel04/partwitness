@@ -53,6 +53,56 @@ try {
   await sleep(500);
   const chosen = await page.eval(`document.getElementById('review-item')?.value ?? 'none'`);
   report("review: a click with a redraw in between still chooses the item", chosen === "item-2", chosen);
+  // ---- exactly one list: the native <select> is never visible, never takes a pointer event and never opens (mouse, touch, label, keyboard)
+  const SPY = `(() => { window.__nativeHits = []; for (const s of document.querySelectorAll('select.dd-native')) for (const t of ['pointerdown','mousedown','mouseup','click','touchstart','focus']) s.addEventListener(t, e => window.__nativeHits.push(s.id + ':' + t + ':' + (e.isTrusted ? 'real' : 'script')), true); })()`;
+  const listsOnScreen = `[...document.querySelectorAll('.dd-menu')].filter(m => getComputedStyle(m).visibility === 'visible' && getComputedStyle(m).opacity !== '0').length`;
+  const nativeInert = `(id => { const s = document.getElementById(id); const cs = getComputedStyle(s); const r = s.getBoundingClientRect(); return cs.pointerEvents === 'none' && cs.opacity === '0' && r.width <= 1 && r.height <= 1 && s.tabIndex === -1 && s.getAttribute('aria-hidden') === 'true' && s.inert === true; })`;
+  const tap = async (x, y) => {
+    await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  for (const target of ["capture.html", "review.html"]) {
+    await page.goto(`${BASE}/${target}`);
+    const ids = target === "capture.html" ? ["item-picker", "more-samples"] : ["review-item"];
+    await page.waitFor(`document.querySelectorAll('#${ids[0]} option').length > 1`, 40000, "items for the native check");
+    for (const id of ids) {
+      report(`${target} #${id}: the native select is inert and invisible`, await page.eval(`(${nativeInert})('${id}')`));
+      const wrap = `document.getElementById('${id}').closest('.dd')`;
+      const close = async () => { await page.eval(`document.querySelector('#${id}').closest('.dd').querySelector('.dd-trigger').focus()`); await page.key("Escape", "Escape", 27); await sleep(200); };
+      await page.eval(SPY);
+      // real mouse on the trigger
+      await page.click(`${wrap}.querySelector('.dd-trigger')`);
+      await sleep(400);
+      report(`${target} #${id}: one list after a real click`, (await page.eval(listsOnScreen)) === 1);
+      await close();
+      // a click on the label text (where there is one)
+      const hasLabel = await page.eval(`!!document.getElementById('${id}').closest('label')`);
+      if (hasLabel) {
+        const box = await page.centre(`document.getElementById('${id}').closest('label')`);
+        await page.mouse("mouseMoved", box.x - 5, box.y); // left part of the label, over its text
+        await page.mouse("mousePressed", box.x - 5, box.y); await page.mouse("mouseReleased", box.x - 5, box.y);
+        await sleep(300);
+        report(`${target} #${id}: at most one list after a label click`, (await page.eval(listsOnScreen)) <= 1);
+        await close();
+      }
+      // touch: emulate a touch device, tap the trigger
+      await page.send("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
+      const t = await page.centre(`${wrap}.querySelector('.dd-trigger')`);
+      await tap(t.x, t.y);
+      await sleep(500);
+      report(`${target} #${id}: one list after a tap`, (await page.eval(listsOnScreen)) === 1);
+      await close();
+      await page.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+      // keyboard: focus the trigger, ArrowDown
+      await page.eval(`${wrap}.querySelector('.dd-trigger').focus()`);
+      await page.key("ArrowDown", "ArrowDown", 40);
+      await sleep(400);
+      report(`${target} #${id}: one list after the keyboard`, (await page.eval(listsOnScreen)) === 1);
+      await close();
+      const hits = await page.eval("window.__nativeHits.filter(h => h.endsWith(':real'))");
+      report(`${target} #${id}: the native select received no real pointer or focus event`, hits.length === 0, hits.join(","));
+    }
+  }
   report("no console errors", page.console.filter(line => line.startsWith("exception")).length === 0, page.console.slice(0, 3).join(" | "));
 } finally {
   await browser.close();

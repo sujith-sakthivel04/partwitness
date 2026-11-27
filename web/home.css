@@ -373,7 +373,8 @@ button.glyph:hover { background: rgb(255 77 0 / 0.16); }
 
 /* ==== animated dropdowns (kinetic-ui.js wraps every select; the select stays, hidden, as the source of truth) ===================== */
 .dd { position: relative; width: 100%; min-width: 0; }
-.dd-native { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+/* the native select only holds the value: never visible, never reachable (page rules that size selects must not win here) */
+select.dd-native { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; max-height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important; overflow: hidden; clip-path: inset(50%); opacity: 0; visibility: hidden; pointer-events: none !important; }
 .dd-trigger { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid rgb(255 255 255 / 0.16); border-radius: 10px; background: #121215; color: #fff; font: 500 0.8125rem/1.2 var(--font-mono); text-align: left; cursor: pointer; transition: border-color 180ms var(--ease-snap), background-color 180ms var(--ease-snap); }
 .dd-trigger:hover:not(:disabled) { border-color: rgb(255 255 255 / 0.3); background: #17171c; }
 .dd-trigger:focus-visible { outline: 2px solid var(--color-safety); outline-offset: 2px; border-color: var(--color-safety); }

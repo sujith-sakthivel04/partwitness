@@ -230,6 +230,7 @@ function enhanceSelect(select) {
   select.classList.add("dd-native");
   select.tabIndex = -1;
   select.setAttribute("aria-hidden", "true");
+  select.inert = true; // no focus, no pointer, no native popup: the custom list is the only control
   // The visible name comes from the select's label (its text before the control) or its aria-label.
   const label = select.closest("label");
   const named = select.getAttribute("aria-label") || (label ? [...label.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join(" ").trim() : "");
@@ -322,6 +323,8 @@ function enhanceSelect(select) {
   });
   document.addEventListener("pointerdown", event => { if (isOpen() && !wrap.contains(event.target)) close(); });
   trigger.addEventListener("blur", () => setTimeout(() => { if (isOpen() && !wrap.contains(document.activeElement)) close(); }, 0));
+  // a click on the label text (not on the control) focuses the trigger; it never opens a second list
+  label?.addEventListener("click", event => { if (!wrap.contains(event.target)) trigger.focus(); });
   // anything that focuses the hidden select (a label click, the page restoring focus after a render) lands on the trigger
   select.addEventListener("focus", () => trigger.focus());
   select.addEventListener("change", paint);
