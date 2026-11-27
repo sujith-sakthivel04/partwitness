@@ -99,16 +99,31 @@ Measured on 2026-11-25 with `node scripts/measure.mjs`: real Tesseract OCR and t
 
 | Measure (18 labels with a true value) | OCR and no-model reading | On-device model (Nano) |
 |---|---|---|
-| Manufacturer: true value present among OCR tokens | 18 of 18 | 5 of 18 |
-| Part number: true value present among OCR tokens | 17 of 18 (one `I` read as `1`) | 9 of 18 |
-| Revision: true value present among OCR tokens | 18 of 18 | 9 of 18 |
-| Matcher verdict equals the expected verdict (all 20) | 20 of 20 | 9 of 20 |
-| **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | **0** |
+| Manufacturer: true value present among OCR tokens | 18 of 18 | not measured |
+| Part number: true value present among OCR tokens | 17 of 18 (one `I` read as `1`) | not measured |
+| Revision: true value present among OCR tokens | 18 of 18 | not measured |
+| Matcher verdict equals the expected verdict (all 20) | 20 of 20 | not measured |
+| **False UNIQUE matches** (UNIQUE for a label that is not that exact catalog part) | **0** | 0 observed (every Nano run below) |
 | OCR time per read (60 reads, a fresh worker each time) | p50 533 ms, p95 4404 ms (the p95 is the labels that match nothing, which now get up to nine reads; p50 has ranged from 389 to 641 ms between runs on this machine) | n/a |
 | Tokens to verdict (normalize, read fields, match) | p50 0.004 ms, p95 0.008 ms | n/a |
-| Model time per read | n/a | p50 1037 ms, p95 3998 ms (9 reads with a proposal, after 1 warm-up read) |
+| Model time per read | n/a | not measured (see below) |
+| Valid model proposals (of 20 reads) | n/a | baseline run 8 of 20; label-context variant 12, 13 and 12 (37 of 60) |
 
-Nano runs, 2026-11-26, Chrome 158.0.0.0, Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE, the same 20 synthetic labels and OCR tokens. The numbers above are from the second run, after one discarded warm-up read. 11 of 20 reads produced no proposal: 9 "invalid-output" (the model replied but the reply failed the app's own checks) and 2 "no-usable-tokens" (the unreadable labels, where no model request is made). A first run without a warm-up got 10 of 20 verdicts, with a different set of fixtures failing, so the model's output varies from run to run. No run produced a false unique match. On these clean renders the no-model reading got 20 of 20 verdicts, so the model is not what makes the match: it proposes token indices, and the catalog matcher and a person decide. These Nano numbers were measured before the app started showing the plain OCR reading for a field the model left empty or got wrong (marked "from OCR"); they have to be re-measured with `scripts/measure-nano.html`, whose table now reconciles the same way.
+Nano runs (2026-11-26 onward), Chrome 158, Gemini Nano via Firebase AI Logic `ONLY_ON_DEVICE`, the same 20 synthetic labels and OCR tokens, one warm-up read excluded:
+
+- **Baseline run:** 8 of 20 reads gave a valid proposal; 12 gave none (10 `invalid-output`, where the model replied but the reply failed the app's own checks, and 2 `no-usable-tokens`, the unreadable labels, where no model request is made). 0 false UNIQUE matches.
+- **Label-context variant, three runs:** 12, 13 and 12 valid proposals, 37 of 60 reads. 0 false UNIQUE matches observed.
+- The model's output varies from run to run, so single runs should not be compared closely.
+- **Timing:** model latency is **not measured** for these runs. Percentiles use nearest rank, so with 8 to 13 proposed reads a "p95" is effectively the slowest read; if latency is reported, report p50 and the maximum.
+- **When these were measured:** before the manufacturer plausibility check (OCR fills or overrides the manufacturer only when its word is plausible as a maker). Model-only counts (valid proposals, false UNIQUE) are not affected by that check. Counts of correct fields after reconciliation with the plain OCR reading were **not re-measured**, so the table says "not measured" for them. Earlier Nano figures in this section came from a different run and are withdrawn; they are not repeated here.
+- **What these are:** reconciled pipeline results on synthetic labels, not pure Nano accuracy and not real-world reliability. "0 false UNIQUE observed" is what happened in these runs, not a safety guarantee.
+
+### Owner runs outside the 20 fixtures
+
+- **Capture page tally** (local emulator, owner run, 2 synthetic fixtures, 5 runs each): Clear fixture 4 of 5 Nano proposals (run 1 was a cold-start timeout, counted as a failure); Worn fixture 5 of 5 proposals, always offering Rev B and Rev 8 with nothing pre-selected; 9 of 10 in all. In 6 of those 9 the manufacturer came from OCR. Per-run timings: not measured.
+- **Offline:** one owner-performed run with Wi-Fi off, Clear fixture: validated in 1968 ms on device, manufacturer from OCR. The network state is owner-attested, not independently verified. One run is not a reliability measure.
+- **Phone photos (3):** a level and a tilted photo of `clear.png` shown on a laptop, and one unrelated real package/barcode label. The level photo and the real label timed out with no catalog match; the tilted photo validated, but with wrong fields and no match. Extraction with glare and background text is unreliable, and the app falls back to manual entry. The web build has no barcode decoding.
+- **Cloud second opinion:** verified once against the dev project with the redacted payload (token indices only). The verdict was AMBIGUOUS with Rev B and Rev 8; two `generateContent` calls returned HTTP 200 and the app's validation accepted the final one. This is one run, not a reliability measure, and App Check enforcement was not verified.
 
 The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). The model column comes from `node scripts/measure.mjs --nano-url`: open the printed address in Chrome with Gemini Nano, press Prepare model, then Run. The result is in the paragraph above.
 
@@ -136,6 +151,16 @@ These 17 images are synthetic, made by a script from two clean renders. 17 of 17
 Separately, the picture shared with the reviewer keeps pixels only inside the padded boxes of the words that are allowed to leave the device; everything else in the crop, including a serial number OCR never detected, is masked grey before the blur step. The owner judges the result by eye: `docs/screenshots/e2-shared-crop-v2.png` and `e2-serial-zoom-v2.png`.
 
 [`JUDGE-STRESS-CHECKLIST.md`](JUDGE-STRESS-CHECKLIST.md) lists the stress scenarios with what passed, its evidence, and what has not been run.
+
+## Limitations
+
+- **Cold-start timeouts:** the first Nano read after the page loads can exceed the 6 second model deadline and time out (one of five Clear runs did). A timed-out read falls back to manual entry.
+- **Photos are unreliable:** in the three phone photos tried, extraction with glare and background text failed or gave wrong fields, and the app fell back to manual entry. There is no barcode decoding on the web build. Real, worn labels and real phone photos are not measured.
+- **The manufacturer is not guessed:** reconciliation with the plain OCR reading and the manual-form prefill accept the first OCR word as a manufacturer only when it is plausible (a catalog maker, exactly or within a small edit distance, or a clear letters-only word of at least 3 letters). Otherwise the field stays empty for manual entry, so a person has to type it.
+- **Zero false UNIQUE is an observation, not a guarantee:** no run produced a false unique match, but the runs are on 20 and 17 synthetic labels. A person still confirms every observation, and a reviewer approves it.
+- **Chrome first:** the on-device model needs desktop Chrome with Gemini Nano. Firefox and real phone browsers are untested.
+- **Numbers are synthetic:** every measured number in this README is on computer-made labels, and the model's output varies from run to run.
+
 
 ## Layout
 
