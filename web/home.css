@@ -366,6 +366,9 @@ button.glyph:hover { background: rgb(255 77 0 / 0.16); }
 .dd-trigger:disabled { opacity: 0.5; cursor: not-allowed; border-style: dashed; }
 .dd-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-chevron { flex: none; width: 8px; height: 8px; margin: -3px 3px 0 0; border-right: 2px solid var(--color-muted); border-bottom: 2px solid var(--color-muted); transform: rotate(45deg); transition: transform 180ms var(--ease-snap), border-color 180ms var(--ease-snap); }
+/* the card that holds an open list sits above its sibling cards, so the list is never painted over by the next card */
+:is(.panel, .rig-card):has(.dd[data-open="true"]) { position: relative; z-index: 30; }
+.dd[data-flip="up"] .dd-menu { top: auto; bottom: calc(100% + 6px); transform-origin: bottom center; }
 .dd[data-open="true"] .dd-chevron { transform: rotate(225deg); border-color: var(--color-safety); margin-top: 3px; }
 .dd-menu { text-transform: none; letter-spacing: normal; position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 6px); max-height: 16rem; overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 12px; background: rgb(18 18 21 / 0.94); backdrop-filter: blur(12px); box-shadow: 0 18px 40px rgb(0 0 0 / 0.55); opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-6px) scale(0.98); transform-origin: top; transition: opacity 180ms var(--ease-snap), transform 180ms var(--ease-snap), visibility 180ms linear; }
 .dd[data-open="true"] .dd-menu { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0) scale(1); transition: opacity 180ms var(--ease-snap), transform 180ms var(--ease-snap), visibility 180ms linear; }

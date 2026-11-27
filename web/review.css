@@ -170,7 +170,8 @@ button.stamp { text-align: left; font-weight: 600; width: 100%; padding: 0.7rem 
 .receipt-actions .btn-secondary:hover { background: rgb(26 24 19 / 0.12); }
 .receipt-actions .btn-secondary::after { background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.6) 50%, transparent 70%); }
 
-.rv-footer { position: relative; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; max-width: 1600px; margin: 1.5rem auto 0; padding: 0.8rem 1rem 1.2rem; border-top: 1px solid rgb(255 255 255 / 0.1); font: 500 0.6875rem/1.4 var(--font-mono); color: var(--color-muted); }
+/* the footer sits one layer below the main content (z-index 10), so an open dropdown that reaches into the footer area is never covered by it */
+.rv-footer { position: relative; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; max-width: 1600px; margin: 1.5rem auto 0; padding: 0.8rem 1rem 1.2rem; border-top: 1px solid rgb(255 255 255 / 0.1); font: 500 0.6875rem/1.4 var(--font-mono); color: var(--color-muted); }
 @media (min-width: 1024px) { .rv-footer { padding-inline: 2rem; } }
 .rv-footer p { margin: 0; }
 .rv-footer a { display: inline-flex; min-height: 2.75rem; align-items: center; color: rgb(161 161 170); text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.2); text-underline-offset: 4px; }

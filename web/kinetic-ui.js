@@ -268,6 +268,11 @@ function enhanceSelect(select) {
   const isOpen = () => wrap.dataset.open === "true";
   function open() {
     if (trigger.disabled || isOpen()) return;
+    // Open upward when there is not room below and there is more above, so the list is never cut off by the window edge.
+    const box = trigger.getBoundingClientRect();
+    const need = Math.min(menu.scrollHeight || 256, 256) + 12;
+    const below = window.innerHeight - box.bottom;
+    wrap.dataset.flip = below < need && box.top > below ? "up" : "down";
     wrap.dataset.open = "true";
     trigger.setAttribute("aria-expanded", "true");
     highlight(select.selectedIndex);
