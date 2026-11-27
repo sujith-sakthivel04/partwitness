@@ -40,6 +40,18 @@ const nav = mountNav(document, ui["app-nav"], "capture", {
   onSwitchRole: role => outboxHandle?.session.join(role),
 });
 const debug = new URLSearchParams(location.search).get("debug") === "1";
+// Owner-visible diagnostics, only with ?debug=1: timings and state names so a failure can be explained. Never label text, tokens or
+// images, and never an error message (only its name and code): every value passed here is a number, a boolean or a short state name.
+const diagnostics = [];
+function trace(event, detail = {}) {
+  if (!debug) return;
+  const extra = Object.keys(detail).length ? ` ${JSON.stringify(detail)}` : "";
+  diagnostics.push(`${String(Math.round(performance.now())).padStart(7)} ms  ${event}${extra}`);
+  if (diagnostics.length > 300) diagnostics.shift();
+  ui["diagnostics-log"].textContent = diagnostics.join("\n");
+  ui.diagnostics.hidden = false;
+}
+const errorName = error => ({ name: String(error?.name ?? "Error").slice(0, 40), ...(error?.code != null && { code: String(error.code).slice(0, 40) }) });
 ui["copy-output"].hidden = !debug;
 const registry = createModelRegistry();
 let busy = false;
@@ -56,6 +68,8 @@ let availability = "checking";
 let downloadProgress;
 let model;
 let prepared = false;
+let preparing;                        // the in-flight prepare, if any (see prepareModel)
+let waitingForPrepare = false;        // an Interpret press is waiting for it: it owns the status line
 let localWarm = false;                // has the prepared on-device model given one good read yet?
 const COLD_READ_TIMEOUT_MS = 15_000;  // the first on-device read after Prepare or Reset (later reads: 6 s, the default in resilience.js)
 let tokens = [];
@@ -125,8 +139,8 @@ function updateButtons() {
   ui["reading-state"].hidden = !reading;
   ui.check.disabled = busy || reading;
   ui.availability.textContent = state.text;
-  ui.prepare.disabled = busy || reading || modelBusy || prepared || !state.canPrepare;
-  ui.interpret.disabled = busy || reading || modelBusy || !prepared || !state.available || !tokens.length;
+  ui.prepare.disabled = busy || reading || modelBusy || prepared || Boolean(preparing) || !state.canPrepare;
+  ui.interpret.disabled = busy || reading || modelBusy || (!prepared && !preparing) || !state.available || !tokens.length;
   // Why a step is off, in one line, so a dimmed button is never a mystery.
   let reason = "";
   if (ui.prepare.disabled && !prepared && !busy && !reading) reason = state.canPrepare ? "" : "Check readiness first.";
@@ -191,21 +205,23 @@ async function checkAvailability() {
 
 // `warm`: on page load, a model that is already available is prepared right away (same prepareModel as the button), so the first read
 // does not pay for starting it. If that fails the page says so and leaves "Prepare model" as the retry.
-function check({ warm = false } = {}) {
-  return perform("Checking model…", async () => {
+async function check({ warm = false } = {}) {
+  await perform("Checking model…", async () => {
     await checkAvailability();
-    if (warm && readiness().available && !prepared) {
-      ui.status.textContent = "Preparing on-device model…";
-      try {
-        await prepareModel();
-      } catch {
-        ui.status.textContent = "The on-device model could not start. Press Prepare model to try again.";
-      }
-      return;
-    }
+    trace("availability", { state: availability });
     ui.status.textContent = readiness().manual
       ? "Enter fields manually while the model is unavailable."
       : prepared ? "Model ready." : "Click Prepare model before interpreting tokens.";
+  });
+  if (warm && readiness().available && !prepared && !preparing) warmUp();
+}
+
+// On arrival an available model is prepared at once. It runs beside the page (not inside perform), so Interpret is not locked out
+// while it starts: an early Interpret press waits for this same promise.
+function warmUp() {
+  ui.status.textContent = "Preparing on-device model…";
+  prepareModel().then(() => { if (!busy && !waitingForPrepare) ui.status.textContent = "Model ready."; }, () => {
+    if (!waitingForPrepare) ui.status.textContent = "The on-device model could not start. Press Prepare model to try again.";
   });
 }
 
@@ -703,6 +719,14 @@ ui.file.addEventListener("change", () => {
 ui.check.addEventListener("click", check);
 window.addEventListener("online", networkChanged);
 window.addEventListener("offline", networkChanged);
+ui["copy-diagnostics"].addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(diagnostics.join("\n"));
+    ui["diagnostics-status"].textContent = "Copied.";
+  } catch {
+    ui["diagnostics-status"].textContent = "Clipboard unavailable. Select and copy the log.";
+  }
+});
 ui["copy-raw"].addEventListener("click", async () => {
   if (!debug || rawModelOutput === undefined) return;
   try {
@@ -712,7 +736,21 @@ ui["copy-raw"].addEventListener("click", async () => {
     ui["copy-status"].textContent = "Clipboard unavailable. Select and copy the raw output.";
   }
 });
-async function prepareModel() {
+// One prepare at a time: the automatic warm-up, the Prepare button and an Interpret press that arrives meanwhile all share the same
+// promise, so the model session is created once and nobody starts a second prepare on top of the first.
+function prepareModel() {
+  if (preparing) { trace("prepare joined"); return preparing; }
+  trace("prepare start", { availability });
+  const started = performance.now();
+  preparing = doPrepare().then(() => trace("prepare ok", { ms: Math.round(performance.now() - started) }), error => {
+    trace("prepare failed", { ms: Math.round(performance.now() - started), ...errorName(error) });
+    throw error;
+  }).finally(() => { preparing = undefined; updateButtons(); });
+  updateButtons();
+  return preparing;
+}
+
+async function doPrepare() {
   localWarm = false; // a new session is cold until its first good read
   try {
     model ??= registry.get("localOnly");
@@ -733,7 +771,7 @@ async function prepareModel() {
     throw error;
   }
   prepared = true;
-  ui.status.textContent = "Model ready.";
+  if (!waitingForPrepare) ui.status.textContent = "Model ready.";
 }
 
 ui.prepare.addEventListener("click", () => {
@@ -761,6 +799,7 @@ function cancelCloudRun() {
 ui["reset-model"].addEventListener("click", () => {
   if (cancelCloudRun()) return;
   if (staleOpId === null) return;
+  trace("reset model", { kind: staleModelKind });
   return perform("Resetting model session…", async () => {
     startInterpretation(draft);
     staleOpId = null;
@@ -826,6 +865,8 @@ async function runInterpretation(kind, payload, render) {
     updateButtons();
   }
   let result;
+  const cold = kind === "localOnly" && !localWarm;
+  trace("read start", { kind, tokens: tokens.length, cold, prepared });
   try {
     result = await interpret(active, payload, {
       ...started,
@@ -835,6 +876,7 @@ async function runInterpretation(kind, payload, render) {
       ...(kind === "localOnly" && !localWarm && { timeoutMs: COLD_READ_TIMEOUT_MS }),
     });
     if (kind === "localOnly" && result.state === "proposed") localWarm = true;
+    trace("read end", { kind, state: result.state, ms: result.ms, attempts: result.attempts, source: result.source ?? null, cold });
   } finally {
     if (mine) {
       if (cloudRun === mine) cloudRun = undefined;
@@ -863,11 +905,13 @@ async function runInterpretation(kind, payload, render) {
   if (pending && current()) {
     staleOpId = started.opId;
     staleModelKind = kind;
+    trace("model busy: a call is still running", { kind });
     // Releases the lock if it is still this call's (a reset or a newer call may have taken it); says whether it did.
     const settle = () => {
       if (staleOpId !== started.opId) return false;
       staleOpId = null;
       staleModelKind = undefined;
+      trace("model busy: released", { kind });
       updateButtons();
       return true;
     };
@@ -941,6 +985,19 @@ function renderSecondOpinion(reference, payload, result, mode) {
 ui.interpret.addEventListener("click", () => {
   if (staleOpId !== null || !image || !tokens.length) return;
   return perform("Interpreting on device…", async () => {
+    if (preparing) {
+      ui.status.textContent = "Preparing on-device model…";
+      trace("interpret waits for prepare");
+      waitingForPrepare = true;
+      try {
+        await preparing;
+      } catch {
+        // prepareModel has already shown the manual form; the route below sees the model as not ready and says so.
+      } finally {
+        waitingForPrepare = false;
+      }
+      ui.status.textContent = "Interpreting on device…";
+    }
     resetSecondOpinion();
     const payload = makePrivatePayload(image, tokens);
     const kind = route(payload, { nanoReady: prepared && readiness().available });

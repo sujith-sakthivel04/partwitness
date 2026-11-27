@@ -127,6 +127,13 @@
           <p id="model-reason" class="small"></p>
           <p id="status" role="status">Checking model…</p>
           <p id="model-busy" role="status" hidden>The on-device model is still finishing its last read. Press Try again to start fresh.</p>
+          <details id="diagnostics" hidden>
+            <summary>Diagnostics (debug only)</summary>
+            <p class="small">Timings and state names only. No label text and no images.</p>
+            <pre id="diagnostics-log"></pre>
+            <button id="copy-diagnostics" type="button">Copy diagnostics</button>
+            <span id="diagnostics-status" role="status"></span>
+          </details>
           <div class="actions">
             <span id="route" class="chip" hidden></span>
             <span id="near-match" class="chip" hidden>Near match: confirm the characters</span>

@@ -69,9 +69,11 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   const enqueued = [];
   const cached = { itemId: "item-1", revision: 7, catalogVersion: "v1", partId: null };
   const sessionCalls = [];
+  let reloads = 0;
+  let disposals = 0;
   let refresh;
   const handle = {
-    uid: () => uid, trigger() {}, syncAvailable: true, itemsError: () => itemsError,
+    uid: () => uid, trigger() {}, dispose() { disposals += 1; }, syncAvailable: true, itemsError: () => itemsError,
     session: {
       get state() { return sessionState; },
       describe: () => describeState(sessionState, "demo"),
@@ -123,7 +125,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     AbortController, clearTimeout, setTimeout: (fn, ms) => setTimeout(fn, ms === 20000 ? watchdogMs : ms === 750 ? graceMs : ms),
     fetch: async url => { fetches.push(url); return { ok: true, blob: async () => image }; },
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
-    location: { search, hash, pathname: "/capture.html" }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
+    location: { search, hash, pathname: "/capture.html", reload() { reloads += 1; } }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
     window: { addEventListener(name, handler) { windowHandlers[name] = handler; } }, LanguageModel: { availability: async () => available() },
     clearUrl: "clear", wornUrl: "worn", performance,
   });
@@ -137,7 +139,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   // Opening the dialog (the Ask for a second opinion button) builds the preview; nothing is sent by it.
   const preview = () => nodes["second-opinion"].handlers.click();
   const setRealInspect = value => { useReal = value; };
-  return { windowHandlers, canvases, nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances };
+  return { windowHandlers, canvases, nodes, inputs, fetches, setRealInspect, click, load, type, preview, operations, storage, enqueued, sessionCalls, refresh: () => refresh(), instances: () => instances, reloads: () => reloads, disposals: () => disposals };
 }
 
 test("actual capture handlers block synthetic clicks and keep each timeout lock with its owner", async () => {
@@ -2147,5 +2149,101 @@ describe("the second-opinion dialog", () => {
     assert.match(html, /<button id="second-opinion" type="button" aria-haspopup="dialog" disabled>Ask for a second opinion<\/button>/);
     assert.ok(html.indexOf('id="second-opinion"') > html.indexOf('id="catalog-read-heading"'), "the button is in the Catalog match card");
     assert.ok(html.indexOf('id="second-opinion"') < html.indexOf('id="confirm-heading"'), "and before the Save card");
+  });
+});
+
+describe("prepare, interpret and reset do not race", () => {
+  function slowPrepare() {
+    const control = { calls: 0 };
+    control.prepare = () => { control.calls += 1; return new Promise((resolve, reject) => { control.release = resolve; control.fail = reject; }); };
+    return control;
+  }
+
+  test("Interpret pressed while the automatic prepare runs waits for that same prepare, and says so", async () => {
+    const slow = slowPrepare();
+    const app = await mount({ prepare: slow.prepare });
+    assert.equal(app.nodes.status.textContent, "Preparing on-device model…");
+    await app.load();
+    assert.equal(app.nodes.interpret.disabled, false, "not locked out while the model starts");
+    assert.equal(app.nodes.prepare.disabled, true, "and Prepare cannot start a second one");
+    const interpreting = app.click("interpret");
+    await flush();
+    assert.equal(app.nodes.status.textContent, "Preparing on-device model…");
+    assert.equal(slow.calls, 1, "one prepare");
+    slow.release();
+    await interpreting;
+    await flush();
+    assert.equal(slow.calls, 1, "still one prepare, and one model session");
+    assert.equal(app.instances(), 1);
+    assert.equal(app.operations.length, 1, "the read ran after it");
+    assert.match(app.nodes.status.textContent, /^Proposal validated/);
+  });
+
+  test("the Prepare button pressed during the warm-up shares the in-flight prepare", async () => {
+    const slow = slowPrepare();
+    const app = await mount({ prepare: slow.prepare });
+    const pressed = app.click("prepare");
+    await flush();
+    assert.equal(slow.calls, 1);
+    slow.release();
+    await pressed;
+    await flush();
+    assert.equal(slow.calls, 1);
+    assert.equal(app.nodes.status.textContent, "Model ready.");
+  });
+
+  test("a prepare that fails while Interpret waits ends in the manual form, with a plain line, and a later press can try again", async () => {
+    const slow = slowPrepare();
+    const app = await mount({ prepare: slow.prepare });
+    await app.load();
+    const interpreting = app.click("interpret");
+    await flush();
+    slow.fail(new Error("no session"));
+    await interpreting;
+    await flush();
+    assert.equal(app.nodes["manual-form"].hidden, false);
+    assert.equal(app.nodes.status.textContent, "Enter fields manually while the model is unavailable.");
+    assert.equal(app.nodes.prepare.disabled, false, "Prepare model is the retry");
+  });
+
+  test("Reset during the warm-up does nothing (there is no busy lock yet) and starts no second prepare", async () => {
+    const slow = slowPrepare();
+    const app = await mount({ prepare: slow.prepare });
+    await app.click("reset-model");
+    await flush();
+    assert.equal(slow.calls, 1);
+    slow.release();
+    await flush();
+    assert.equal(app.nodes.status.textContent, "Model ready.");
+  });
+
+  test("debug diagnostics: timings and state names only, never label text; absent without debug", async () => {
+    const app = await mount({ search: "?debug=1" });
+    await app.load();
+    await app.click("interpret");
+    await flush();
+    const log = app.nodes["diagnostics-log"].textContent;
+    assert.equal(app.nodes.diagnostics.hidden, false);
+    for (const event of ["availability", "prepare start", "prepare ok", "read start", "read end"]) assert.ok(log.includes(event), event);
+    assert.match(log, /"cold":true/);
+    assert.match(log, /"state":"proposed"/);
+    assert.doesNotMatch(log, /ACME|PSU|0X4F|SYN4471920|P\/N|REV/, "no label text");
+    const quiet = await mount();
+    await quiet.load();
+    await quiet.click("interpret");
+    assert.equal(quiet.nodes["diagnostics-log"].textContent, "");
+    assert.equal(quiet.nodes.diagnostics.hidden, true);
+  });
+});
+
+describe("leaving the page and coming back from the back/forward cache", () => {
+  test("pagehide stops the page's runtime once; a page restored from the cache starts again from scratch", async () => {
+    const app = await mount();
+    app.windowHandlers.pagehide();
+    assert.equal(app.disposals(), 1);
+    app.windowHandlers.pageshow({ persisted: false });
+    assert.equal(app.reloads(), 0, "a normal load is not reloaded");
+    app.windowHandlers.pageshow({ persisted: true });
+    assert.equal(app.reloads(), 1, "a restored (stopped) page reloads itself");
   });
 });
