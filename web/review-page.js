@@ -98,6 +98,7 @@ startOutbox({ onChange: syncSession }).then(started => {
     approveMessage,
     onChange: render,
     preferred: parseReviewLink(location.search),
+    autoSelect: true,
   });
   bindNetwork(window, desk);
   desk.setOnline(navigator.onLine);

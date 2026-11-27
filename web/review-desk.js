@@ -49,6 +49,7 @@ export function createReviewDesk({
   isOnline = () => globalThis.navigator?.onLine !== false,
   onChange = () => {},
   preferred = null,     // { itemId, opId } from the "Open in Review" link; ignored when the item is not in the list
+  autoSelect = false,   // with no usable link: choose the first item that has observations (the review page turns this on)
 }) {
   let session = { state: { kind: "loading" }, view: { text: DESK_TEXT.loading, buttons: [] } };
   let access = "loading";
@@ -73,6 +74,7 @@ export function createReviewDesk({
   let itemGen = 0;             // same, for the selected item's listeners
   let lastJson = "";
   let autoPicked = false;
+  let stopProbe = null;        // the listener that is looking for the first item with observations
 
   const liveItem = () => items.find(entry => entry.itemId === selectedId) ?? null;
 
@@ -114,6 +116,8 @@ export function createReviewDesk({
 
   function stopAll() {
     itemsGen++;
+    if (stopProbe) stopProbe();
+    stopProbe = null;
     if (stopItems) stopItems();
     stopItems = null;
     stopSelected();
@@ -158,12 +162,34 @@ export function createReviewDesk({
     changed();
   }
 
-  // Once, when the item list first arrives: the item named by the "Open in Review" link, if it is in the list and visible to this reviewer.
-  // Missing or not visible: nothing is chosen and the normal picker is used.
+  // Once, when the item list first arrives: the item named by the "Open in Review" link, if it is in the list and visible to this reviewer;
+  // otherwise (when asked to) the first item that has any observation, looked at one after another so a quiet item never hides a busy one.
+  // Nothing found, or no listener answers: the empty placeholder and the normal picker, as before.
   function autoPick() {
-    if (autoPicked || selectedId || !items.length || !preferred?.itemId) return;
+    if (autoPicked || selectedId || !items.length || !(preferred?.itemId || autoSelect)) return;
     autoPicked = true;
-    if (items.some(entry => entry.itemId === preferred.itemId)) select(preferred.itemId);
+    if (preferred?.itemId && items.some(entry => entry.itemId === preferred.itemId)) { select(preferred.itemId); return; }
+    if (!autoSelect) return;
+    const gen = itemsGen;
+    const ids = items.map(entry => entry.itemId);
+    let index = 0;
+    const probe = () => {
+      if (gen !== itemsGen || selectedId || index >= ids.length) return;
+      const id = ids[index++];
+      let stop = null;
+      let ended = false;
+      const finish = found => {
+        if (ended) return;
+        ended = true;
+        if (stop) stop(); else queueMicrotask(() => stop?.());
+        if (stopProbe === stop) stopProbe = null;
+        if (gen !== itemsGen || selectedId) return;
+        if (found) select(id); else probe();
+      };
+      stop = watchObservations(id, list => finish(Array.isArray(list) && list.length > 0), () => finish(false));
+      stopProbe = stop;
+    };
+    probe();
   }
 
   function rowsNow() {

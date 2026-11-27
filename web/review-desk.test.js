@@ -16,7 +16,7 @@ const obs = (opId, over = {}) => ({
   manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B", engine: "manual", matchResult: "AMBIGUOUS", ...over,
 });
 
-function harness({ uid = "rev", online = true, preferred = null } = {}) {
+function harness({ uid = "rev", online = true, preferred = null, autoSelect = false } = {}) {
   const h = { items: [], obs: [], dec: [], parts: [], approveCalls: [], crops: [], states: [], uid, approveResult: null, cropResult: null };
   const watcher = (list, extra) => (...args) => {
     const onError = args.pop();
@@ -40,7 +40,7 @@ function harness({ uid = "rev", online = true, preferred = null } = {}) {
     },
     approveMessage,
     isOnline: () => online,
-    preferred,
+    preferred, autoSelect,
     onChange: state => h.states.push(state),
   });
   h.as = (state, text = "x") => h.desk.sessionChanged(state, view(text));
@@ -534,5 +534,76 @@ describe("the Open in Review link", () => {
     h.as({ kind: "member", role: "technician" });
     assert.equal(h.items.length, 0);
     assert.equal(h.desk.state.selectedId, null);
+  });
+});
+
+describe("the first item with observations is chosen on load", () => {
+  const items = [1, 2, 3, 4].map(n => ({ itemId: `item-${n}`, revision: 7, catalogVersion: "v1" }));
+  const answer = (h, itemId, list) => h.obs.filter(w => w.itemId === itemId && !w.stopped).at(-1)?.onData(list);
+
+  test("items are looked at in order: empty ones are skipped, the first with an observation is selected and its desk loads", () => {
+    const h = harness({ autoSelect: true });
+    h.start(items);
+    assert.equal(h.desk.state.selectedId, null, "still looking");
+    assert.deepEqual(h.obs.map(w => w.itemId), ["item-1"], "one probe at a time");
+    answer(h, "item-1", []);
+    assert.deepEqual(h.obs.map(w => w.itemId), ["item-1", "item-2"]);
+    assert.equal(h.obs[0].stopped, true, "an empty item's probe is closed");
+    answer(h, "item-2", [obs("op-7")]);
+    assert.equal(h.desk.state.selectedId, "item-2");
+    assert.equal(h.active(h.obs).filter(w => w.itemId === "item-2").length, 1, "the selected item's own listener runs");
+    assert.equal(h.active(h.obs).some(w => w.itemId === "item-1" || w.itemId === "item-3"), false, "no probe is left running");
+    answer(h, "item-2", [obs("op-7")]); // the selected item's own listener delivers
+    h.dec.at(-1).onData([]);
+    h.parts.at(-1)?.onData(parts);
+    assert.equal(h.desk.state.rows.length, 1);
+  });
+
+  test("no item has observations, or a probe fails: the empty placeholder stays and the picker works", () => {
+    const h = harness({ autoSelect: true });
+    h.start(items.slice(0, 2));
+    answer(h, "item-1", []);
+    h.obs.at(-1).onError(new Error("denied"));
+    assert.equal(h.desk.state.selectedId, null);
+    assert.equal(h.desk.state.message, DESK_TEXT.chooseItem);
+    assert.equal(h.active(h.obs).length, 0);
+    h.desk.selectItem("item-2");
+    assert.equal(h.desk.state.selectedId, "item-2");
+  });
+
+  test("a link wins over the probe; with a missing link item the probe still runs", () => {
+    const a = harness({ autoSelect: true, preferred: { itemId: "item-3", opId: "x" } });
+    a.start(items);
+    assert.equal(a.desk.state.selectedId, "item-3");
+    assert.deepEqual(a.obs.map(w => w.itemId), ["item-3"], "no probing when the link is usable");
+    const b = harness({ autoSelect: true, preferred: { itemId: "item-99", opId: "x" } });
+    b.start(items);
+    assert.deepEqual(b.obs.map(w => w.itemId), ["item-1"]);
+  });
+
+  test("the reviewer choosing an item while it looks wins, and a late answer changes nothing; leaving the desk closes the probe", () => {
+    const h = harness({ autoSelect: true });
+    h.start(items);
+    h.desk.selectItem("item-4");
+    const probe = h.obs.find(w => w.itemId === "item-1");
+    probe.onData([obs("op-1")]);
+    assert.equal(h.desk.state.selectedId, "item-4");
+    const g = harness({ autoSelect: true });
+    g.start(items);
+    g.as({ kind: "member", role: "technician" });
+    assert.equal(g.active(g.obs).length, 0, "no listener survives losing the reviewer role");
+  });
+
+  test("a re-delivered item list does not start the search again, and off by default", () => {
+    const h = harness({ autoSelect: true });
+    h.start(items);
+    answer(h, "item-1", [obs("op-1")]);
+    const count = h.obs.length;
+    h.items.at(-1).onData(items);
+    assert.equal(h.obs.length, count);
+    const quiet = harness();
+    quiet.start(items);
+    assert.equal(quiet.obs.length, 0);
+    assert.equal(quiet.desk.state.selectedId, null);
   });
 });
