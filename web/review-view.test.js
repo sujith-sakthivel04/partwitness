@@ -633,3 +633,45 @@ describe("hostile data in the table and the drawer under the Scanline theme", ()
     assert.match(cell, /^A⟨U\+202E⟩B$/);
   });
 });
+
+describe("the Open in Review link in the view", () => {
+  // Newest first: op-new (revision B) is the row the panel shows by default; op-old (revision 8) is the one the link names.
+  const two = () => desk({ observations: [obs("op-new", { receivedAt: ts(2000) }), obs("op-old", { receivedAt: ts(1000), revision: "8" })] });
+  // The text the reviewer can see in the evidence panel: empty while it is closed, and only the open observation's card (the others are hidden).
+  const seen = node => (node.hidden ? "" : [node._text, ...node.children.map(seen)].filter(Boolean).join(" "));
+  const panel = root => {
+    const layer = root.find(node => /^drawer-layer/.test(node.className))[0];
+    return !layer || layer.hidden ? "" : seen(layer);
+  };
+
+  test("the linked observation is the one shown, opened once: the reviewer can then choose another and the link does not pull back", () => {
+    const { d } = two();
+    const root = new FakeEl("div");
+    const handlers = {};
+    renderDesk(fakeDoc, root, d.state, handlers, urls());
+    assert.equal(panel(root), "", "without a link nothing is open");
+
+    const linked = { ...d.state, focusOpId: "op-old" };
+    const linkedRoot = new FakeEl("div");
+    renderDesk(fakeDoc, linkedRoot, linked, handlers, urls());
+    assert.match(panel(linkedRoot), /Revision 8/, "the linked (older) observation is the one open");
+    assert.doesNotMatch(panel(linkedRoot), /Revision B Captured/, "and the newest is not");
+
+    // the reviewer closes it, then the same state is drawn again: it is not forced open a second time
+    const drawer = linkedRoot.find(node => node.attributes.role === "dialog")[0];
+    const before = panel(linkedRoot);
+    assert.ok(before);
+    drawer.listeners.keydown({ key: "Escape", preventDefault() {} });
+    renderDesk(fakeDoc, linkedRoot, linked, handlers, urls());
+    assert.equal(panel(linkedRoot), "", "closing it sticks: the same link does not reopen it");
+  });
+
+  test("a link to an observation that is not in the list changes nothing", () => {
+    const { d } = two();
+    const plain = new FakeEl("div");
+    const stray = new FakeEl("div");
+    renderDesk(fakeDoc, plain, d.state, {}, urls());
+    renderDesk(fakeDoc, stray, { ...d.state, focusOpId: "op-404" }, {}, urls());
+    assert.equal(panel(stray), panel(plain));
+  });
+});

@@ -19,6 +19,7 @@ import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { createAutoJoin } from "./auto-join.js";
 import { itemLabel } from "./item-label.js";
+import { reviewLink } from "./review-link.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
@@ -1143,6 +1144,8 @@ ui["confirm-observation"].addEventListener("click", async () => {
     }
     await outboxHandle.outbox.enqueue({ ...row, cropBytes });
     confirmedVersion = version;
+    // "Open in Review" now goes straight to what was just saved.
+    ui["open-review"].setAttribute("href", reviewLink(itemId, row.opId));
     setConfirmStatus(cropNote ? `${cropNote} The observation is saved on this device.` : "Saved on this device.");
     outboxHandle.trigger();
   } catch (error) {

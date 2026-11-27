@@ -272,6 +272,14 @@ export function renderDesk(doc, root, state, handlers, urls) {
   let bench = null;
   const ids = new Set(state.rows.map(row => row.opId));
   if (view.openOpId && !ids.has(view.openOpId)) view.openOpId = null; // the row went away
+  // A link from capture names the observation just saved: open it once, when its row first exists.
+  if (state.focusOpId && !view.deepLinkDone && ids.has(state.focusOpId)) {
+    view.deepLinkDone = true;
+    view.openOpId = state.focusOpId;
+    view.cursor = state.focusOpId;
+    view.fresh = true;
+    view.focus = { kind: "drawer-first" };
+  }
   if (state.showRows) {
     const cards = new Map(state.rows.map(row => [row.opId, card(doc, { ...row, currentUid: state.uid }, state, handlers, urls)]));
     const open = opId => { view.openOpId = opId; view.cursor = opId; view.fresh = true; view.focus = { kind: "drawer-first" }; redraw(); };

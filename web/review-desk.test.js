@@ -16,7 +16,7 @@ const obs = (opId, over = {}) => ({
   manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "B", engine: "manual", matchResult: "AMBIGUOUS", ...over,
 });
 
-function harness({ uid = "rev", online = true } = {}) {
+function harness({ uid = "rev", online = true, preferred = null } = {}) {
   const h = { items: [], obs: [], dec: [], parts: [], approveCalls: [], crops: [], states: [], uid, approveResult: null, cropResult: null };
   const watcher = (list, extra) => (...args) => {
     const onError = args.pop();
@@ -40,6 +40,7 @@ function harness({ uid = "rev", online = true } = {}) {
     },
     approveMessage,
     isOnline: () => online,
+    preferred,
     onChange: state => h.states.push(state),
   });
   h.as = (state, text = "x") => h.desk.sessionChanged(state, view(text));
@@ -489,5 +490,49 @@ describe("network", () => {
     assert.equal(h.approveCalls.length, 1);
     assert.equal(row.canAct, true);
     assert.equal(h.desk.state.showRows, true, "the observations stay on screen");
+  });
+});
+
+describe("the Open in Review link", () => {
+  const items = [{ itemId: "item-1", revision: 7, catalogVersion: "v1" }, { itemId: "item-3", revision: 7, catalogVersion: "v1" }];
+
+  test("the linked item is selected when the list first arrives, and its observation is named in the state", () => {
+    const h = harness({ preferred: { itemId: "item-3", opId: "op-9" } });
+    h.start(items);
+    assert.equal(h.desk.state.selectedId, "item-3");
+    assert.equal(h.desk.state.focusOpId, "op-9");
+    assert.deepEqual(h.active(h.obs).map(w => w.itemId), ["item-3"], "only the linked item's listeners run");
+  });
+
+  test("an item that is not in the list (missing, or not visible to this reviewer) falls back to the normal picker", () => {
+    const h = harness({ preferred: { itemId: "item-99", opId: "op-9" } });
+    h.start(items);
+    assert.equal(h.desk.state.selectedId, null);
+    assert.equal(h.desk.state.focusOpId, null);
+    assert.equal(h.desk.state.message, DESK_TEXT.chooseItem);
+    h.desk.selectItem("item-1");
+    assert.equal(h.desk.state.selectedId, "item-1", "the picker still works");
+  });
+
+  test("the link is used once: a later change of item, or a refreshed list, does not pull the reviewer back", () => {
+    const h = harness({ preferred: { itemId: "item-3", opId: "op-9" } });
+    h.start(items);
+    h.desk.selectItem("item-1");
+    h.items.at(-1).onData(items);
+    assert.equal(h.desk.state.selectedId, "item-1");
+    assert.equal(h.desk.state.focusOpId, null, "the observation belongs to the linked item only");
+  });
+
+  test("no link: nothing is chosen for the reviewer, as before", () => {
+    const h = harness();
+    h.start(items);
+    assert.equal(h.desk.state.selectedId, null);
+  });
+
+  test("a technician with the link gets no listeners and no selection", () => {
+    const h = harness({ preferred: { itemId: "item-3", opId: "op-9" } });
+    h.as({ kind: "member", role: "technician" });
+    assert.equal(h.items.length, 0);
+    assert.equal(h.desk.state.selectedId, null);
   });
 });

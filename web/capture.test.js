@@ -8,6 +8,7 @@ import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { createAutoJoin } from "./auto-join.js";
 import { itemLabel } from "./item-label.js";
+import { reviewLink } from "./review-link.js";
 import { appCheckRejectionStatus } from "./app-check.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
@@ -89,7 +90,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   };
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
-    createAutoJoin, itemLabel, manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
+    createAutoJoin, itemLabel, reviewLink, manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
     normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, lateFailureOf, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
@@ -2392,5 +2393,32 @@ describe("messages only name controls that exist in that state", () => {
     const named = quoted.flatMap(text => Object.keys(LABELS).filter(label => text.includes(label)).map(label => [label, text]));
     for (const [label] of named) assert.ok(html.includes(`>${label}</button>`), `"${label}" has no button in capture.html`);
     assert.ok(named.length >= 4, "the scan found the messages");
+  });
+});
+
+describe("Open in Review follows the save", () => {
+  test("before a save the link is the plain review page; after a save it names the item and the observation just saved", async () => {
+    const app = await mount();
+    assert.equal(app.nodes["open-review"].attrs.href, undefined, "the page's own href is untouched");
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.type("partNumber", "PSU-0X4F-750");
+    app.type("revision", "B");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    await flush();
+    assert.equal(app.enqueued.length, 1);
+    assert.equal(app.nodes["open-review"].attrs.href, reviewLink("item-1", app.enqueued[0].opId));
+    assert.match(app.nodes["open-review"].attrs.href, /^\/review\.html\?item=item-1&op=[A-Za-z0-9_-]+$/);
+  });
+
+  test("a save that fails leaves the link alone", async () => {
+    const app = await mount({ enqueueFails: new Error("disk full") });
+    await app.load();
+    app.type("manufacturer", "ACME");
+    app.nodes["item-picker"].value = "item-1";
+    await app.click("confirm-observation");
+    await flush();
+    assert.equal(app.nodes["open-review"].attrs.href, undefined);
   });
 });

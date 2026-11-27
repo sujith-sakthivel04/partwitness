@@ -48,6 +48,7 @@ export function createReviewDesk({
   approve, approveMessage,
   isOnline = () => globalThis.navigator?.onLine !== false,
   onChange = () => {},
+  preferred = null,     // { itemId, opId } from the "Open in Review" link; ignored when the item is not in the list
 }) {
   let session = { state: { kind: "loading" }, view: { text: DESK_TEXT.loading, buttons: [] } };
   let access = "loading";
@@ -71,6 +72,7 @@ export function createReviewDesk({
   let itemsGen = 0;            // bumped when the items listener restarts, so a late callback is ignored
   let itemGen = 0;             // same, for the selected item's listeners
   let lastJson = "";
+  let autoPicked = false;
 
   const liveItem = () => items.find(entry => entry.itemId === selectedId) ?? null;
 
@@ -140,9 +142,28 @@ export function createReviewDesk({
       itemsLoaded = true;
       // The item's catalog version can change under us; the parts listener follows it.
       if (selectedId && stopItem.length) startPartsFor(liveItem()?.catalogVersion, itemGen);
+      autoPick();
       changed();
     }, caught => { if (gen === itemsGen) fail("items", caught); });
     if (selectedId) startSelected();
+  }
+
+  function select(id) {
+    const next = id || null;
+    if (next === selectedId) return;
+    selectedId = next;
+    confirming = null;
+    error = null;
+    startSelected(); // only the item's listeners restart; the items listener keeps running
+    changed();
+  }
+
+  // Once, when the item list first arrives: the item named by the "Open in Review" link, if it is in the list and visible to this reviewer.
+  // Missing or not visible: nothing is chosen and the normal picker is used.
+  function autoPick() {
+    if (autoPicked || selectedId || !items.length || !preferred?.itemId) return;
+    autoPicked = true;
+    if (items.some(entry => entry.itemId === preferred.itemId)) select(preferred.itemId);
   }
 
   function rowsNow() {
@@ -192,6 +213,7 @@ export function createReviewDesk({
       offlineBanner: online ? null : DESK_TEXT.offlineBanner,
       items: access === "reviewer" ? items : [],
       selectedId,
+      focusOpId: preferred?.opId && selectedId && selectedId === preferred.itemId ? preferred.opId : null,
       item,
       rows,
       parts: access === "reviewer" ? parts : [],
@@ -225,13 +247,7 @@ export function createReviewDesk({
 
     selectItem(id) {
       if (access !== "reviewer") return;
-      const next = id || null;
-      if (next === selectedId) return;
-      selectedId = next;
-      confirming = null;
-      error = null;
-      startSelected(); // only the item's listeners restart; the items listener keeps running
-      changed();
+      select(id);
     },
 
     // After a listener error: clear it and start everything again.

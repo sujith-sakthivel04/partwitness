@@ -70,7 +70,7 @@ function mountReview({ startOutbox, listFails = false }) {
     mountNav: () => ({ setRole() {}, setTape: rows => setTape.push(rows) }),
     bindNetwork() {}, renderDesk() {}, createAutoJoin: () => ({ step() {}, view: described => described }),
     createReviewDesk: () => ({ state: {}, setOnline() {}, sessionChanged() {} }),
-    LIST_FAILED_MESSAGE, bootFailure, installRejectionBanner, startOutbox,
+    parseReviewLink: () => ({ itemId: null, opId: null }), LIST_FAILED_MESSAGE, bootFailure, installRejectionBanner, startOutbox,
   };
   runInNewContext(source, context);
   return { nodes, windowHandlers, setTape, context };

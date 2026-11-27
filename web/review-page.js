@@ -2,6 +2,7 @@
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { approve, approveMessage } from "./approve.js";
 import { createAutoJoin } from "./auto-join.js";
+import { parseReviewLink } from "./review-link.js";
 import { LIST_FAILED_MESSAGE, bootFailure, installRejectionBanner } from "./boot-errors.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
@@ -96,6 +97,7 @@ startOutbox({ onChange: syncSession }).then(started => {
     approve: args => approve({ db, ...args }),
     approveMessage,
     onChange: render,
+    preferred: parseReviewLink(location.search),
   });
   bindNetwork(window, desk);
   desk.setOnline(navigator.onLine);
