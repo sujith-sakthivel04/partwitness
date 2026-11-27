@@ -11,7 +11,7 @@ const shots = process.argv[2];
 const fixture = fileURLToPath(new URL("../web/fixtures/worn.png", import.meta.url));
 const findings = [];
 const note = (area, detail) => { findings.push({ area, detail }); console.log(JSON.stringify({ area, detail })); };
-const VIEWPORTS = [[1920, 1080], [1024, 768], [390, 844]];
+const VIEWPORTS = [[1920, 1080], [1024, 768], [768, 1024], [390, 844], [360, 740]];
 const PAGES = ["index.html", "capture.html", "review.html", "proof.html"];
 
 const OVERFLOW = `(() => {

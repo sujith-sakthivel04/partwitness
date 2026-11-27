@@ -57,8 +57,8 @@ All **unverified** (console):
 
 All **unverified**, check in the console before relying on them:
 
-- Firestore on Spark: daily read/write/delete quotas. The app's reads per page load are small (capture about 8 documents; review about 40 with the catalog), but the review desk listens to whole collections with no limit, so a large demo dataset would use quota faster.
-- Firebase Hosting on Spark: storage and transfer limits; the build is about 5 MB with the OCR data.
+- Firestore on Spark: daily read/write/delete quotas. The app's reads per page load are small (capture: about 8 documents; review: roughly 40, an estimate from the listeners, with the 21-part catalog), but the review desk listens to whole collections with no limit, so a large demo dataset would use quota faster.
+- Firebase Hosting on Spark: storage and transfer limits; the build is about 9 MB (6.7 MB of it is the OCR engine and language data).
 - Firebase AI Logic with the Gemini Developer API is usable on Spark within its free limits; models served through other backends may require Blaze.
 - No Cloud Functions are used (membership is written directly under the rules), so no Blaze requirement from functions.
 
