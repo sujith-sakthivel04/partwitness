@@ -119,11 +119,11 @@
             <button id="check" type="button">Check readiness</button>
             <button id="prepare" type="button" disabled>Prepare model</button>
             <button id="interpret" type="button" disabled>Interpret tokens</button>
-            <button id="reset-model" type="button" hidden>Reset model session</button>
+            <button id="reset-model" type="button" hidden>Try again</button>
           </div>
           <p id="model-reason" class="small"></p>
           <p id="status" role="status">Checking model…</p>
-          <p id="model-busy" role="status" hidden>Model busy</p>
+          <p id="model-busy" role="status" hidden>The on-device model is still finishing its last read. Press Try again to start fresh.</p>
           <div class="actions">
             <span id="route" class="chip" hidden></span>
             <span id="near-match" class="chip" hidden>Near match: confirm the characters</span>

@@ -56,6 +56,8 @@ let availability = "checking";
 let downloadProgress;
 let model;
 let prepared = false;
+let localWarm = false;                // has the prepared on-device model given one good read yet?
+const COLD_READ_TIMEOUT_MS = 15_000;  // the first on-device read after Prepare or Reset (later reads: 6 s, the default in resilience.js)
 let tokens = [];
 let image;
 let previewUrl;
@@ -175,9 +177,20 @@ async function checkAvailability() {
   }
 }
 
-function check() {
-  perform("Checking model…", async () => {
+// `warm`: on page load, a model that is already available is prepared right away (same prepareModel as the button), so the first read
+// does not pay for starting it. If that fails the page says so and leaves "Prepare model" as the retry.
+function check({ warm = false } = {}) {
+  return perform("Checking model…", async () => {
     await checkAvailability();
+    if (warm && readiness().available && !prepared) {
+      ui.status.textContent = "Preparing on-device model…";
+      try {
+        await prepareModel();
+      } catch {
+        ui.status.textContent = "The on-device model could not start. Press Prepare model to try again.";
+      }
+      return;
+    }
     ui.status.textContent = readiness().manual
       ? "Enter fields manually while the model is unavailable."
       : prepared ? "Model ready." : "Click Prepare model before interpreting tokens.";
@@ -640,6 +653,7 @@ ui["copy-raw"].addEventListener("click", async () => {
   }
 });
 async function prepareModel() {
+  localWarm = false; // a new session is cold until its first good read
   try {
     model ??= registry.get("localOnly");
     await model.initializeDeviceModel(progress => {
@@ -714,7 +728,8 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }, 
   }
   if (state !== "proposed") {
     ui.status.textContent = {
-      timeout: "Model timed out. Enter fields manually.",
+      // Not a model result: the fields below come from the label text, and Try again is the one action.
+      timeout: "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or press Try again.",
       capped: "Too many OCR tokens. Enter fields manually.",
       failed: "Interpretation failed. Enter fields manually.",
     }[state];
@@ -749,8 +764,13 @@ async function runInterpretation(kind, payload, render) {
   let result;
   try {
     result = await interpret(active, payload, {
-      ...started, ...(mine && { timeoutMs: 8000, perAttempt: true, signal: mine.controller.signal }),
+      ...started,
+      ...(mine && { timeoutMs: 8000, perAttempt: true, signal: mine.controller.signal }),
+      // The first on-device read after the model was prepared or reset is the cold one and gets more time. Reads after a good one keep
+      // the usual 6 s, and the cloud budget above is untouched.
+      ...(kind === "localOnly" && !localWarm && { timeoutMs: COLD_READ_TIMEOUT_MS }),
     });
+    if (kind === "localOnly" && result.state === "proposed") localWarm = true;
   } finally {
     if (mine) {
       if (cloudRun === mine) cloudRun = undefined;
@@ -1051,4 +1071,4 @@ startOutbox({ onChange: refreshOutbox }).then(handle => {
 });
 
 restoreManualDraft();
-check();
+check({ warm: true });

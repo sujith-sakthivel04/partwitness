@@ -42,6 +42,7 @@ const sample = ["ACME", "P/N:", "PSU-0X4F-750", "REV:", "B", "SERIAL=SYN4471920"
 const valid = '{"manufacturer":[0],"partNumber":[2],"revision":[4]}';
 const opinion = '{"manufacturer":[0],"partNumber":[2],"revision":[]}';
 const flush = () => new Promise(setImmediate);
+const TIMEOUT_TEXT = "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or press Try again.";
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
@@ -503,7 +504,7 @@ async function timeOut(options = {}) {
 
 test("after a model timeout the seeded manual form shows a match and Confirm needs only an item", async () => {
   const app = await timeOut();
-  assert.equal(app.nodes.status.textContent, "Model timed out. Enter fields manually.", "seeding keeps the timeout message");
+  assert.equal(app.nodes.status.textContent, TIMEOUT_TEXT, "seeding keeps the timeout message");
   assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["ACME", "PSU-0X4F-750", "B"]);
   assert.equal(app.nodes.match.textContent, "Needs review: 2 candidates");
   assert.equal(app.nodes.route.textContent, "Entered manually");
@@ -1782,7 +1783,7 @@ describe("the cloud second opinion: deadline abort, Reset, late answers and the 
     const started = Date.now();
     await app.click("interpret");
     assert.ok(Date.now() - started < 2000, "a Nano timeout does not wait for the cloud grace period");
-    assert.equal(app.nodes.status.textContent, "Model timed out. Enter fields manually.");
+    assert.equal(app.nodes.status.textContent, TIMEOUT_TEXT);
     assert.equal(app.nodes["model-busy"].hidden, false);
     assert.deepEqual(seen, [undefined], "the on-device call got no options and no signal");
     await app.click("reset-model");
@@ -1880,5 +1881,71 @@ describe("the no-model manual form seeded from OCR", () => {
     const app = await mount({ available: () => "unavailable", ocr: async () => label("ACME") });
     await app.load();
     assert.equal(app.inputs.manufacturer.value, "ACME");
+  });
+});
+
+describe("preparing the on-device model on arrival, and the calmer messages", () => {
+  test("an available model is prepared by itself on load, with the same prepare call as the button", async () => {
+    const app = await mount();
+    await flush();
+    assert.equal(app.instances(), 1, "the model session was created without a click");
+    assert.equal(app.nodes.status.textContent, "Model ready.");
+    assert.equal(app.nodes.interpret.disabled, true, "no label loaded yet, so there is nothing to interpret");
+  });
+
+  test("a model that is not available is not touched on load", async () => {
+    for (const state of ["unavailable", "downloadable", "downloading"]) {
+      const app = await mount({ available: () => state });
+      await flush();
+      assert.equal(app.instances(), 0, state);
+    }
+  });
+
+  test("while it prepares the page says so, and a failed start-up is a calm sentence with Prepare model as the retry", async () => {
+    let release;
+    const slow = await mount({ prepare: () => new Promise(resolve => { release = resolve; }) });
+    assert.equal(slow.nodes.status.textContent, "Preparing on-device model…");
+    release();
+    await flush();
+    assert.equal(slow.nodes.status.textContent, "Model ready.");
+
+    const broken = await mount({ prepare: () => { throw new Error("boom"); } });
+    await flush();
+    assert.equal(broken.nodes.status.textContent, "The on-device model could not start. Press Prepare model to try again.");
+    assert.equal(broken.nodes.error.hidden, true, "not an error banner: Prepare model is the retry");
+  });
+
+  test("the first on-device read gets 15 s, a read after a good one gets the usual default, and a timeout leaves it cold", async () => {
+    const app = await mount();
+    await app.load();
+    await app.click("interpret");
+    await flush();
+    await app.click("interpret");
+    await flush();
+    const local = app.operations.filter(operation => operation.mode === "ONLY_ON_DEVICE");
+    assert.equal(local[0].timeoutMs, 15_000);
+    assert.equal(local[1].timeoutMs, undefined, "warm: resilience.js keeps its own 6 s default");
+
+    const cold = await mount({ generate: () => new Promise(() => {}) });
+    await cold.load();
+    await cold.click("interpret");
+    await flush();
+    await sleep(30);
+    await cold.click("reset-model");
+    await flush();
+    await cold.click("interpret");
+    await flush();
+    const again = cold.operations.filter(operation => operation.mode === "ONLY_ON_DEVICE");
+    assert.equal(again.at(-1).timeoutMs, 15_000, "no good read yet: still the cold allowance");
+  });
+
+  test("the cloud second opinion keeps its own 8 s budget", () => {
+    assert.match(capture, /timeoutMs: 8000, perAttempt: true/);
+  });
+
+  test("the busy text and the single action are calm, and a timeout is not shown as a model result", () => {
+    assert.match(html, /<button id="reset-model" type="button" hidden>Try again<\/button>/);
+    assert.match(html, /The on-device model is still finishing its last read\. Press Try again to start fresh\./);
+    assert.doesNotMatch(html, /Model busy/);
   });
 });
