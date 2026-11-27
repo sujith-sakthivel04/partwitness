@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 import { validateProposal } from "./label-fields.js";
-import { FAILURE_CATEGORIES, classifyReply, diagnosticSummary, formatDiagnostics, indicesOf, renderTable } from "../scripts/measure-table.mjs";
+import { FAILURE_CATEGORIES, classifyReply, diagnosticSummary, formatDiagnostics, indicesOf, renderTable, retainSerialLabels } from "../scripts/measure-table.mjs";
+import { readFileSync } from "node:fs";
+import { buildShareableTokens } from "./privacy/redact.js";
+import { OCR_CONFIDENCE_THRESHOLD, selectableIndices } from "./label-fields.js";
 
 const CANARY = "MODEL-CANARY-SYN4471920 free text";
 const word = (text, line, i) => ({ text, confidence: 90, lineIndex: line, bbox: { x0: i * 10, y0: line * 10, x1: i * 10 + 8, y1: line * 10 + 5 } });
@@ -103,5 +106,31 @@ describe("the Reason column and the summary lines", () => {
     const text = renderTable(entries, [{ entry: entries[0], result: { state: "timeout" }, values: null, match: { kind: "NONE", candidates: [] } }], {});
     assert.match(text, /\| timeout \|\n/);
     assert.ok(!/Invalid replies/.test(text));
+  });
+});
+
+describe("retainSerialLabels (measurement-only experiment)", () => {
+  const list = (snConfidence, serialConfidence = 32) => [["ORBITAL", 96], ["P/N:", 93], ["ENC-77K-300", 91], ["REV:", 92], ["D", 92], ["S/N:", snConfidence], ["SYN6612408", serialConfidence]]
+    .map(([text, confidence]) => ({ text, confidence }));
+  const run = tokens => retainSerialLabels(tokens, { removed: buildShareableTokens(tokens).removed.map(item => item.index), threshold: OCR_CONFIDENCE_THRESHOLD });
+
+  test("raises only a low-confidence S/N label; indices, texts and length never change; the serial value stays out of the prompt", () => {
+    const tokens = list(57);
+    const { tokens: out, changed } = run(tokens);
+    assert.deepEqual(changed, [{ index: 5, text: "S/N:", from: 57, to: OCR_CONFIDENCE_THRESHOLD }]);
+    assert.deepEqual(out.map(token => token.text), tokens.map(token => token.text));
+    assert.deepEqual([...selectableIndices(tokens, i => !buildShareableTokens(tokens).removed.some(r => r.index === i))], [0, 1, 2, 3, 4]);
+    assert.deepEqual([...selectableIndices(out, i => !buildShareableTokens(out).removed.some(r => r.index === i))], [0, 1, 2, 3, 4, 5]);
+  });
+  test("a confident S/N label is left alone", () => assert.deepEqual(run(list(79)).changed, []));
+  test("a token the allowlist removed is never retained", () => {
+    const tokens = list(57);
+    assert.deepEqual(retainSerialLabels(tokens, { removed: [5], threshold: OCR_CONFIDENCE_THRESHOLD }).changed, []);
+  });
+  test("a serial value is never touched, even with low confidence", () => assert.equal(run(list(57, 10)).tokens[6].confidence, 10));
+  test("the page's experiment checkbox is off by default", () => {
+    const html = readFileSync(new URL("../scripts/measure-nano.html", import.meta.url), "utf8");
+    assert.match(html, /<input id="sn" type="checkbox">/);
+    assert.doesNotMatch(html, /id="sn"[^>]*checked/);
   });
 });

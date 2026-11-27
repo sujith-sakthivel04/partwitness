@@ -167,3 +167,20 @@ export function diagnosticSummary(rows) {
     `Invalid on the first attempt and again after the repair retry: ${twice} of ${withDiagnostics.length}; only the first attempt was seen: ${withDiagnostics.length - twice}.`,
   ];
 }
+
+// EXPERIMENT (measurement only, never used by the app): keep an S/N label token that the confidence filter would otherwise drop.
+// General rule, no fixture names: a token that is exactly an S/N label (S/N, SN, with an optional : = # .) whose confidence is below the
+// threshold is returned with its confidence raised to the threshold, but only if its index is NOT in `removed` (the indices the existing
+// privacy allowlist, buildShareableTokens, already removed). Indices, texts and positions never change, no token is added or removed, and
+// serial values are never touched (the allowlist keeps them out regardless). Returns the new list and what changed, for the report.
+const SN_LABEL = /^S\/?N\s*[:=#.]?$/i;
+export function retainSerialLabels(tokens, { removed, threshold }) {
+  const blocked = new Set(removed);
+  const changed = [];
+  const out = tokens.map((token, index) => {
+    if (blocked.has(index) || !SN_LABEL.test(token.text) || !(token.confidence < threshold)) return token;
+    changed.push({ index, text: token.text, from: Math.round(token.confidence), to: threshold });
+    return { ...token, confidence: threshold };
+  });
+  return { tokens: out, changed };
+}

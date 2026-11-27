@@ -21,6 +21,8 @@
     <button id="prepare" type="button">Prepare model</button>
     <button id="run" type="button" disabled>Run the 20 fixtures</button>
     <button id="copy" type="button" disabled>Copy table</button>
+    <button id="pair" type="button" disabled>Run next comparison run (1 of 10)</button>
+    <label><input id="sn" type="checkbox"> Experiment (measurement only): keep an S/N: label the confidence filter would drop, if the privacy allowlist already allows it</label>
   </div>
   <p id="status" role="status"></p>
   <pre id="table" hidden></pre>
@@ -29,13 +31,15 @@
     // Every import of the app is by the address the dev server itself uses ("/model-registry.js"), never "../web/...". Vite rewrites the
     // imports inside the app to root-relative addresses, so a "../web/..." import here would load a second copy of each module (the page
     // would build its wrapper in one copy and interpret() would check it against another, and fail with "requires a registry wrapper").
-    import { createModelRegistry, modalities, modelEntries } from "/model-registry.js";
+    import { createModelRegistry, modalities, modelEntries, selectableModelIndices } from "/model-registry.js";
     import { validateProposal } from "/label-fields.js";
     import { interpret, pendingModelCall } from "/interpret.js";
     import { makePrivatePayload } from "/privacy/payloads.js";
     import { matchCatalog } from "/catalog.js";
     import { reconcileProposal } from "/reconcile.js";
-    import { classifyReply, describeStop, renderTable } from "./measure-table.mjs";
+    import { classifyReply, describeStop, reasonOf, renderTable, retainSerialLabels } from "./measure-table.mjs";
+    import { buildShareableTokens } from "/privacy/redact.js";
+    import { OCR_CONFIDENCE_THRESHOLD } from "/label-fields.js";
 
     // Diagnostics only: remember the raw text of every reply the model gives, in order (a read may have a first attempt and a repair
     // retry), so a read that failed validation can be classified. The replies are never shown; only a category and the whole-number
@@ -96,59 +100,131 @@
           await model.initializeDeviceModel(progress => status(`Downloading the model: ${Math.round((progress ?? 0) * 100)}%`));
           await check();
           byId("run").disabled = availability !== "available";
+          byId("pair").disabled = availability !== "available";
         } catch (error) {
           status(`Preparing the model failed: ${error?.name ?? "Error"}.`);
         }
       });
 
+      let current = "";
+
+      // One complete run of the 20 fixtures: the page's existing warm-up read, then each fixture once. `experiment` is the S/N: label
+      // retention toggle (OFF = the production inputs). Returns everything the renderers need; it renders nothing itself.
+      async function runOnce(experiment) {
+        const manifest = await (await fetch("/test/fixtures/measure/manifest.json")).json();
+        const tokenSets = await (await fetch("/test/fixtures/measure/ocr-tokens.json")).json();
+        // One discarded read of the first fixture, so the first timed read does not pay for loading the model into memory. Its result is
+        // not recorded, counted or shown anywhere.
+        current = "the warm-up read";
+        status("Warming up the model (1 read, not counted)…");
+        {
+          const first = manifest[0];
+          const image = await (await fetch(`/test/fixtures/measure/${first.file}`)).blob();
+          await interpret(model, makePrivatePayload(image, tokenSets[first.file]), {});
+          await pendingModelCall(model)?.catch(() => {});
+        }
+        const rows = [];
+        const inputNotes = [];
+        for (const [index, entry] of manifest.entries()) {
+          current = entry.file;
+          status(`Running ${index + 1} of ${manifest.length}: ${entry.file}`);
+          const image = await (await fetch(`/test/fixtures/measure/${entry.file}`)).blob();
+          let payload = makePrivatePayload(image, tokenSets[entry.file]);
+          if (experiment) {
+            // Experiment ON only. The baseline payload is built exactly as above, then a copy with a raised confidence on a retained
+            // S/N: label is built from it; the allowlist (buildShareableTokens) is consulted first and nothing it removed is touched.
+            const baseEntries = (modelEntries(payload) ?? []).map(item => item.index);
+            const removed = buildShareableTokens(payload.tokens).removed.map(item => item.index);
+            const { tokens: kept, changed } = retainSerialLabels(payload.tokens, { removed, threshold: OCR_CONFIDENCE_THRESHOLD });
+            if (changed.length) payload = makePrivatePayload(image, kept);
+            const newEntries = (modelEntries(payload) ?? []).map(item => item.index);
+            inputNotes.push({ file: entry.file, changed, baseEntries, newEntries });
+          }
+          const repliesBefore = replies.length;
+          const result = await interpret(model, payload, {});
+          await pendingModelCall(model)?.catch(() => {});
+          // As the app does: a field the model left empty (or a manufacturer that disagrees with the plain OCR reading) is shown from OCR.
+          const reconciled = result.state === "proposed" ? reconcileProposal(result.proposal, payload.tokens) : null;
+          const values = reconciled ? reconciled.values : null;
+          const sources = reconciled ? Object.fromEntries(Object.entries(reconciled.fields).map(([name, field]) => [name, field.source])) : null;
+          const match = values && Object.values(values).every(Boolean) ? matchCatalog(values) : { kind: "NONE", candidates: [] };
+          // For a read whose reply was invalid: which check each reply broke (first attempt, then the repair retry).
+          let diagnostics = null;
+          if (result.state === "failed" && result.rawText !== undefined && result.reason !== "app-check") {
+            const allowed = selectableModelIndices(payload); // what a reply may select (label-context entries are shown but not selectable)
+            diagnostics = replies.slice(repliesBefore).map(raw => classifyReply(raw, {
+              validate: text => validateProposal(text, payload.tokens, allowed, { redacted: false }),
+              tokenCount: payload.tokens.length, allowed,
+            }));
+          }
+          rows.push({ entry, result, values, match, sources, diagnostics, sent: (modelEntries(payload) ?? []).map(item => item.index), selectable: [...selectableModelIndices(payload)] });
+          if (experiment) inputNotes[inputNotes.length - 1].attempts = result.attempts;
+        }
+        return { manifest, rows, inputNotes };
+      }
+
+      // One compact line of whole numbers, fixed codes and OCR token texts of the synthetic fixtures (no model text).
+      const compactRows = rows => rows.map(({ entry, result, values, match, sources, diagnostics, sent, selectable }) => ({
+        f: entry.file, state: result.state, attempts: result.attempts, reason: reasonOf(result), ms: Math.round(result.ms),
+        diag: diagnostics?.map(item => [item.category, item.indices]) ?? null, values, sources, verdict: match.kind,
+        candidate: match.candidates?.[0] ?? null, sent, selectable,
+      }));
+
+      function renderRun({ manifest, rows, inputNotes }, experiment) {
+        let text = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent, warmedUp: true, reconciled: true });
+        if (experiment) {
+          text += "\n\nEXPERIMENT ON: an S/N: label below the confidence threshold was kept (confidence raised to the threshold in a copy) when the privacy allowlist already allowed it. Nothing else changed.\n" +
+            "| Fixture | Entry indices sent: baseline | Entry indices sent: experiment | Changed tokens (index text confidence from to) | Model calls (1 = first attempt, 2 = repair) |\n|---|---|---|---|---|\n" +
+            inputNotes.map(note => `| ${note.file} | ${JSON.stringify(note.baseEntries)} | ${JSON.stringify(note.newEntries)} | ${note.changed.length ? note.changed.map(c => `${c.index} ${c.text} ${c.from}->${c.to}`).join("; ") : "none"} | ${note.attempts ?? "n/a"} |`).join("\n");
+        }
+        return text;
+      }
+
       byId("run").addEventListener("click", async () => {
         byId("run").disabled = true;
         byId("copy").disabled = true;
-        let current = "";
         try {
-          const manifest = await (await fetch("/test/fixtures/measure/manifest.json")).json();
-          const tokenSets = await (await fetch("/test/fixtures/measure/ocr-tokens.json")).json();
-          // One discarded read of the first fixture, so the first timed read does not pay for loading the model into memory. Its result is
-          // not recorded, counted or shown anywhere.
-          current = "the warm-up read";
-          status("Warming up the model (1 read, not counted)…");
-          {
-            const first = manifest[0];
-            const image = await (await fetch(`/test/fixtures/measure/${first.file}`)).blob();
-            await interpret(model, makePrivatePayload(image, tokenSets[first.file]), {});
-            await pendingModelCall(model)?.catch(() => {});
-          }
-          const rows = [];
-          for (const [index, entry] of manifest.entries()) {
-            current = entry.file;
-            status(`Running ${index + 1} of ${manifest.length}: ${entry.file}`);
-            const image = await (await fetch(`/test/fixtures/measure/${entry.file}`)).blob();
-            const payload = makePrivatePayload(image, tokenSets[entry.file]);
-            const repliesBefore = replies.length;
-            const result = await interpret(model, payload, {});
-            await pendingModelCall(model)?.catch(() => {});
-            // As the app does: a field the model left empty (or a manufacturer that disagrees with the plain OCR reading) is shown from OCR.
-            const reconciled = result.state === "proposed" ? reconcileProposal(result.proposal, payload.tokens) : null;
-            const values = reconciled ? reconciled.values : null;
-            const sources = reconciled ? Object.fromEntries(Object.entries(reconciled.fields).map(([name, field]) => [name, field.source])) : null;
-            const match = values && Object.values(values).every(Boolean) ? matchCatalog(values) : { kind: "NONE", candidates: [] };
-            // For a read whose reply was invalid: which check each reply broke (first attempt, then the repair retry).
-            let diagnostics = null;
-            if (result.state === "failed" && result.rawText !== undefined && result.reason !== "app-check") {
-              const allowed = new Set((modelEntries(payload) ?? []).map(item => item.index));
-              diagnostics = replies.slice(repliesBefore).map(raw => classifyReply(raw, {
-                validate: text => validateProposal(text, payload.tokens, allowed, { redacted: false }),
-                tokenCount: payload.tokens.length, allowed,
-              }));
-            }
-            rows.push({ entry, result, values, match, sources, diagnostics });
-          }
-          byId("table").textContent = renderTable(manifest, rows, { availability, userAgent: navigator.userAgent, warmedUp: true, reconciled: true });
+          const experiment = byId("sn").checked;
+          const run = await runOnce(experiment);
+          const compact = { config: experiment ? "confidence-experiment-ON" : "toggle-OFF", availability, chrome: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], rows: compactRows(run.rows) };
+          byId("table").textContent = `${renderRun(run, experiment)}\n\nRUNJSON ${JSON.stringify(compact)}`;
           byId("table").hidden = false;
           byId("copy").disabled = false;
           status("Done. Copy the table below.");
         } catch (error) {
           status(describeStop(error, current));
+        } finally {
+          byId("run").disabled = false;
+        }
+      });
+
+      // Measurement-only paired comparison: five pairs of complete runs, baseline OFF and experiment ON, the order alternating between
+      // pairs (pair 1: OFF then ON, pair 2: ON then OFF, ...). One run per click, so each finished run can be saved before the next
+      // starts. Every run uses the same preparation and warm-up. Shows only the latest run: its table and one compact JSON line of
+      // whole-number and fixed-code fields (no model text). The experiment checkbox is not read here; the schedule decides.
+      let nextRun = 0;
+      byId("pair").addEventListener("click", async () => {
+        byId("pair").disabled = true;
+        byId("run").disabled = true;
+        const pair = Math.floor(nextRun / 2) + 1;
+        const position = nextRun % 2 + 1;
+        const experiment = (pair % 2 === 1 ? [false, true] : [true, false])[position - 1];
+        try {
+          const started = performance.now();
+          const run = await runOnce(experiment);
+          const compact = {
+            run: nextRun + 1, pair, position, config: experiment ? "ON" : "OFF", availability, chrome: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], totalMs: Math.round(performance.now() - started),
+            rows: compactRows(run.rows),
+          };
+          byId("table").textContent = `=== RUN ${compact.run} of 10 | pair ${pair} | position ${position} | config ${compact.config} ===\n${renderRun(run, experiment)}\n\nRUNJSON ${JSON.stringify(compact)}`;
+          byId("table").hidden = false;
+          nextRun++;
+          status(nextRun < 10 ? `Run ${nextRun} of 10 complete. Save it, then run the next one.` : "All 10 runs complete.");
+          byId("pair").textContent = nextRun < 10 ? `Run next comparison run (${nextRun + 1} of 10)` : "Comparison finished";
+          byId("pair").disabled = nextRun >= 10;
+        } catch (error) {
+          status(describeStop(error, current));
+          byId("pair").disabled = false;
         } finally {
           byId("run").disabled = false;
         }
