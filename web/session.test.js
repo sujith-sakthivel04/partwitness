@@ -9,7 +9,7 @@ function harness({ online = true, hint, demo = true } = {}) {
   const h = {
     demoWatchers: [],
     online, states: [], triggers: 0, members: [], itemsOn: 0, itemsOff: 0, hintsWritten: [],
-    authCallback: null, signInCalls: 0, joinCalls: [],
+    authCallback: null, signInCalls: 0, joinCalls: [], clock: 0,
     signInResult: () => Promise.resolve(), joinResult: () => Promise.resolve(),
   };
   h.session = createSession({
@@ -32,6 +32,7 @@ function harness({ online = true, hint, demo = true } = {}) {
     switchRole: role => { h.joinCalls.push({ kind: "switch", role }); return h.joinResult(role); },
     trigger: () => { h.triggers++; },
     isOnline: () => h.online,
+    now: () => h.clock,
     appCheckMessage: APP_CHECK,
     isAppCheckRejection: error => error?.appCheck === true,
     hints: { read: () => hint, write: (uid, data) => h.hintsWritten.push([uid, data]) },
@@ -463,5 +464,41 @@ describe("the anonymous user disappears while the page is open", () => {
     h.user("u2");
     h.members[0].onData({ exists: true, data: { active: true, role: "reviewer" } });
     assert.equal(h.kind(), "loading");
+  });
+});
+
+describe("a stuck join", () => {
+  test("is ignored at first (no double write), and can be started again by hand once it has been pending for 8 s", async () => {
+    const h = harness();
+    h.user("u1");
+    h.member(null);
+    h.joinResult = () => new Promise(() => {}); // the write never lands
+    h.session.join("reviewer");
+    assert.equal(h.kind(), "joining");
+    h.clock = 7000;
+    await h.session.join("reviewer");
+    assert.equal(h.joinCalls.length, 1, "still within the wait: no second write");
+    h.clock = 8500;
+    h.joinResult = () => Promise.resolve();
+    await h.session.join("reviewer");
+    assert.equal(h.joinCalls.length, 2, "stuck: the person may try again");
+  });
+
+  test("the old attempt ending late does not overwrite the newer one's state", async () => {
+    const h = harness();
+    h.user("u1");
+    h.member(null);
+    let failOld;
+    h.joinResult = () => new Promise((_, reject) => { failOld = reject; });
+    h.session.join("reviewer");
+    h.clock = 9000;
+    let finishNew;
+    h.joinResult = () => new Promise(resolve => { finishNew = resolve; });
+    h.session.join("reviewer");
+    failOld(Object.assign(new Error("late"), { code: "unavailable" }));
+    await flush();
+    assert.equal(h.kind(), "joining", "the newer attempt is still the one that counts");
+    finishNew();
+    await flush();
   });
 });

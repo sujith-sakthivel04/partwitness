@@ -1,6 +1,8 @@
 // The runtime's logic with every outside thing injected (Firebase, storage, timers, events), so it
 // can be tested with fakes. runtime.js passes in the real ones. See runtime.js for what it does.
 export const TIMER_MS = 5000;
+// A tab hidden this long lets go of its Firestore connections (see below).
+export const HIDDEN_NETWORK_MS = 5000;
 
 // Errors thrown because the browser could not open its storage. The same error object is rethrown; this only marks it, so a
 // page can tell "no storage" from any other start-up failure without parsing messages.
@@ -12,7 +14,7 @@ export function isStorageFailure(error) {
 export async function createRuntime({ onChange, deps }) {
   const {
     openStorage, createOutbox, createSyncWorker, createTransport, createSession, describeListenerError,
-    firebase, workspaceId, isAppCheckRejection, appCheckMessage, hints, timers, events,
+    firebase, workspaceId, isAppCheckRejection, appCheckMessage, hints, timers, events, isHidden,
   } = deps;
 
   // Storage first. If it cannot open, this rejects and the page says observations cannot be saved here.
@@ -48,8 +50,9 @@ export async function createRuntime({ onChange, deps }) {
   let running = false;
   let again = false;
   let disposed = false;
+  let networkOff = false; // this tab let go of its connections while hidden
   async function trigger() {
-    if (disposed || !session) return;
+    if (disposed || !session || networkOff) return;
     const kind = session.state.base?.kind ?? session.state.kind;
     if (kind !== "member" && kind !== "inactive") return; // nothing syncs before the user has joined
     if (running) { again = true; return; }
@@ -95,6 +98,35 @@ export async function createRuntime({ onChange, deps }) {
   const online = () => trigger();
   events.add("online", online);
   const timer = timers.setInterval(trigger, TIMER_MS);
+
+  // Browsers allow about six connections per host over HTTP/1.1 (the emulator, some proxies), and every open tab holds a Firestore
+  // stream. Measured: with 6 or more tabs open the one in front could not get a connection for its role write. A tab that has been
+  // hidden for a few seconds lets its connections go and takes them back when it is shown again. It never lets go while the outbox has
+  // something waiting to sync, so a hidden tab cannot strand a saved observation. Skipped where the pieces are not provided.
+  let idle = null;
+  const canRelease = Boolean(isHidden && firebase.disableNetwork && firebase.enableNetwork && timers.setTimeout);
+  async function release() {
+    idle = null;
+    if (disposed || !isHidden()) return;
+    const waiting = (await outbox.list()).some(row => row.state === "PENDING" || row.state === "SYNCING");
+    if (disposed || !isHidden()) return;
+    if (waiting) { idle = timers.setTimeout(release, HIDDEN_NETWORK_MS); return; }
+    networkOff = true;
+    Promise.resolve(firebase.disableNetwork(db)).catch(() => { networkOff = false; });
+  }
+  const visibility = () => {
+    if (disposed) return;
+    if (isHidden()) {
+      if (idle === null && !networkOff) idle = timers.setTimeout(release, HIDDEN_NETWORK_MS);
+      return;
+    }
+    if (idle !== null) { timers.clearTimeout(idle); idle = null; }
+    if (networkOff) {
+      networkOff = false;
+      Promise.resolve(firebase.enableNetwork(db)).catch(() => {}).then(() => trigger());
+    }
+  };
+  if (canRelease) events.add("visibilitychange", visibility);
   return {
     ...handle, db, uid, itemsError: () => itemsError, session, trigger, syncAvailable: true,
     // Stops everything this runtime started: the timer, the online listener, the session's listeners.
@@ -102,6 +134,12 @@ export async function createRuntime({ onChange, deps }) {
       disposed = true;
       timers.clearInterval(timer);
       events.remove("online", online);
+      if (canRelease) {
+        events.remove("visibilitychange", visibility);
+        if (idle !== null) timers.clearTimeout(idle);
+        // Leaving the page: give the connections back now, so the next page (or a restored one) starts with room.
+        Promise.resolve(firebase.disableNetwork(db)).catch(() => {});
+      }
       session.dispose?.();
     },
   };

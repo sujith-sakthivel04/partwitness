@@ -77,6 +77,7 @@ export function createSession({
   switchRole,             // (role) => Promise; updateDoc of { role } (already a member)
   trigger = () => {},
   isOnline = () => globalThis.navigator?.onLine !== false,
+  now = () => Date.now(),
   isAppCheckRejection = () => false,
   appCheckMessage = "",
   hints = { read: () => undefined, write: () => {} },
@@ -87,6 +88,7 @@ export function createSession({
   let demoOpen; // undefined: not known yet. true or false once config/demo has been read
   let member; // undefined: not known yet. null: no member doc. object: { active, role }
   let busy = null;
+  let busySince = 0;
   let error = null;
   let expectRole = null; // set after a successful join, until the member doc shows that role
   let stopMember = () => {};
@@ -187,16 +189,24 @@ export function createSession({
     refresh();
   });
 
+  // A join or sign-in whose write has been pending this long is treated as stuck: the person may start it again (the old write, if it
+  // ever lands, is the same idempotent write).
+  const STUCK_MS = 8000;
+  const stuck = () => busy !== null && now() - busySince > STUCK_MS;
+
+  let runs = 0;
   async function run(kind, work) {
+    const mine = ++runs;
     busy = kind;
+    busySince = now();
     error = null;
     refresh();
     try {
       await work();
     } catch (caught) {
-      error = fail(caught);
+      if (mine === runs) error = fail(caught); // a stuck run that ends late must not overwrite a newer one
     } finally {
-      busy = null;
+      if (mine === runs) busy = null;
       refresh();
     }
   }
@@ -205,11 +215,11 @@ export function createSession({
     get state() { return state(); },
     describe: () => describeState(state(), wid),
     async signIn() {
-      if (busy || phase !== "signedOut") return;
+      if ((busy && !stuck()) || phase !== "signedOut") return;
       await run("signingIn", signIn);
     },
     async join(role) {
-      if (busy || phase !== "signedIn" || !ROLES.includes(role)) return;
+      if ((busy && !stuck()) || phase !== "signedIn" || !ROLES.includes(role)) return;
       if (!isOnline()) {
         error = MESSAGES.joinOffline;
         refresh();

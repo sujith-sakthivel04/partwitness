@@ -4,7 +4,7 @@
 // The logic is in runtime-core.js; this file only passes in the real SDK, storage and browser.
 import { getApps, initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
-import { collection, connectFirestoreEmulator, doc, getFirestore, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { collection, connectFirestoreEmulator, disableNetwork, doc, enableNetwork, getFirestore, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { appCheckRejectionStatus, initializePartWitnessAppCheck, isAppCheckRejection } from "../app-check.js";
 import { createSession, describeListenerError } from "../session.js";
 import { createFirestoreTransport } from "./firestore-transport.js";
@@ -59,9 +59,10 @@ export function startOutbox({ onChange }) {
           connectFirestoreEmulator(db, "127.0.0.1", 8080);
         },
         initAppCheck: initializePartWitnessAppCheck,
-        signInAnonymously, onAuthStateChanged, onSnapshot, doc, collection, setDoc, updateDoc,
+        signInAnonymously, onAuthStateChanged, onSnapshot, doc, collection, setDoc, updateDoc, disableNetwork, enableNetwork,
       },
-      timers: { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: handle => clearInterval(handle) },
+      timers: { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: handle => clearInterval(handle), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: handle => clearTimeout(handle) },
+      isHidden: () => document.visibilityState === "hidden",
       events: { add: (name, fn) => addEventListener(name, fn), remove: (name, fn) => removeEventListener(name, fn) },
     },
   });

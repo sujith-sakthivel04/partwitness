@@ -61,6 +61,11 @@ function syncSession() {
   desk.sessionChanged(handle.session.state, autoJoin.view(handle.session.describe()));
 }
 
+// Leaving the page: stop the listeners and timers and give the connections back. A page restored from the back/forward cache is a
+// stopped one, so it starts again from scratch (auth and the last known role are remembered, so that is quick).
+window.addEventListener("pagehide", () => { autoJoin?.dispose(); desk?.dispose?.(); handle?.dispose?.(); });
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+
 startOutbox({ onChange: syncSession }).then(started => {
   handle = started;
   // Sign in and join as a reviewer on arrival (a technician is switched through the same session call).

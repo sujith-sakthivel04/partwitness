@@ -49,14 +49,14 @@ export async function launchChrome({ headless = true } = {}) {
 
 export class Page {
   constructor(browser, sessionId) { this.browser = browser; this.sessionId = sessionId; this.console = []; }
-  static async open(browser, contextId, { width = 1280, height = 900, noModel = true } = {}) {
+  static async open(browser, contextId, { width = 1280, height = 900, noModel = true, focus = true } = {}) {
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank", ...(contextId && { browserContextId: contextId }) });
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
     const page = new Page(browser, sessionId);
     await page.send("Page.enable");
     await page.send("Runtime.enable");
     await page.send("Network.enable");
-    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    if (focus) await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (noModel) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: "delete globalThis.LanguageModel;" });
     await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     browser.on(message => {

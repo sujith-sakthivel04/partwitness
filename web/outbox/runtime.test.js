@@ -300,3 +300,67 @@ describe("blocked browser storage never breaks the member hint", () => {
     assert.equal(hints.read("u1", storage), undefined);
   });
 });
+
+describe("background tabs let go of their connections", () => {
+  function withVisibility() {
+    const f = fakes();
+    const calls = [];
+    const timeouts = [];
+    let hidden = false;
+    f.firebase.disableNetwork = async () => { calls.push("disable"); };
+    f.firebase.enableNetwork = async () => { calls.push("enable"); };
+    f.deps.isHidden = () => hidden;
+    f.deps.timers.setTimeout = (fn, ms) => { timeouts.push({ fn, ms, live: true }); return timeouts.length; };
+    f.deps.timers.clearTimeout = id => { timeouts[id - 1].live = false; };
+    return { f, calls, timeouts, setHidden: value => { hidden = value; f.log.handlers.get("visibilitychange")(); } };
+  }
+
+  test("hidden for 5 s: connections are released; shown again: they come back and sync resumes", async () => {
+    const { f, calls, timeouts, setHidden } = withVisibility();
+    const runtime = await f.start();
+    await f.joinAs("u1");
+    setHidden(true);
+    assert.equal(timeouts[0].ms, 5000);
+    assert.deepEqual(calls, []);
+    await timeouts[0].fn();
+    await flush();
+    assert.deepEqual(calls, ["disable"]);
+    const runsBefore = f.log.runs;
+    await runtime.trigger();
+    assert.equal(f.log.runs, runsBefore, "nothing is written while this tab's network is off");
+    setHidden(false);
+    await flush();
+    assert.deepEqual(calls, ["disable", "enable"]);
+    assert.ok(f.log.runs > runsBefore, "sync resumes");
+  });
+
+  test("a hidden tab with an observation waiting to sync keeps its connections and looks again later", async () => {
+    const { f, calls, timeouts, setHidden } = withVisibility();
+    const runtime = await f.start();
+    await runtime.outbox.enqueue({ opId: "o", wid: "demo", itemId: "i", observation: { actorUid: "u" }, payloadHash: "h" });
+    setHidden(true);
+    await timeouts[0].fn();
+    await flush();
+    assert.deepEqual(calls, [], "something is waiting: nothing is released");
+    assert.equal(timeouts.length, 2, "it checks again after another 5 s");
+  });
+
+  test("shown again before the 5 s: nothing was released, nothing to restore", async () => {
+    const { f, calls, timeouts, setHidden } = withVisibility();
+    await f.start();
+    setHidden(true);
+    setHidden(false);
+    assert.equal(timeouts[0].live, false);
+    await flush();
+    assert.deepEqual(calls, []);
+  });
+
+  test("dispose removes the handler and gives the connections back", async () => {
+    const { f, calls } = withVisibility();
+    const runtime = await f.start();
+    runtime.dispose();
+    assert.equal(f.log.handlers.has("visibilitychange"), false);
+    await flush();
+    assert.deepEqual(calls, ["disable"]);
+  });
+});
