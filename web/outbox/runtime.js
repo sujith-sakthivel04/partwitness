@@ -3,7 +3,7 @@
 // event, timer) and the session, which owns sign-in, membership and the itemsCache snapshot.
 // The logic is in runtime-core.js; this file only passes in the real SDK, storage and browser.
 import { getApps, initializeApp } from "firebase/app";
-import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
+import { browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
 import { collection, connectFirestoreEmulator, disableNetwork, doc, enableNetwork, getFirestore, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { appCheckRejectionStatus, initializePartWitnessAppCheck, isAppCheckRejection } from "../app-check.js";
 import { createSession, describeListenerError } from "../session.js";
@@ -30,6 +30,17 @@ function firebaseApp() {
   return getApps().find(app => app.name === "[DEFAULT]") ?? initializeApp(config);
 }
 
+// Anonymous sign-in only. getAuth() would also register the popup/redirect resolver, which loads Google's api.js and an auth iframe at start-up:
+// scripts and frames this app never uses and the Content-Security-Policy does not allow. initializeAuth with just the persistence layers keeps the
+// same remembered identity (IndexedDB, then local storage, then session storage) without them. A second call returns the existing instance.
+function openAuth(app) {
+  try {
+    return initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
+  } catch {
+    return getAuth(app);
+  }
+}
+
 export const unconfiguredSession = Object.freeze({
   get state() { return { kind: "unconfigured" }; },
   describe: () => ({ text: "Sync is not configured. Observations are kept on this device.", buttons: [] }),
@@ -52,7 +63,7 @@ export function startOutbox({ onChange }) {
       firebase: {
         useEmulators,
         app: firebaseApp,
-        auth: getAuth,
+        auth: openAuth,
         firestore: getFirestore,
         connectEmulators: ({ auth, db }) => {
           connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });

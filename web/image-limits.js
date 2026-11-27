@@ -18,6 +18,7 @@ export const IMAGE_MESSAGES = Object.freeze({
   tooBig: "This image is larger than 10 MB. Choose a smaller photo.",
   notImage: "This file is not a PNG or JPEG image.",
   gif: "This looks like a GIF, not a PNG or JPEG. Choose a PNG or JPEG label.",
+  heic: "This looks like a HEIC photo (the iPhone default). Export it as JPEG or PNG, or set the camera to Most Compatible, then choose it again.",
   damaged: "This image looks damaged: its size could not be read.",
   undecodable: "This image could not be read. It may be damaged.",
   dimensions: (width, height) => `This image is too large to read safely (${width} × ${height} pixels). Use a photo under 40 megapixels.`,
@@ -29,6 +30,8 @@ export function sniffImage(bytes) {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "jpeg";
   if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38])) return "gif";
+  // ISO base media "ftyp" box with a HEIF brand: the iPhone default photo format, which browsers cannot decode here.
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(4, 8)) === "ftyp" && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(String.fromCharCode(...bytes.slice(8, 12)))) return "heic";
   return null;
 }
 
@@ -59,12 +62,14 @@ export function imageSize(bytes, kind) {
 }
 
 export async function inspectImage(blob) {
+  if (/^image\/(heic|heif)/.test(blob.type)) throw new ImageProblem(IMAGE_MESSAGES.heic);
   if (!["image/png", "image/jpeg"].includes(blob.type)) throw new ImageProblem(IMAGE_MESSAGES.type);
   if (blob.size === 0) throw new ImageProblem(IMAGE_MESSAGES.empty);
   if (blob.size > MAX_IMAGE_BYTES) throw new ImageProblem(IMAGE_MESSAGES.tooBig);
   const head = new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer());
   const kind = sniffImage(head);
   if (kind === "gif") throw new ImageProblem(IMAGE_MESSAGES.gif);
+  if (kind === "heic") throw new ImageProblem(IMAGE_MESSAGES.heic);
   if (!kind) throw new ImageProblem(IMAGE_MESSAGES.notImage);
   const size = imageSize(head, kind);
   if (!size || !size.width || !size.height) throw new ImageProblem(IMAGE_MESSAGES.damaged);

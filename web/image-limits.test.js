@@ -120,3 +120,15 @@ describe("fitBlob (the evidence crop encoder)", () => {
     assert.equal((await fitBlob(async () => jpegOf(204_799))), null);
   });
 });
+
+describe("HEIC photos", () => {
+  const heic = brand => new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, ...[...brand].map(char => char.charCodeAt(0)), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+  test("a HEIC file is named as HEIC, whatever type the browser reports", async () => {
+    for (const type of ["image/heic", "image/heif", "image/jpeg", "image/png"]) {
+      await assert.rejects(inspectImage(blobOf(heic("heic"), type)), error => error instanceof ImageProblem && error.message === IMAGE_MESSAGES.heic, type);
+    }
+    assert.equal(sniffImage(heic("mif1")), "heic");
+    assert.equal(sniffImage(heic("isom")), null, "an ordinary MP4 is not HEIC");
+  });
+});
