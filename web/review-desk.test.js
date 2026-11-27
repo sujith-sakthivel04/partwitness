@@ -368,11 +368,11 @@ describe("rows and approval", () => {
     h.approveResult = () => { throw new ApproveError("revision", { currentRevision: 9 }); };
     await h.desk.approveRow("op-1", "p01");
     let row = h.desk.state.rows[0];
-    assert.equal(row.result.message, "Item changed to revision 9. Review again?");
+    assert.equal(row.result.message, "Item changed to version 9. Review again?");
     assert.equal(row.canAct, true, "the reviewer may look again and approve against the new revision");
     h.items.at(-1).onData([{ itemId: "item-1", revision: 9, catalogVersion: "v1" }]);
     row = h.desk.state.rows[0];
-    assert.equal(row.result.message, "Item changed to revision 9. Review again?");
+    assert.equal(row.result.message, "Item changed to version 9. Review again?");
     assert.equal(h.desk.state.item.revision, 9);
     assert.equal(row.stale, true);
     h.approveResult = null;
@@ -385,7 +385,7 @@ describe("rows and approval", () => {
   test("each approve failure shows its documented message and clears the busy flag", async () => {
     const cases = [
       [new ApproveError("self"), "You can't approve your own observation."],
-      [new ApproveError("stale", { baseRevision: 5, currentRevision: 7 }), "Based on revision 5, current is 7. Confirm against the current revision."],
+      [new ApproveError("stale", { baseRevision: 5, currentRevision: 7 }), "Based on version 5, current is 7. Confirm against the current version."],
       [new ApproveError("offline"), "Approving needs a connection"],
       [Object.assign(new Error("x"), { code: "permission-denied" }), "Only reviewers can approve."],
       [Object.assign(new Error("secret"), { code: "internal" }), "Could not approve: internal"],

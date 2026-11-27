@@ -18,6 +18,7 @@ import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { createAutoJoin } from "./auto-join.js";
+import { itemLabel } from "./item-label.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
@@ -1001,7 +1002,7 @@ async function refreshOutbox() {
   const items = await outbox.listItems();
   ui["item-picker"].replaceChildren(
     new Option("Choose an item…", ""),
-    ...items.map(({ itemId, revision }) => new Option(`${visibleText(itemId, { max: 64 })}, revision ${visibleText(revision, { max: 12 })}`, itemId)),
+    ...items.map(({ itemId }) => new Option(itemLabel(itemId, (value, max) => visibleText(value, { max })), itemId)),
   );
   ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
   const all = await outbox.list();

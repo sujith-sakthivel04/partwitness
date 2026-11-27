@@ -209,16 +209,16 @@ describe("a commit denied by the rules", () => {
 describe("messages", () => {
   test("approved and each failure map to the documented text", () => {
     assert.equal(approveMessage({ decisionId: "x" }), "Approved.");
-    assert.equal(approveMessage(new ApproveError("revision", { currentRevision: 9 })), "Item changed to revision 9. Review again?");
-    assert.equal(approveMessage(new ApproveError("stale", { baseRevision: 5, currentRevision: 7 })), "Based on revision 5, current is 7. Confirm against the current revision.");
+    assert.equal(approveMessage(new ApproveError("revision", { currentRevision: 9 })), "Item changed to version 9. Review again?");
+    assert.equal(approveMessage(new ApproveError("stale", { baseRevision: 5, currentRevision: 7 })), "Based on version 5, current is 7. Confirm against the current version.");
     assert.equal(approveMessage(new ApproveError("self")), "You can't approve your own observation.");
     assert.equal(approveMessage(Object.assign(new Error("x"), { code: "permission-denied" })), "Only reviewers can approve.");
     assert.equal(approveMessage(new ApproveError("offline")), "Approving needs a connection");
   });
 
   test("message helpers and constants agree", () => {
-    assert.equal(revisionMessage(3), "Item changed to revision 3. Review again?");
-    assert.equal(staleMessage(1, 2), "Based on revision 1, current is 2. Confirm against the current revision.");
+    assert.equal(revisionMessage(3), "Item changed to version 3. Review again?");
+    assert.equal(staleMessage(1, 2), "Based on version 1, current is 2. Confirm against the current version.");
     assert.equal(APPROVE_MESSAGES.denied, "Only reviewers can approve.");
   });
 

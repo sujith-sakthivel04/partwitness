@@ -85,7 +85,7 @@ describe("reviewer desk view", () => {
     const text = root.text();
     assert.match(text, /Engine: manual/);
     assert.match(text, /Match: AMBIGUOUS/);
-    assert.match(text, /Based on revision 5, current is 7\. Confirm against the current revision\./);
+    assert.match(text, /Based on version 5, current is 7\. Confirm against the current version./);
     assert.match(text, /Manufacturer ACME Part number PSU-0X4F-750 Revision B/);
     assert.match(text, /Captured by another user\./);
     assert.doesNotMatch(text, /tech-uid|rev-uid/);
@@ -105,7 +105,7 @@ describe("reviewer desk view", () => {
   test("a decided observation shows the decision and no candidate buttons", () => {
     const { d } = desk({ decisions: [{ id: "x", opId: "op-1", decidedPartId: "p02", actorUid: "rev-uid-999999", fromRevision: 7, toRevision: 8 }] });
     const { root } = draw(d.state);
-    assert.match(root.text(), /Decided by you: ACME PSU-0X4F-750 Rev 8, revision 7 to 8/);
+    assert.match(root.text(), /Decided by you: ACME PSU-0X4F-750 Rev 8, version 7 to 8/);
     assert.equal(buttons(root).filter(b => b.textContent.startsWith("Approve ")).length, 0);
   });
 
@@ -139,7 +139,7 @@ describe("reviewer desk view", () => {
     const { root } = draw(d.state);
     assert.equal(root.find(node => /stamp-mark/.test(node.className)).length, 1);
     const ledger = root.find(node => node.className === "ledger")[0];
-    assert.match(ledger.text(), /revision 7 to 8/);
+    assert.match(ledger.text(), /version 7 to 8/);
   });
 
   test("a decided card shows the approved part and its comparison, and the sentence only in the ledger", () => {
@@ -281,7 +281,7 @@ describe("reviewer desk view", () => {
     const picked = [];
     const { root } = draw(d.state, { selectItem: id => picked.push(id) });
     const select = root.find(node => node.tagName === "select")[0];
-    assert.deepEqual(select.children.map(option => option.textContent), ["Choose an item…", "item-1, revision 7"]);
+    assert.deepEqual(select.children.map(option => option.textContent), ["Choose an item…", "Demo item 1"]);
     assert.equal(select.value, "item-1");
     select.value = "";
     select.listeners.change();
@@ -533,7 +533,7 @@ describe("hostile data on the reviewer desk", () => {
     const { d } = desk({ item, observations: [obs("op-1", { baseRevision: 1 })] });
     const { root } = draw(d.state);
     const select = root.find(node => node.tagName === "select")[0];
-    assert.equal(select.children[1].textContent, "item⟨U+202E⟩1<script>, revision 7⟨U+200B⟩");
+    assert.equal(select.children[1].textContent, "item⟨U+202E⟩1<script>");
     for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), JSON.stringify(text));
     assert.equal(select.children[1].value, "item\u202e1<script>", "the value is the real id, for lookups");
   });
@@ -554,10 +554,10 @@ describe("hostile data on the reviewer desk", () => {
   });
 
   test("stale and revision messages that quote a hostile revision show markers and a capped length", () => {
-    assert.equal(staleMessage("5\u202e", "7\u200b"), "Based on revision 5⟨U+202E⟩, current is 7⟨U+200B⟩. Confirm against the current revision.");
-    assert.equal(revisionMessage("9\u0000"), "Item changed to revision 9⟨U+0000⟩. Review again?");
-    assert.match(revisionMessage("9".repeat(5000)), /^Item changed to revision 9{12}… \(4988 more characters\)\. Review again\?$/);
-    assert.equal(staleMessage(1, 2), "Based on revision 1, current is 2. Confirm against the current revision.");
+    assert.equal(staleMessage("5\u202e", "7\u200b"), "Based on version 5⟨U+202E⟩, current is 7⟨U+200B⟩. Confirm against the current version.");
+    assert.equal(revisionMessage("9\u0000"), "Item changed to version 9⟨U+0000⟩. Review again?");
+    assert.match(revisionMessage("9".repeat(5000)), /^Item changed to version 9{12}… \(4988 more characters\)\. Review again\?$/);
+    assert.equal(staleMessage(1, 2), "Based on version 1, current is 2. Confirm against the current version.");
   });
 
   test("a decided observation's decision text is safe too", () => {
@@ -567,7 +567,7 @@ describe("hostile data on the reviewer desk", () => {
     });
     const { root } = draw(d.state);
     for (const text of everyText(root)) assert.ok(!HIDDEN.test(text), JSON.stringify(text));
-    assert.match(root.text(), /Decided by another reviewer: A⟨U\+202E⟩B X Rev 1, revision 7⟨U\+202E⟩ to 8/);
+    assert.match(root.text(), /Decided by another reviewer: A⟨U\+202E⟩B X Rev 1, version 7⟨U\+202E⟩ to 8/);
   });
 
   test("approving a card whose text is hostile still sends the observation's real opId", async () => {

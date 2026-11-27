@@ -1,6 +1,7 @@
 // Draws the reviewer desk from the controller's state. createElement and textContent only:
 // no HTML strings. `doc` is the document (or a fake), `urls` makes and revokes blob URLs.
 import { staleMessage } from "./approve.js";
+import { itemLabel } from "./item-label.js";
 import { visibleText } from "./visible-text.js";
 import { compareText, describeDiff } from "./char-diff.js";
 import { buildWorkbench, skeleton } from "./review-table.js";
@@ -60,7 +61,7 @@ export function decisionText(row, state) {
   const { decision } = row;
   const part = state.parts.find(entry => entry.id === decision.decidedPartId);
   const who = decision.actorUid && decision.actorUid === row.currentUid ? "you" : "another reviewer";
-  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"}, revision ${show(decision.fromRevision, 12)} to ${show(decision.toRevision, 12)}`;
+  return `Decided by ${who}: ${part ? partText(part) : "a catalog part"}, version ${show(decision.fromRevision, 12)} to ${show(decision.toRevision, 12)}`;
 }
 
 function card(doc, row, state, handlers, urls) {
@@ -172,7 +173,7 @@ function card(doc, row, state, handlers, urls) {
     const confirmed = state.parts.find(entry => entry.id === row.decision.decidedPartId);
     const record = el(doc, "dl");
     const values = [["Part", confirmed ? partText(confirmed) : "Catalog part unavailable"],
-      ["Item revision", `${show(row.decision.fromRevision, 12)} to ${show(row.decision.toRevision, 12)}`]];
+      ["Item version", `${show(row.decision.fromRevision, 12)} to ${show(row.decision.toRevision, 12)}`]];
     if (row.decision.id) values.push(["Decision ID", show(row.decision.id, 80)]);
     for (const [name, value] of values) {
       const line = el(doc, "div");
@@ -256,7 +257,7 @@ export function renderDesk(doc, root, state, handlers, urls) {
       return node;
     };
     select.append(option("Choose an item…", ""), ...state.items.map(item =>
-      option(`${show(item.itemId, 64)}, revision ${show(item.revision, 12)}${item.state === "DECIDED" ? ", decided" : ""}`, item.itemId)));
+      option(`${itemLabel(item.itemId, show)}${item.state === "DECIDED" ? ", decided" : ""}`, item.itemId)));
     select.value = state.selectedId ?? "";
     select.addEventListener("change", () => {
       view.openOpId = null;

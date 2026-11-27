@@ -17,7 +17,7 @@ describe("landing artifacts come from the product's own code", () => {
   });
 
   test("the decision sentence is the review view's own wording, with the revision change", () => {
-    assert.match(storyFacts().ledger, /^Decided by you: ACME PSU-0X4F-750 Rev 8, revision 7 to 8$/);
+    assert.match(storyFacts().ledger, /^Decided by you: ACME PSU-0X4F-750 Rev 8, version 7 to 8$/);
   });
 
   test("a read one letter off is not a match: the matcher says needs review, not unique", () => {
@@ -28,7 +28,7 @@ describe("landing artifacts come from the product's own code", () => {
   });
 
   test("the stale sentence is approve.js's wording", () => {
-    assert.equal(staleCase().text, "Based on revision 5, current is 7. Confirm against the current revision.");
+    assert.equal(staleCase().text, "Based on version 5, current is 7. Confirm against the current version.");
   });
 
   test("the queue counts come from the table's counting after a real approval", () => {

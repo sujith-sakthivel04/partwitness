@@ -7,6 +7,7 @@ import { configuredRoute, createModelRegistry, modalities, modelEntries } from "
 import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { createAutoJoin } from "./auto-join.js";
+import { itemLabel } from "./item-label.js";
 import { appCheckRejectionStatus } from "./app-check.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
@@ -82,7 +83,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   };
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
-    createAutoJoin, manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
+    createAutoJoin, itemLabel, manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
     normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, lateFailureOf, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),

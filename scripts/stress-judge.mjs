@@ -235,7 +235,7 @@ async function scenarioB(browser) {
   if (approved !== 1) throw new Error(`Exactly one reviewer should see "Approved."; ${approved} did. Messages: ${messages.map(m => m.slice(0, 160)).join(" || ")}`);
   if (!other) throw new Error(`The other reviewer should see a revision (stale) message. Messages: ${messages.map(m => m.slice(0, 160)).join(" || ")}`);
   const revisionAfter = Number((await (await fetch(`${FS}/items/${item}`, { headers: OWNER })).json()).fields.revision.integerValue);
-  return `two profiles approved ${item} at once: 1 decision, revision ${revisionBefore} to ${revisionAfter}, the other saw "${other.match(/(Item changed to revision \d+\. Review again\?|Based on revision \d+, current is \d+\.)/)?.[0] ?? "a revision message"}"`;
+  return `two profiles approved ${item} at once: 1 decision, revision ${revisionBefore} to ${revisionAfter}, the other saw "${other.match(/(Item changed to version \d+\. Review again\?|Based on version \d+, current is \d+\.)/)?.[0] ?? "a revision message"}"`;
 }
 
 async function scenarioC(browser) {
