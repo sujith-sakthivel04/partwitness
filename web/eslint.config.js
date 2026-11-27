@@ -4,7 +4,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 export default [
-  { ignores: ["dist/**", "dist-csp/**", "node_modules/**", "public/ocr/**", "fixtures/**", "coverage/**"] },
+  { ignores: ["dist*/**", "node_modules/**", "public/ocr/**", "fixtures/**", "coverage/**"] },
   js.configs.recommended,
   {
     files: ["**/*.js", "**/*.mjs"],

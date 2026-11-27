@@ -209,6 +209,7 @@ function enhanceSelect(select) {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "dd-trigger";
+  trigger.setAttribute("role", "combobox");
   trigger.setAttribute("aria-haspopup", "listbox");
   trigger.setAttribute("aria-expanded", "false");
   trigger.setAttribute("aria-controls", `${id}-menu`);
@@ -235,6 +236,7 @@ function enhanceSelect(select) {
   const label = select.closest("label");
   const named = select.getAttribute("aria-label") || (label ? [...label.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join(" ").trim() : "");
   if (named) trigger.setAttribute("aria-label", named);
+  menu.setAttribute("aria-label", named || "Options");
 
   let active = -1;
   const options = () => [...menu.children];

@@ -26,7 +26,7 @@ if (preview && stage) {
   // ---- enhancement: a CSS filter on the preview and the loupe only; the OCR reads the original file --------------------
   const MODES = { original: "", contrast: "contrast(175%) grayscale(100%) brightness(105%)", invert: "invert(92%) hue-rotate(180deg) contrast(130%)" };
   const state = { mode: "original", brightness: 100, contrast: 100 };
-  const modeButtons = [...document.querySelectorAll("[data-light]")];
+  const modeButtons = [...document.querySelectorAll("button[data-light]")];
   const sliders = { brightness: $("enh-brightness"), contrast: $("enh-contrast") };
   function paintFilter() {
     const parts = [MODES[state.mode], state.brightness !== 100 ? `brightness(${state.brightness}%)` : "", state.contrast !== 100 ? `contrast(${state.contrast}%)` : ""].filter(Boolean);

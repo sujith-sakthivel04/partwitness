@@ -48,7 +48,7 @@ if (photo && original && workbench) {
   loupe.style.width = loupe.style.height = `${LENS.size}px`;
 
   // ---- lighting modes: a filter on the label image (and on its magnified copy in the loupe) ---------------------
-  const modeButtons = [...document.querySelectorAll("[data-light]")];
+  const modeButtons = [...document.querySelectorAll("button[data-light]")];
   for (const button of modeButtons) {
     button.addEventListener("click", () => {
       original.setAttribute("data-light", button.dataset.light);
@@ -114,7 +114,11 @@ if (photo && original && workbench) {
   const zoomTag = $("#macro-zoom");
   function paintZoom() {
     const shown = photo.getBoundingClientRect().width / 880;
-    if (zoomTag && shown > 0) zoomTag.textContent = `${(1.3 / shown).toFixed(1)}x`;
+    if (zoomTag && shown > 0) {
+      zoomTag.textContent = `${(1.3 / shown).toFixed(1)}x`;
+      // the button's name keeps containing its visible text (the zoom and "B vs 8")
+      $("#sample-magnifier")?.setAttribute("aria-label", `${zoomTag.textContent} MACRO B vs 8: inspect the enlarged revision B`);
+    }
   }
   paintZoom();
   addEventListener("resize", paintZoom);

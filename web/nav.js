@@ -83,7 +83,7 @@ export function mountNav(doc, container, current, { onSwitchRole, roleChip, swit
       if (!switchButton) return;
       target = switchTarget(state);
       switchButton.hidden = !target;
-      if (target) switchButton.setAttribute("aria-label", `Switch to ${target}`);
+      if (target) switchButton.setAttribute("aria-label", `Switch role, to ${target}`);
     },
     // The one motion that answers a save: when the state changes, the bar presses in from the left.
     setTape: rows => {

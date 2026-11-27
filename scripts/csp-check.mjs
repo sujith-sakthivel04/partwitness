@@ -50,8 +50,10 @@ try {
   const page = await Page.open(browser, await browser.newContext());
   await page.send("Log.enable");
   const seen = [];
+  const hosts = new Set();
   browser.on(message => {
     if (message.sessionId !== page.sessionId) return;
+    if (message.method === "Network.requestWillBeSent" && /^https?:/.test(message.params.request.url)) hosts.add(new URL(message.params.request.url).host);
     if (message.method === "Log.entryAdded") seen.push(`${message.params.entry.source}/${message.params.entry.level}: ${message.params.entry.text.slice(0, 220)}`);
   });
   const check = async name => {
@@ -73,6 +75,11 @@ try {
   await page.click(`document.getElementById('second-opinion')`);
   await sleep(800);
   await check("capture.html (OCR with the wasm worker, dialog opened)");
+  // Every host the pages talked to: this app's own origin and the two emulators, and nothing else (no Google script, no font CDN).
+  const allowed = new Set(["localhost:5191", "127.0.0.1:8080", "127.0.0.1:9099"]);
+  const strangers = [...hosts].filter(host => !allowed.has(host));
+  violations += strangers.length;
+  console.log(JSON.stringify({ hostsContacted: [...hosts].sort(), unexpected: strangers }));
 } finally {
   await browser.close();
   server.close();
