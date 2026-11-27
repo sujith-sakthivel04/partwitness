@@ -1837,3 +1837,25 @@ describe("the cloud second opinion: deadline abort, Reset, late answers and the 
     assert.equal(status(app), "Second opinion failed. The local assessment is still available.");
   });
 });
+
+describe("the no-model manual form seeded from OCR", () => {
+  const word = ([text, line], i) => ({ text, confidence: 99, bbox: { x0: i * 10, y0: line * 10, x1: i * 10 + 8, y1: line * 10 + 5 }, lineIndex: line });
+  const label = first => [[first, 0], ["P/N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2]].map(word);
+
+  test("a noise first word leaves the manufacturer field empty, with the part number and revision filled", async () => {
+    for (const noise of ["$5", "Be"]) {
+      const app = await mount({ available: () => "unavailable", ocr: async () => label(noise) });
+      await app.load();
+      assert.equal(app.inputs.manufacturer.value, "", noise);
+      assert.equal(app.inputs.partNumber.value, "PSU-0X4F-750");
+      assert.equal(app.inputs.revision.value, "C");
+      assert.equal(app.nodes["manual-form"].hidden, false);
+    }
+  });
+
+  test("a plausible first word still prefills the manufacturer", async () => {
+    const app = await mount({ available: () => "unavailable", ocr: async () => label("ACME") });
+    await app.load();
+    assert.equal(app.inputs.manufacturer.value, "ACME");
+  });
+});

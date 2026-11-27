@@ -1,5 +1,6 @@
 import { PREFIX_TOKEN, onSameLine } from "./label-fields.js";
 import { matchCatalog } from "./catalog.js";
+import { plausibleManufacturer } from "./plausible-manufacturer.js";
 
 // The prefixes the no-model reading looks for: the shared ones, plus PIN and SIN, which is how OCR often reads a slash in P/N and
 // S/N on a small or tilted photo. Used only to find the fields; what leaves the device is still decided by PREFIX_TOKEN.
@@ -23,8 +24,9 @@ export function manualFallback(state, tokens) {
 
   return {
     // A first token that is a field prefix (P/N, PN, REV, S/N) is the start of a field, never the maker: when the maker line was
-    // lost (blur, glare, a crop), the maker stays empty for the person to fill in, instead of showing "P/N:" as the maker.
-    manufacturer: tokens[0] && !READING_PREFIX.test(tokens[0].text.trim()) ? tokens[0].text : "",
+    // lost (blur, glare, a crop), the maker stays empty for the person to fill in, instead of showing "P/N:" as the maker. The same
+    // holds for a first word that is not plausible as a maker ("$5", "Be", a number fragment): nothing is pre-filled.
+    manufacturer: tokens[0] && !READING_PREFIX.test(tokens[0].text.trim()) && plausibleManufacturer(tokens[0].text) ? tokens[0].text : "",
     partNumber: afterPrefix("P"),
     revision: afterPrefix("R"),
   };

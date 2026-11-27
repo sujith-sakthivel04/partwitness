@@ -61,3 +61,26 @@ test("OCR's usual misreads of the slash, PIN: and SIN:, still find the part numb
   // a real word is still a manufacturer
   assert.equal(read([["PINNACLE", 0], ["P/N:", 1], ["X-1", 1]]).manufacturer, "PINNACLE");
 });
+
+test("no-model prefill: a first OCR word that is not plausible as a maker leaves the manufacturer empty; part number and revision still fill", () => {
+  const read = first => manualFallback("unavailable", [first, "P/N:", "PSU-0X4F-750", "REV:", "C"].map((text, i) => ({ text, lineIndex: i < 1 ? 0 : i < 3 ? 1 : 2, confidence: 99 })));
+  for (const noise of ["Be", "$5", "a1", "5", "A", "12345", "--"]) {
+    assert.deepEqual(read(noise), { manufacturer: "", partNumber: "PSU-0X4F-750", revision: "C" }, noise);
+  }
+});
+
+test("no-model prefill: a plausible first word still prefills the manufacturer", () => {
+  const read = first => manualFallback("unavailable", [first, "P/N:", "PSU-0X4F-750", "REV:", "C"].map((text, i) => ({ text, lineIndex: i < 1 ? 0 : i < 3 ? 1 : 2, confidence: 99 })));
+  for (const maker of ["ACME", "acme", "ACWE", "ZENITH", "Foo-Bar"]) assert.equal(read(maker).manufacturer, maker, maker);
+});
+
+test("no-model prefill: the existing Clear and Worn manual flows are unchanged", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { normalizeTokens } = await import("./privacy/redact.js");
+  const sets = JSON.parse(readFileSync(new URL("./test/fixtures/measure/ocr-tokens.json", import.meta.url), "utf8"));
+  for (const [file, revision] of [["clear-01-psu-c.png", "C"], ["pair-01-b8-worn.png", "B"]]) {
+    for (let run = 0; run < 5; run++) {
+      assert.deepEqual(manualFallback("unavailable", normalizeTokens(sets[file])), { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision }, file);
+    }
+  }
+});

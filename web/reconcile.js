@@ -14,8 +14,11 @@
 // stays empty for manual entry. Part number and revision are not affected by this.
 // Every field keeps what the model said (`modelValue`), so the page can show both.
 import { fieldNames } from "./label-fields.js";
-import { catalog } from "./catalog.js";
 import { manualFallback } from "./manual-entry.js";
+import { plausibleManufacturer } from "./plausible-manufacturer.js";
+
+// kept as an export of this module: existing importers and tests use it from here
+export { plausibleManufacturer };
 
 const normalize = value => String(value ?? "").toUpperCase().replace(/\s+/g, "");
 
@@ -26,30 +29,6 @@ function modelField(field, tokens) {
   if (words.some(word => typeof word !== "string")) return { value: "", indices: [] };
   const value = words.join(" ");
   return field.value === value ? { value, indices } : { value: "", indices: [] };
-}
-
-const manufacturers = [...new Set(catalog.map(row => normalize(row.manufacturer)))];
-
-// Levenshtein distance, bailing out above `limit` (words here are short).
-function editDistance(a, b, limit) {
-  if (Math.abs(a.length - b.length) > limit) return limit + 1;
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + Number(a[i - 1] !== b[j - 1]));
-    previous = row;
-  }
-  return previous[b.length];
-}
-
-// Is this OCR word believable as a manufacturer? A catalog manufacturer exactly, or within 1 edit (2 for a long name), or a clear
-// maker shape: letters only (a hyphen, ampersand or apostrophe inside is fine), at least 3 letters, not a number or symbol fragment.
-export function plausibleManufacturer(text) {
-  const word = String(text ?? "").trim();
-  const key = normalize(word);
-  if (!key) return false;
-  if (manufacturers.some(known => known === key || editDistance(known, key, key.length >= 6 ? 2 : 1) <= (key.length >= 6 ? 2 : 1))) return true;
-  return /^[A-Za-z][A-Za-z'&-]*[A-Za-z]$/.test(word) && word.replace(/[^A-Za-z]/g, "").length >= 3;
 }
 
 function agrees(a, b) {
