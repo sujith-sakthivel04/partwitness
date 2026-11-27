@@ -8,7 +8,7 @@ import { approve, commandIdFor } from "./approve.js";
 import { buildReviewModel } from "./review-model.js";
 import { SEED_OBSERVATIONS, seedObservationDoc } from "../scripts/seed-emulator.js";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { Bytes, Timestamp, deleteDoc, doc, getDoc, getDocs, collection, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { Bytes, Timestamp, collectionGroup, deleteDoc, doc, getDoc, getDocs, collection, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
 const WID = "demo";
 const OTHER = "other";
@@ -820,5 +820,59 @@ describe("seeded observations", () => {
       const data = await seedObservationDoc(seeded, { actorUid: "tech" });
       await assertSucceeds(setDoc(doc(as("tech"), obsPath(seeded.opId)), { ...data, receivedAt: serverTimestamp() }));
     }
+  });
+});
+
+describe("default deny and collection-group reads", () => {
+  test("a path the rules never mention is closed to everyone: top level, under a workspace, and under an item", async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "secrets/s1"), { v: 1 });
+      await setDoc(doc(db, `workspaces/${WID}/secrets/s1`), { v: 1 });
+      await setDoc(doc(db, `workspaces/${WID}/items/${ITEM}/notes/n1`), { v: 1 });
+      await setDoc(doc(db, "workspaces/loose"), { v: 1 });
+    });
+    for (const uid of ["rev", "tech"]) {
+      const db = as(uid);
+      await assertFails(getDoc(doc(db, "secrets/s1")));
+      await assertFails(getDocs(collection(db, "secrets")));
+      await assertFails(getDoc(doc(db, `workspaces/${WID}/secrets/s1`)));
+      await assertFails(getDocs(collection(db, `workspaces/${WID}/secrets`)));
+      await assertFails(getDoc(doc(db, `workspaces/${WID}/items/${ITEM}/notes/n1`)));
+      await assertFails(getDoc(doc(db, "workspaces/loose")));
+      await assertFails(setDoc(doc(db, "secrets/new"), { v: 1 }));
+      await assertFails(setDoc(doc(db, `workspaces/${WID}/secrets/new`), { v: 1 }));
+      await assertFails(setDoc(doc(db, `workspaces/${WID}/items/${ITEM}/notes/new`), { v: 1 }));
+    }
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, "secrets/s1")));
+    await assertFails(setDoc(doc(anon, "secrets/new"), { v: 1 }));
+  });
+
+  test("collection-group queries cannot read across workspaces or around the path rules", async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), obsPath("o1")), observation("o1")));
+    for (const group of ["observations", "members", "decisions", "items", "parts", "evidence", "receipts"]) {
+      await assertFails(getDocs(collectionGroup(as("rev"), group)));
+      await assertFails(getDocs(collectionGroup(as("tech"), group)));
+      await assertFails(getDocs(collectionGroup(env.unauthenticatedContext().firestore(), group)));
+    }
+  });
+
+  test("a member cannot delete their own active member doc, and a role switch must be a plain string", async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "config/demo"), { joinOpen: true }));
+    const db = as("tech");
+    await assertFails(deleteDoc(doc(db, `workspaces/${WID}/members/tech`)));
+    await assertFails(updateDoc(doc(db, `workspaces/${WID}/members/tech`), { role: 1 }));
+    await assertFails(updateDoc(doc(db, `workspaces/${WID}/members/tech`), { role: ["reviewer"] }));
+    await assertFails(updateDoc(doc(db, `workspaces/${WID}/members/tech`), { role: null }));
+  });
+
+  test("a technician and a reviewer cannot read another member's doc", async () => {
+    await seed();
+    await assertFails(getDoc(doc(as("tech"), `workspaces/${WID}/members/rev`)));
+    await assertFails(getDoc(doc(as("rev"), `workspaces/${WID}/members/tech`)));
   });
 });
