@@ -1994,3 +1994,19 @@ describe("Reading label… while a sample or file is read", () => {
     assert.equal(app.nodes["reading-state"].hidden, true);
   });
 });
+
+describe("the item picker during refreshes", () => {
+  test("a refresh with the same items leaves the picker's options alone, so an open list is never rebuilt", async () => {
+    const app = await mount();
+    await flush();
+    const before = app.nodes["item-picker"].children;
+    assert.ok(before.length > 1);
+    app.nodes["item-picker"].value = "item-1";
+    await app.refresh();
+    await flush();
+    await app.refresh();
+    await flush();
+    assert.equal(app.nodes["item-picker"].children, before, "same option objects: nothing was replaced");
+    assert.equal(app.nodes["item-picker"].value, "item-1", "the choice survives the refreshes");
+  });
+});

@@ -1018,16 +1018,24 @@ function renderSession() {
   ui["session-note"].hidden = session.state.kind === "unconfigured";
 }
 
+let renderedPicker = "";
+
 async function refreshOutbox() {
   if (!outboxHandle) return;
   const { outbox } = outboxHandle;
-  const selected = ui["item-picker"].value;
   const items = await outbox.listItems();
-  ui["item-picker"].replaceChildren(
-    new Option("Choose an item…", ""),
-    ...items.map(({ itemId }) => new Option(itemLabel(itemId, (value, max) => visibleText(value, { max })), itemId)),
-  );
-  ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
+  // The picker's options are only touched when the list of items really changed (a sync or session update fires this often), so an open
+  // list and the person's choice are never disturbed by a refresh. The choice is read after the await, not before it.
+  const pickerKey = JSON.stringify(items.map(({ itemId }) => itemId));
+  if (pickerKey !== renderedPicker) {
+    const selected = ui["item-picker"].value;
+    renderedPicker = pickerKey;
+    ui["item-picker"].replaceChildren(
+      new Option("Choose an item…", ""),
+      ...items.map(({ itemId }) => new Option(itemLabel(itemId, (value, max) => visibleText(value, { max })), itemId)),
+    );
+    ui["item-picker"].value = items.some(({ itemId }) => itemId === selected) ? selected : "";
+  }
   const all = await outbox.list();
   const rows = all.slice().reverse().slice(0, 10);
   ui["outbox-list"].replaceChildren(...rows.map(row => {

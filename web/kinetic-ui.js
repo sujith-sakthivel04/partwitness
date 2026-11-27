@@ -237,13 +237,22 @@ function enhanceSelect(select) {
 
   let active = -1;
   const options = () => [...menu.children];
-  function paint() {
+  function paintTrigger() {
     const chosen = select.selectedOptions[0];
     text.textContent = chosen ? chosen.textContent : "";
     trigger.disabled = select.disabled;
+  }
+  function paint() {
+    paintTrigger();
     options().forEach(item => item.setAttribute("aria-selected", String(item.dataset.value === select.value)));
   }
+  // While the list is open its items are never replaced: a page that refreshes its options (the capture page's items refresh) would
+  // otherwise destroy the item under the pointer between press and release. The rebuild waits until the list closes, and a choice is
+  // made by the item's value, so it still lands on the right option if the select changed underneath.
+  let rebuildLater = false;
   function rebuild() {
+    if (wrap.dataset.open === "true") { rebuildLater = true; paintTrigger(); return; }
+    rebuildLater = false;
     menu.replaceChildren(...[...select.options].map((option, index) => {
       const item = document.createElement("li");
       item.setAttribute("role", "option");
@@ -284,9 +293,11 @@ function enhanceSelect(select) {
     trigger.removeAttribute("aria-activedescendant");
     options().forEach(item => item.classList.remove("is-active"));
     if (refocus) trigger.focus();
+    if (rebuildLater) rebuild();
   }
   function choose(index) {
-    const option = select.options[index];
+    const value = options()[index]?.dataset.value;
+    const option = [...select.options].find(candidate => candidate.value === value);
     close(true);
     if (!option || option.value === select.value) return;
     valueSetter.set.call(select, option.value);
