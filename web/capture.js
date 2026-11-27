@@ -39,6 +39,13 @@ const registry = createModelRegistry();
 let busy = false;
 let staleOpId = null;
 let staleModelKind;
+// The cloud second opinion that is in flight right now (a request or its retry pause), so Reset can cancel it. Not a lock: it never
+// disables anything; it only lets Reset act while a request runs.
+let cloudRun;
+// After the client request is aborted, how long to wait for the call to actually end before treating it as stuck. A call that ends
+// within this time holds no "Model busy" lock; one that does not (for example the SDK's on-device fallback, which cannot be cancelled)
+// keeps the lock until it ends or the owner presses Reset.
+const CANCEL_GRACE_MS = 750;
 let availability = "checking";
 let downloadProgress;
 let model;
@@ -114,8 +121,8 @@ function updateButtons() {
   else if (ui.interpret.disabled && !busy && !reading && !modelBusy) reason = !prepared ? "Prepare the model first." : !tokens.length ? "Load a label first." : "";
   ui["model-reason"].textContent = reason;
   ui["model-busy"].hidden = !modelBusy;
-  ui["reset-model"].hidden = !modelBusy;
-  ui["reset-model"].disabled = busy;
+  ui["reset-model"].hidden = !modelBusy && !cloudRun;
+  ui["reset-model"].disabled = busy && !cloudRun;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
   ui["second-opinion"].hidden = !localAssessment || !sharePreviewPayload;
   ui["second-opinion"].disabled = busy || modelBusy;
@@ -655,6 +662,21 @@ ui.prepare.addEventListener("click", () => {
   return perform("Preparing model…", prepareModel);
 });
 ui["reset-model"].addEventListener("click", () => {
+  if (cloudRun) {
+    // A cloud request (or its retry pause) is in flight. Cancel the client request and any retry, drop its result (the operation id
+    // moves on, so the read that is still unwinding cannot render or touch the manual fields), and reset the route. This does not
+    // go through perform(): that is blocked while the request runs. The server's own work is not claimed to stop.
+    const { controller, kind } = cloudRun;
+    cloudRun = undefined;
+    startInterpretation(draft);
+    controller.abort();
+    staleOpId = null;
+    staleModelKind = undefined;
+    registry.reset(kind);
+    ui.status.textContent = "Second-opinion model reset. Confirm again to retry.";
+    updateButtons();
+    return;
+  }
   if (staleOpId === null) return;
   return perform("Resetting model session…", async () => {
     startInterpretation(draft);
@@ -711,11 +733,45 @@ async function runInterpretation(kind, payload, render) {
   const active = registry.get(kind);
   if (kind === "hybridLocalFirst" && readiness().available) await active.initializeDeviceModel();
   if (draft.draftVersion !== started.draftVersion) return;
-  const result = await interpret(active, payload, {
-    ...started, ...(kind === "cloudFirst" && { timeoutMs: 8000 }),
-  });
-  const pending = pendingModelCall(active);
-  if (pending) {
+  // The cloud second opinion: 8 s per attempt (not one budget for both attempts), the client request is aborted at the deadline, a timeout
+  // or a Reset is final (no further attempt), and Reset can cancel it while it runs. Nano keeps the original behavior.
+  let mine;
+  if (kind === "cloudFirst") {
+    mine = { opId: started.opId, kind, controller: new AbortController() };
+    cloudRun = mine;
+    updateButtons();
+  }
+  let result;
+  try {
+    result = await interpret(active, payload, {
+      ...started, ...(mine && { timeoutMs: 8000, perAttempt: true, signal: mine.controller.signal }),
+    });
+  } finally {
+    if (mine) {
+      if (cloudRun === mine) cloudRun = undefined;
+      updateButtons();
+    }
+  }
+  let pending = pendingModelCall(active);
+  const showLateFailure = error => {
+    const code = error?.code == null ? "" : ` [${error.code}]`;
+    ui.error.textContent = `${error?.name ?? "Error"}${code}: ${error?.message ?? "unknown error"}`;
+    ui.error.hidden = false;
+  };
+  // For the cloud route, only the current operation may take the lock or show a late error: a Reset (or a newer read) moves the id on.
+  const current = () => kind !== "cloudFirst" || draft.opId === started.opId;
+  if (pending && result.aborted) {
+    // The client request was aborted. Give it a moment to end: one that ends holds no "Model busy" lock; one that does not (it is
+    // uncancellable, such as the SDK's on-device fallback) keeps the lock below.
+    await Promise.race([pending, new Promise(resolve => setTimeout(resolve, CANCEL_GRACE_MS))]);
+    pending = pendingModelCall(active);
+    if (!pending && current()) {
+      // It ended inside the grace period. Our own abort is not an error (failure is null); any other failure is still shown once.
+      const error = await lateFailureOf(active);
+      if (error && current()) showLateFailure(error);
+    }
+  }
+  if (pending && current()) {
     staleOpId = started.opId;
     staleModelKind = kind;
     // Releases the lock if it is still this call's (a reset or a newer call may have taken it); says whether it did.
@@ -725,11 +781,6 @@ async function runInterpretation(kind, payload, render) {
       staleModelKind = undefined;
       updateButtons();
       return true;
-    };
-    const showLateFailure = error => {
-      const code = error?.code == null ? "" : ` [${error.code}]`;
-      ui.error.textContent = `${error?.name ?? "Error"}${code}: ${error?.message ?? "unknown error"}`;
-      ui.error.hidden = false;
     };
     // A model call that fails after its timeout lands in the same error line a failed action uses, once, and only if the page is
     // still waiting for that call (not after a reset).
@@ -763,7 +814,9 @@ function renderSecondOpinion(reference, payload, result, mode) {
   }
   if (result.state !== "proposed") {
     ui.status.textContent = result.state === "timeout"
-      ? "Second opinion timed out. The local assessment is still available."
+      ? (result.after === "invalid-output"
+        ? "Second opinion timed out after an unusable answer. The local assessment is still available."
+        : "Second opinion timed out. The local assessment is still available.")
       : "Second opinion failed. The local assessment is still available.";
     return;
   }

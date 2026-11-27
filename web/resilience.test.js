@@ -13,6 +13,7 @@ function fakeClock() {
       return id;
     },
     clearTimeout(id) { timers.delete(id); },
+    now: () => now,
     async advance(ms) {
       const end = now + ms;
       for (;;) {
@@ -212,4 +213,312 @@ test("a call that succeeds after the timeout has no failure, and one that reject
   const result2 = await work2;
   rejectCall(undefined);
   assert.ok((await result2.failure) instanceof Error);
+});
+
+// ---- per-attempt mode (the cloud second opinion): each attempt has its own deadline and is aborted at it ----------------------------
+const per = clock => ({ ...options(clock), perAttempt: true, timeoutMs: 8000 });
+// A request that honors the abort signal the way fetch does: it rejects with the signal's reason.
+const abortable = signal => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+const appCheckError = () => Object.assign(new Error("App Check verification failed."), { code: "app-check/rejected" });
+
+test("per attempt: the deadline aborts the request with the default AbortError reason, and the timeout is final", async () => {
+  const clock = fakeClock();
+  const signals = [];
+  const work = interpret((_repair, { signal }) => { signals.push(signal); return abortable(signal); }, per(clock));
+  await clock.advance(7999);
+  assert.equal(signals[0].aborted, false);
+  await clock.advance(1);
+  const result = await work;
+  assert.equal(result.kind, "timeout");
+  assert.equal(result.aborted, true);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[0].reason?.name, "AbortError", "any other reason makes @firebase/ai fall back to the uncancellable on-device call");
+  assert.deepEqual(result.attemptMs, [8000]);
+  await clock.advance(120000);
+  assert.equal(signals.length, 1, "a timeout starts no further attempt");
+  await result.settled;
+  assert.equal(await result.failure, null, "our own abort is not reported as a model error");
+});
+
+test("per attempt: an invalid answer then a successful retry, each attempt with its own 8 s", async () => {
+  const clock = fakeClock();
+  const signals = [];
+  let calls = 0;
+  const reply7s = raw => new Promise(resolve => clock.setTimeout(() => resolve(reply(raw)), 7000));
+  const work = interpret((_repair, { signal }) => { signals.push(signal); return reply7s(++calls === 1 ? "invalid" : validRaw); }, per(clock));
+  await clock.advance(7000);
+  await clock.advance(499);
+  assert.equal(calls, 1, "the retry waits 500 ms");
+  await clock.advance(1);
+  assert.equal(calls, 2);
+  await clock.advance(7000);
+  const result = await work;
+  assert.equal(result.kind, "success", "14.5 s in all, which a single 8 s budget could not allow");
+  assert.deepEqual(result.fields, validateProposal(validRaw, tokens));
+  assert.deepEqual(result.attemptMs, [7000, 7000]);
+  assert.deepEqual(signals.map(signal => signal.aborted), [false, false]);
+});
+
+test("per attempt: the retry that times out reports that the first answer was unusable, and is not retried again", async () => {
+  const clock = fakeClock();
+  const signals = [];
+  let calls = 0;
+  const work = interpret((_repair, { signal }) => { signals.push(signal); return ++calls === 1 ? reply("invalid") : abortable(signal); }, per(clock));
+  await clock.advance(500);
+  await clock.advance(8000);
+  const result = await work;
+  assert.equal(result.kind, "timeout");
+  assert.equal(result.after, "invalid-output");
+  assert.equal(calls, 2);
+  assert.deepEqual(signals.map(signal => signal.aborted), [false, true]);
+  await clock.advance(60000);
+  assert.equal(calls, 2);
+});
+
+test("per attempt: only an unusable answer is retried (not an SDK error)", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const result = await interpret(async () => { calls++; throw new Error("SDK failure"); }, per(clock));
+  assert.equal(result.kind, "failed");
+  assert.equal(result.reason, "sdk");
+  await clock.advance(60000);
+  assert.equal(calls, 1);
+});
+
+test("per attempt: a cancel (Reset) during the request aborts it and starts nothing else", async () => {
+  const clock = fakeClock();
+  const reset = new AbortController();
+  const signals = [];
+  const work = interpret((_repair, { signal }) => { signals.push(signal); return abortable(signal); }, { ...per(clock), signal: reset.signal });
+  await clock.advance(1000);
+  reset.abort();
+  const result = await work;
+  assert.equal(result.kind, "cancelled");
+  assert.equal(result.aborted, true);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[0].reason?.name, "AbortError");
+  await clock.advance(120000);
+  assert.equal(signals.length, 1);
+  await result.settled;
+  assert.equal(await result.failure, null);
+});
+
+test("per attempt: a cancel during the retry pause starts no second attempt", async () => {
+  const clock = fakeClock();
+  const reset = new AbortController();
+  let calls = 0;
+  const work = interpret(() => { calls++; return reply("invalid"); }, { ...per(clock), signal: reset.signal });
+  await clock.advance(100);
+  reset.abort();
+  const result = await work;
+  assert.equal(result.kind, "cancelled");
+  assert.equal(result.after, "invalid-output");
+  assert.equal(result.settled, undefined, "no request was in flight");
+  await clock.advance(120000);
+  assert.equal(calls, 1);
+});
+
+test("per attempt: an already-cancelled signal sends nothing", async () => {
+  const clock = fakeClock();
+  const reset = new AbortController();
+  reset.abort();
+  let calls = 0;
+  const result = await interpret(() => { calls++; return reply(validRaw); }, { ...per(clock), signal: reset.signal });
+  assert.equal(result.kind, "cancelled");
+  assert.equal(calls, 0);
+});
+
+test("per attempt: a cancel while the attestation refreshes starts no further attempt", async () => {
+  const clock = fakeClock();
+  const reset = new AbortController();
+  let calls = 0;
+  const result = await interpret(() => { calls++; throw appCheckError(); }, {
+    ...per(clock), signal: reset.signal, refreshAppCheck: async () => { reset.abort(); },
+  });
+  assert.equal(result.kind, "cancelled");
+  assert.equal(calls, 1);
+});
+
+test("per attempt: a late completion is never read, whether it would have been valid or not", async () => {
+  for (const late of [reply(validRaw), reply("invalid"), { response: { text() { throw new Error("must not be read"); } } }]) {
+    const clock = fakeClock();
+    let release;
+    let calls = 0;
+    const work = interpret(() => { calls++; return new Promise(resolve => { release = resolve; }); }, per(clock)); // ignores the abort
+    await clock.advance(8000);
+    const result = await work;
+    assert.equal(result.kind, "timeout");
+    release(late);
+    await result.settled;
+    await clock.advance(60000);
+    assert.equal(result.kind, "timeout");
+    assert.equal(result.fields, undefined);
+    assert.equal(calls, 1, "a late invalid answer is not retried");
+    assert.equal(await result.failure, null);
+  }
+});
+
+test("per attempt: a call that cannot be cancelled keeps `settled` pending, and its own later failure is still reported through `failure`", async () => {
+  const clock = fakeClock();
+  let fail;
+  const work = interpret(() => new Promise((_, reject) => { fail = reject; }), per(clock));
+  await clock.advance(8000);
+  const result = await work;
+  let settled = false;
+  result.settled.then(() => { settled = true; });
+  await clock.advance(5000);
+  assert.equal(settled, false, "an uncancellable call keeps `settled` pending");
+  const boom = new Error("the call failed by itself");
+  fail(boom);
+  await result.settled;
+  assert.equal(await result.failure, boom);
+});
+
+test("the original shared-deadline path is unchanged: no control object is passed and no per-attempt fields appear", async () => {
+  const clock = fakeClock();
+  const seen = [];
+  const result = await interpret((repair, control) => { seen.push(control); return reply(validRaw); }, options(clock));
+  assert.deepEqual(seen, [undefined]);
+  assert.deepEqual(result, { kind: "success", fields: validateProposal(validRaw, tokens), raw: validRaw, source: "on_device" });
+});
+
+// ---- per attempt: at most two generation attempts, and a hard ceiling that includes the attestation refresh -------------------------
+const CEILING = 2 * 8000 + 500; // 16.5 s: two 8 s attempts and one 500 ms pause
+const refreshCounter = () => { const counter = { count: 0, fn: async () => { counter.count++; } }; return counter; };
+
+test("per attempt: an invalid first answer then an attestation rejection on the retry makes no third attempt and no refresh", async () => {
+  const clock = fakeClock();
+  const refresh = refreshCounter();
+  let calls = 0;
+  const work = interpret(() => { if (++calls === 1) return reply("invalid"); throw appCheckError(); }, { ...per(clock), refreshAppCheck: refresh.fn });
+  await clock.advance(500);
+  const result = await work;
+  assert.equal(result.kind, "failed");
+  assert.equal(result.reason, "app-check", "the second rejection is returned, not retried");
+  await clock.advance(120000);
+  assert.equal(calls, 2, "two generation attempts, never three");
+  assert.equal(refresh.count, 0, "no refresh when no attempt is left to use it");
+});
+
+test("per attempt: a first attestation rejection gets one refresh and exactly one more attempt, whose unusable answer is not retried", async () => {
+  const clock = fakeClock();
+  const refresh = refreshCounter();
+  let calls = 0;
+  const work = interpret(() => { if (++calls === 1) throw appCheckError(); return reply("invalid"); }, { ...per(clock), refreshAppCheck: refresh.fn });
+  const result = await work;
+  assert.equal(result.kind, "failed");
+  assert.equal(result.reason, "invalid-output");
+  await clock.advance(120000);
+  assert.equal(calls, 2);
+  assert.equal(refresh.count, 1);
+});
+
+test("per attempt: two attestation rejections in a row stop after one refresh and two attempts", async () => {
+  const clock = fakeClock();
+  const refresh = refreshCounter();
+  let calls = 0;
+  const result = await interpret(() => { calls++; throw appCheckError(); }, { ...per(clock), refreshAppCheck: refresh.fn });
+  assert.equal(result.reason, "app-check");
+  await clock.advance(120000);
+  assert.equal(calls, 2);
+  assert.equal(refresh.count, 1);
+});
+
+test("per attempt: a slow rejection, a slow refresh and a hanging second attempt still end by the 16.5 s ceiling", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const signals = [];
+  let endedAt;
+  const work = interpret((_repair, { signal }) => {
+    signals.push(signal);
+    if (++calls === 1) return new Promise((_, reject) => clock.setTimeout(() => reject(appCheckError()), 7000));
+    return abortable(signal);
+  }, { ...per(clock), refreshAppCheck: () => new Promise(resolve => clock.setTimeout(resolve, 6000)) }).then(result => { endedAt = clock.now(); return result; });
+  await clock.advance(120000);
+  const result = await work;
+  assert.equal(result.kind, "timeout");
+  assert.equal(calls, 2);
+  assert.ok(endedAt <= CEILING, `ended at ${endedAt} ms, ceiling ${CEILING} ms`);
+  assert.equal(endedAt, CEILING, "the second attempt got only what the ceiling left (3.5 s), not a fresh 8 s");
+  assert.equal(signals[1].aborted, true);
+});
+
+test("per attempt: an attestation refresh that never ends is cut off at its bound, and nothing follows it", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  let endedAt;
+  const work = interpret(() => { calls++; throw appCheckError(); }, { ...per(clock), refreshAppCheck: () => new Promise(() => {}) })
+    .then(result => { endedAt = clock.now(); return result; });
+  await clock.advance(120000);
+  const result = await work;
+  assert.equal(result.reason, "app-check", "the original rejection is returned");
+  assert.equal(endedAt, 8000, "bounded by one attempt's time, not left hanging");
+  assert.equal(calls, 1);
+});
+
+test("per attempt: Reset during an attestation refresh that never ends returns promptly and sends nothing", async () => {
+  const clock = fakeClock();
+  const reset = new AbortController();
+  let calls = 0;
+  let refreshStarted = 0;
+  let finishRefresh;
+  const work = interpret(() => { calls++; throw appCheckError(); }, {
+    ...per(clock), signal: reset.signal, refreshAppCheck: () => { refreshStarted++; return new Promise(resolve => { finishRefresh = resolve; }); },
+  });
+  await clock.advance(100);
+  assert.equal(refreshStarted, 1, "the refresh is under way");
+  reset.abort();
+  const outcome = await Promise.race([work, new Promise(resolve => setImmediate(() => resolve("still waiting")))]);
+  assert.notEqual(outcome, "still waiting", "Reset does not wait for the refresh or its 8 s bound");
+  assert.equal(outcome.kind, "cancelled");
+  finishRefresh(); // the refresh finishes later on its own
+  await clock.advance(120000);
+  assert.equal(calls, 1, "a refresh that finishes after Reset starts no request");
+});
+
+test("per attempt: an attestation refresh that fails returns the rejection and starts nothing", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const result = await interpret(() => { calls++; throw appCheckError(); }, { ...per(clock), refreshAppCheck: async () => { throw new Error("refresh failed"); } });
+  assert.equal(result.reason, "app-check");
+  await clock.advance(120000);
+  assert.equal(calls, 1);
+});
+
+test("per attempt: no outcome sequence can exceed two generation attempts or the 16.5 s ceiling", async () => {
+  const outcomes = ["invalid", "app-check", "sdk-error", "valid", "hang", "slow-invalid"];
+  const sequences = outcomes.flatMap(a => outcomes.flatMap(b => outcomes.map(c => [a, b, c])));
+  let checked = 0;
+  for (const sequence of sequences) {
+    for (const refreshMode of ["fast", "slow", "never"]) {
+      const clock = fakeClock();
+      let calls = 0;
+      let refreshes = 0;
+      let endedAt;
+      const generate = (_repair, { signal }) => {
+        const kind = sequence[Math.min(calls++, sequence.length - 1)];
+        if (kind === "invalid") return reply("invalid");
+        if (kind === "valid") return reply(validRaw);
+        if (kind === "app-check") throw appCheckError();
+        if (kind === "sdk-error") throw new Error("SDK failure");
+        if (kind === "slow-invalid") return new Promise(resolve => clock.setTimeout(() => resolve(reply("invalid")), 7900));
+        return abortable(signal); // hang
+      };
+      const refreshAppCheck = () => {
+        refreshes++;
+        if (refreshMode === "fast") return Promise.resolve();
+        if (refreshMode === "slow") return new Promise(resolve => clock.setTimeout(resolve, 6000));
+        return new Promise(() => {});
+      };
+      const work = interpret(generate, { ...per(clock), refreshAppCheck }).then(result => { endedAt = clock.now(); return result; });
+      await clock.advance(200000);
+      await work;
+      const label = `${sequence.join(">")} refresh ${refreshMode}`;
+      assert.ok(calls <= 2, `${label}: ${calls} generation attempts`);
+      assert.ok(endedAt <= CEILING, `${label}: ended at ${endedAt} ms`);
+      assert.ok(refreshes <= 1, `${label}: ${refreshes} refreshes`);
+      checked++;
+    }
+  }
+  assert.equal(checked, 6 * 6 * 6 * 3);
 });

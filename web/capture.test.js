@@ -43,7 +43,7 @@ const flush = () => new Promise(setImmediate);
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall, bitmapSize = { width: 880, height: 400 } } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, graceMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall, bitmapSize = { width: 880, height: 400 } } = {}) {
   const fetches = [];
   const windowHandlers = {};
   const canvases = [];
@@ -91,7 +91,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     localStorage: brokenStorage ?? { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, sdkFactory: options => {
       const instance = ++instances;
-      return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: parts => generate(parts, instance, options) };
+      return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: (parts, requestOptions) => generate(parts, instance, options, requestOptions) };
     } }),
     interpret: (model, payload, info) => {
       operations.push({ ...info, mode: model.configuredRoute });
@@ -115,7 +115,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
       return sample;
     }),
     inspectImage: blob => (useReal ? inspectImage(blob) : {}), ImageProblem, IMAGE_MESSAGES, MANUAL_LIMITS, clampManual,
-    AbortController, clearTimeout, setTimeout: (fn, ms) => setTimeout(fn, ms === 20000 ? watchdogMs : ms),
+    AbortController, clearTimeout, setTimeout: (fn, ms) => setTimeout(fn, ms === 20000 ? watchdogMs : ms === 750 ? graceMs : ms),
     fetch: async url => { fetches.push(url); return { ok: true, blob: async () => image }; },
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
     location: { search, hash, pathname: "/capture.html" }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
@@ -1585,5 +1585,255 @@ describe("a model call that never settles", () => {
     await sleep(250);
     assert.equal(app.nodes["model-busy"].hidden, true);
     assert.equal(app.nodes.error.hidden, true);
+  });
+});
+
+describe("the cloud second opinion: deadline abort, Reset, late answers and the busy lock", () => {
+  const status = app => app.nodes.status.textContent;
+  const timedOut = "Second opinion timed out. The local assessment is still available.";
+  const resetLine = "Second-opinion model reset. Confirm again to retry.";
+  // A cloud request that the test controls. `honorAbort` makes it end when the page aborts it, the way a cancelled fetch does.
+  function controlledCloud({ honorAbort }) {
+    const requests = [];
+    const generate = (_parts, _instance, options, request) => {
+      if (!options.inCloudParams) return response(valid); // the on-device read before the preview
+      return new Promise((resolve, reject) => {
+        requests.push({ resolve, reject, signal: request?.signal });
+        if (honorAbort) request.signal.addEventListener("abort", () => reject(request.signal.reason));
+      });
+    };
+    return { requests, generate };
+  }
+  async function startOpinion(app) {
+    await openOpinion(app);
+    await app.click("second-opinion");
+    return app.click("confirm-second-opinion");
+  }
+
+  test("a request that ends when aborted: the timeout line, no Model busy, no error line, and it can be tried again at once", async () => {
+    const cloud = controlledCloud({ honorAbort: true });
+    const app = await mount({ timeoutMs: 20, graceMs: 200, generate: cloud.generate });
+    await startOpinion(app);
+    assert.equal(status(app), timedOut);
+    assert.equal(cloud.requests[0].signal.aborted, true, "the client request was aborted at the deadline");
+    assert.equal(cloud.requests[0].signal.reason?.name, "AbortError");
+    assert.equal(app.nodes["model-busy"].hidden, true);
+    assert.equal(app.nodes["reset-model"].hidden, true);
+    assert.equal(app.nodes.error.hidden, true, "our own abort is not shown as an error");
+    assert.equal(app.nodes["second-opinion"].disabled, false);
+    assert.equal(cloud.requests.length, 1, "a timeout makes no second request");
+  });
+
+  test("a request that cannot be cancelled still holds the lock after the grace period, and Reset releases it", async () => {
+    const cloud = controlledCloud({ honorAbort: false });
+    const app = await mount({ timeoutMs: 20, graceMs: 20, generate: cloud.generate });
+    await startOpinion(app);
+    assert.equal(status(app), timedOut);
+    assert.equal(app.nodes["model-busy"].hidden, false);
+    assert.equal(app.nodes["second-opinion"].disabled, true);
+    await app.click("reset-model");
+    await flush();
+    assert.equal(app.nodes["model-busy"].hidden, true);
+    assert.equal(status(app), resetLine);
+  });
+
+  test("Reset during a request aborts it, makes no new request, and a late completion changes nothing, including typed text", async () => {
+    const cloud = controlledCloud({ honorAbort: true });
+    const app = await mount({ timeoutMs: 60000, generate: cloud.generate });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    const confirming = app.click("confirm-second-opinion");
+    await flush();
+    assert.equal(cloud.requests.length, 1, "the request is in flight");
+    assert.equal(app.nodes["reset-model"].hidden, false, "Reset is offered while the request runs");
+    assert.equal(app.nodes["reset-model"].disabled, false);
+    app.type("revision", "C");
+    await app.click("reset-model");
+    assert.equal(await Promise.race([confirming.then(() => "ended"), sleep(1000).then(() => "still running")]), "ended",
+      "Reset ends the request at once, not at its 60 s deadline");
+    assert.equal(cloud.requests[0].signal.aborted, true);
+    assert.equal(status(app), resetLine);
+    assert.equal(app.nodes["second-opinion-result"].hidden, true);
+    assert.equal(app.nodes["model-busy"].hidden, true);
+    assert.equal(app.nodes["reset-model"].hidden, true);
+    assert.equal(app.inputs.revision.value, "C");
+    cloud.requests[0].resolve(response(opinion)); // a late answer from the abandoned request
+    await sleep(30);
+    assert.equal(app.nodes["second-opinion-result"].hidden, true, "a late answer is never applied");
+    assert.equal(status(app), resetLine);
+    assert.equal(app.inputs.revision.value, "C", "the typed text is untouched");
+    assert.equal(cloud.requests.length, 1, "Reset starts no new request");
+  });
+
+  test("Reset during the retry pause makes no second request", async () => {
+    let requests = 0;
+    const app = await mount({ timeoutMs: 5000, generate: (_parts, _instance, options) => {
+      if (!options.inCloudParams) return response(valid);
+      requests++;
+      return response("not json"); // an unusable answer: the page would retry after 500 ms
+    } });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    const confirming = app.click("confirm-second-opinion");
+    await sleep(120);
+    assert.equal(requests, 1);
+    assert.equal(app.nodes["reset-model"].hidden, false, "Reset is offered during the pause");
+    await app.click("reset-model");
+    await confirming;
+    await sleep(600);
+    assert.equal(requests, 1, "no second attempt after Reset");
+    assert.equal(status(app), resetLine);
+    assert.equal(app.nodes["second-opinion-result"].hidden, true);
+  });
+
+  test("an unusable answer is retried once and the second answer is shown", async () => {
+    let requests = 0;
+    const app = await mount({ timeoutMs: 5000, generate: (_parts, _instance, options) => {
+      if (!options.inCloudParams) return response(valid);
+      return response(++requests === 1 ? "not json" : opinion);
+    } });
+    await startOpinion(app);
+    assert.equal(requests, 2);
+    assert.equal(app.nodes["second-opinion-result"].hidden, false);
+  });
+
+  test("an old request's late completion cannot clear a newer operation's busy lock", async () => {
+    const cloud = controlledCloud({ honorAbort: false });
+    const app = await mount({ timeoutMs: 20, graceMs: 20, generate: cloud.generate });
+    await startOpinion(app); // operation 1 times out and cannot be cancelled: it holds the lock
+    assert.equal(app.nodes["model-busy"].hidden, false);
+    await app.click("reset-model"); // the owner abandons it
+    await flush();
+    assert.equal(app.nodes["model-busy"].hidden, true);
+    await app.click("second-opinion");
+    await app.click("confirm-second-opinion"); // operation 2 also times out and holds the lock
+    assert.equal(cloud.requests.length, 2);
+    assert.equal(app.nodes["model-busy"].hidden, false);
+    cloud.requests[0].resolve(response(valid)); // operation 1 finally completes
+    await sleep(40);
+    assert.equal(app.nodes["model-busy"].hidden, false, "the old completion did not release the newer lock");
+    assert.equal(app.nodes["second-opinion"].disabled, true);
+    cloud.requests[1].resolve(response(valid)); // the current operation completes
+    await sleep(40);
+    assert.equal(app.nodes["model-busy"].hidden, true, "its own completion does");
+  });
+
+  test("a Reset during a request cannot let that request take the lock afterwards", async () => {
+    const cloud = controlledCloud({ honorAbort: false }); // ignores the abort, so it could try to hold the lock
+    const app = await mount({ timeoutMs: 60000, graceMs: 20, generate: cloud.generate });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    const confirming = app.click("confirm-second-opinion");
+    await flush();
+    await app.click("reset-model");
+    assert.equal(await Promise.race([confirming.then(() => "ended"), sleep(1000).then(() => "still running")]), "ended");
+    await sleep(50);
+    assert.equal(app.nodes["model-busy"].hidden, true, "a request the owner abandoned does not lock the page");
+    assert.equal(app.nodes["second-opinion"].disabled, false);
+  });
+
+  test("a call that fails on its own right after the abort still shows its error, once", async () => {
+    let fail;
+    const app = await mount({ timeoutMs: 20, graceMs: 300, generate: (_parts, _instance, options) => {
+      if (!options.inCloudParams) return response(valid);
+      return new Promise((_, reject) => { fail = () => reject(Object.assign(new Error("failed by itself"), { name: "OwnError" })); });
+    } });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    const confirming = app.click("confirm-second-opinion");
+    await sleep(60);
+    fail();
+    await confirming;
+    assert.match(app.nodes.error.textContent, /OwnError: failed by itself/);
+    assert.equal(app.nodes["model-busy"].hidden, true);
+  });
+
+  test("Nano is unchanged: no signal is passed, the lock appears at once (no grace wait), and Reset works as before", async () => {
+    const seen = [];
+    const app = await mount({ timeoutMs: 20, graceMs: 5000, generate: (_parts, _instance, options, request) => {
+      seen.push(request);
+      return options.inCloudParams ? response(valid) : new Promise(() => {});
+    } });
+    await app.load();
+    await app.click("prepare");
+    const started = Date.now();
+    await app.click("interpret");
+    assert.ok(Date.now() - started < 2000, "a Nano timeout does not wait for the cloud grace period");
+    assert.equal(app.nodes.status.textContent, "Model timed out. Enter fields manually.");
+    assert.equal(app.nodes["model-busy"].hidden, false);
+    assert.deepEqual(seen, [undefined], "the on-device call got no options and no signal");
+    await app.click("reset-model");
+    await flush();
+    assert.equal(app.nodes["model-busy"].hidden, true);
+  });
+
+  const rejected = () => Object.assign(new Error("App Check verification failed."), { code: "app-check/rejected" });
+
+  test("Reset while the attestation refresh is still running ends the read at once and sends no further request", async () => {
+    let requests = 0;
+    let refreshes = 0;
+    let finishRefresh;
+    const app = await mount({
+      timeoutMs: 60000,
+      refreshAttestation: () => { refreshes++; return new Promise(resolve => { finishRefresh = resolve; }); },
+      generate: (_parts, _instance, options) => {
+        if (!options.inCloudParams) return response(valid);
+        requests++;
+        throw rejected();
+      },
+    });
+    await openOpinion(app);
+    await app.click("second-opinion");
+    const confirming = app.click("confirm-second-opinion");
+    await flush();
+    await flush();
+    assert.equal(refreshes, 1, "the page is waiting for the attestation refresh");
+    assert.equal(app.nodes["reset-model"].hidden, false, "Reset is offered while waiting for it");
+    await app.click("reset-model");
+    assert.equal(await Promise.race([confirming.then(() => "ended"), sleep(1000).then(() => "still waiting")]), "ended",
+      "Reset does not wait for the refresh");
+    assert.equal(status(app), resetLine);
+    finishRefresh(); // the refresh completes after Reset
+    await sleep(60);
+    assert.equal(requests, 1, "a refresh that finishes after Reset starts no request");
+    assert.equal(status(app), resetLine);
+    assert.equal(app.nodes["second-opinion-result"].hidden, true);
+  });
+
+  test("an unusable first answer then an attestation rejection: two requests, no refresh, the verification message", async () => {
+    let requests = 0;
+    let refreshes = 0;
+    const app = await mount({
+      timeoutMs: 5000,
+      refreshAttestation: async () => { refreshes++; },
+      generate: (_parts, _instance, options) => {
+        if (!options.inCloudParams) return response(valid);
+        if (++requests === 1) return response("not json");
+        throw rejected();
+      },
+    });
+    await startOpinion(app);
+    assert.equal(requests, 2, "never a third request");
+    assert.equal(refreshes, 0);
+    assert.equal(status(app), "Second opinion could not verify this device. Your local assessment is still available.");
+  });
+
+  test("an attestation rejection first: one refresh, one more request, and its unusable answer is not retried", async () => {
+    let requests = 0;
+    let refreshes = 0;
+    const app = await mount({
+      timeoutMs: 5000,
+      refreshAttestation: async () => { refreshes++; },
+      generate: (_parts, _instance, options) => {
+        if (!options.inCloudParams) return response(valid);
+        if (++requests === 1) throw rejected();
+        return response("not json");
+      },
+    });
+    await startOpinion(app);
+    await sleep(700);
+    assert.equal(requests, 2);
+    assert.equal(refreshes, 1);
+    assert.equal(status(app), "Second opinion failed. The local assessment is still available.");
   });
 });
