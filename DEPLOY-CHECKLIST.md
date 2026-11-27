@@ -75,7 +75,7 @@ All **unverified**, check in the console before relying on them:
 
 ## 8. Hosting configuration and headers
 
-`firebase.json` now has a `hosting` block (public folder `web/dist`) with these headers on every response: Content-Security-Policy, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, Permissions-Policy; hashed assets get a one-year immutable cache. **Prepared, not deployed.**
+`firebase.json` now has a `hosting` block (public folder `web/dist`) with these headers on every response: **Content-Security-Policy-Report-Only** (the policy below, sent in report-only mode for the first hosted deploy: the browser reports violations in its console and blocks nothing), X-Content-Type-Options, Referrer-Policy, X-Frame-Options (still enforced: framing stays blocked), Permissions-Policy; hashed assets get a one-year immutable cache. **Prepared, not deployed.** `web/hosting-headers.test.js` pins this: exactly one CSP header, report-only, with every other header present.
 
 Content-Security-Policy directives and why:
 
@@ -91,9 +91,17 @@ Content-Security-Policy directives and why:
 | `frame-src` | reCAPTCHA only | App Check challenge frame |
 | `object-src` `'none'`, `base-uri` `'self'`, `form-action` `'self'`, `frame-ancestors` `'none'` | | hardening; `X-Frame-Options: DENY` repeats the framing rule for old browsers |
 
-How it was verified: `node scripts/csp-check.mjs` builds the app against the emulators, serves it with these exact headers, opens all four pages in headless Chrome, runs a real OCR read (the wasm worker) and opens the second-opinion dialog, and fails on any CSP violation or any host other than the app and the two emulators. Result: **0 violations**. The same check fails when `'wasm-unsafe-eval'` is removed, so it can fail. **Verified on the emulator stack; unverified against real Google hosts** (the real reCAPTCHA and AI Logic traffic is not exercised there).
+How it was verified: `node scripts/csp-check.mjs` builds the app against the emulators, serves it with this exact directive string (read from `firebase.json` by `scripts/csp-headers.mjs`, and always served as **enforcing**, so a violation blocks and shows up exactly as it will after the switch), opens all four pages in headless Chrome, runs a real OCR read (the wasm worker) and opens the second-opinion dialog, and fails on any CSP violation or any host other than the app and the two emulators. Result: **0 violations**. The same check fails when `'wasm-unsafe-eval'` is removed, so it can fail. **Verified on the emulator stack; unverified against real Google hosts** (the real reCAPTCHA and AI Logic traffic is not exercised there).
 
-Recommended first step on the hosted test project: send the policy as `Content-Security-Policy-Report-Only` for a day, read the console for any `Refused to` line during a full run (sign-in, OCR, second opinion, App Check), then switch to enforcing.
+**First deploy: report-only (current state of `firebase.json`).** After deploying hosting to the test project, do a full run (sign-in, OCR, a second opinion if AI Logic is on, App Check) and read the browser console and Network tab for any `[Report Only] Refused to ...` line, for a day or longer if others use it. Status: **unverified** until run on a hosted project.
+
+**Switch to enforcing (do this only after a clean report-only period):**
+
+1. In `firebase.json`, change the key `"Content-Security-Policy-Report-Only"` to `"Content-Security-Policy"`. Leave the value (the directive string) exactly as it is, and leave every other header.
+2. Run `node scripts/csp-check.mjs` (emulator stack up): it must still report 0 violations and no unexpected host. It accepts either key name, so it needs no change.
+3. Run `npm test` in `web/`: `web/hosting-headers.test.js` expects the report-only name, so update its first test to expect `Content-Security-Policy` in the same commit (the other tests pass unchanged).
+4. Redeploy hosting to the test project, repeat the smoke test in section 9 with DevTools open, and confirm the response header is now `Content-Security-Policy` and the console shows no `Refused to` line.
+5. Only then deploy to the real hosting site. Rollback: change the key back to `...-Report-Only` and redeploy (see section 10).
 
 Permissions-Policy turns off camera, microphone, geolocation, payment, USB, serial and Bluetooth. The capture page uses a file input, not the camera API. **Verified** by reading the code; **unverified** that you do not later add camera capture.
 
@@ -101,7 +109,7 @@ Permissions-Policy turns off camera, microphone, geolocation, payment, USB, seri
 
 All **unverified** until run:
 
-1. Open the hosted URL in a fresh profile: the overview loads, no console errors, response headers present (check with DevTools > Network).
+1. Open the hosted URL in a fresh profile: the overview loads, no console errors, response headers present (check with DevTools > Network); while the policy is report-only, no `[Report Only] Refused to` lines either.
 2. Capture: header shows **Technician** within a few seconds; load a sample, the OCR reads it; if the model is unavailable the manual form is filled from the OCR text.
 3. Choose **Demo item 1**, press **Confirm observation**: status reaches **Synced**; the document exists in the test project.
 4. Review: the header switches to **Reviewer**; the item lists; approve one of the **seeded** observations (your own capture cannot be approved by you: that is the rule).
@@ -112,6 +120,7 @@ All **unverified** until run:
 ## 10. Rollback
 
 - Hosting: Firebase console > Hosting > release history > **Roll back** to the previous release (instant); or `firebase hosting:clone` the previous version. **Unverified** (needs a hosted project).
+- CSP blocks something it should not (after the switch): rename the header key back to `Content-Security-Policy-Report-Only` in `firebase.json` and redeploy hosting; the other headers are unaffected. **Unverified.**
 - Rules: keep the previous `firestore.rules` in git; redeploy it with `firebase deploy --only firestore:rules`. **Unverified.**
 - Close the demo without a redeploy: set `config/demo.joinOpen` to `false` (joins and role switches are denied; reads continue). **Verified** in the rules tests.
 - If the cloud route misbehaves: unset `VITE_CLOUD_MODEL` and rebuild (the cloud route then refuses to start; the on-device and manual paths are unaffected), or turn off enforcement or the API in the console.

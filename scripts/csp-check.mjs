@@ -5,34 +5,26 @@
 // pages in headless Chrome, runs an OCR read on a sample, opens the second-opinion dialog, and reports every console message that looks like
 // a CSP violation. Prints one JSON line per page; exits 1 on any violation. The build folder is removed at the end.
 import { spawnSync } from "node:child_process";
-import { createReadStream, existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createReadStream, existsSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Page, launchChrome, sleep } from "./cdp-lite.mjs";
+import { cspPolicy, testHeaders } from "./csp-headers.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const web = join(root, "web");
 const out = join(web, "dist-csp");
-const config = JSON.parse(readFileSync(join(root, "firebase.json"), "utf8"));
-const rules = config.hosting.headers;
+cspPolicy(); // throws unless firebase.json sends exactly one CSP header
 const TEST_ORIGINS = "http://127.0.0.1:8080 http://127.0.0.1:9099 http://localhost:8080 http://localhost:9099";
 
 const build = spawnSync("npx", ["vite", "build", "--outDir", "dist-csp", "--emptyOutDir"], { cwd: web, shell: true, encoding: "utf8", env: { ...process.env, VITE_USE_EMULATORS: "1" } });
 if (build.status !== 0) { console.log(build.stdout.slice(-800), build.stderr.slice(-800)); process.exit(1); }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".gz": "application/gzip", ".json": "application/json", ".woff2": "font/woff2" };
-function headersFor(path) {
-  const all = [];
-  for (const rule of rules) {
-    const source = rule.source;
-    const matches = source === "**" || (source.endsWith("/**") && path.startsWith(source.slice(0, -2)));
-    if (matches) all.push(...rule.headers);
-  }
-  // CSP_STRIP removes one piece of the policy: a negative control that proves this check can fail.
-  const strip = process.env.CSP_STRIP || "never-matches-anything";
-  return all.map(({ key, value }) => [key, key === "Content-Security-Policy" ? value.replace("connect-src 'self'", `connect-src 'self' ${TEST_ORIGINS}`).replace(strip, "") : value]);
-}
+// The policy from firebase.json (whichever header name it is sent under), served as ENFORCING so a violation blocks exactly as it will after the
+// switch from report-only. CSP_STRIP removes one piece of it: a negative control that proves this check can fail.
+const headersFor = path => Object.entries(testHeaders(path, { extraConnect: TEST_ORIGINS, strip: process.env.CSP_STRIP || "" }));
 const server = createServer((request, response) => {
   let path = decodeURIComponent(new URL(request.url, "http://x").pathname);
   if (path === "/") path = "/index.html";
