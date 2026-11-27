@@ -43,6 +43,7 @@ const valid = '{"manufacturer":[0],"partNumber":[2],"revision":[4]}';
 const opinion = '{"manufacturer":[0],"partNumber":[2],"revision":[]}';
 const flush = () => new Promise(setImmediate);
 const TIMEOUT_TEXT = "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or press Try again.";
+const TIMEOUT_NO_BUTTON_TEXT = "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or click Interpret tokens again.";
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
@@ -164,6 +165,7 @@ test("actual capture handlers block synthetic clicks and keep each timeout lock 
   await flush();
   assert.equal(app.nodes.interpret.disabled, true);
   assert.equal(app.inputs.revision.value, "C");
+  app.type("revision", "C"); // a touched draft: the one cold-start retry (tested below) must not fire here
   requests[1].resolve(response(valid));
   await flush();
   assert.equal(app.nodes.interpret.disabled, false);
@@ -2245,5 +2247,150 @@ describe("leaving the page and coming back from the back/forward cache", () => {
     assert.equal(app.reloads(), 0, "a normal load is not reloaded");
     app.windowHandlers.pageshow({ persisted: true });
     assert.equal(app.reloads(), 1, "a restored (stopped) page reloads itself");
+  });
+});
+
+describe("one silent retry after a cold-start timeout", () => {
+  function cold(options = {}) {
+    const requests = [];
+    return { requests, mounted: mount({ generate: () => new Promise((resolve, reject) => requests.push({ resolve, reject })), ...options }) };
+  }
+  async function firstRead(app) {
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    await flush();
+  }
+
+  test("the stuck call finishes by itself: the page retries once, says so, and shows the retry's real answer", async () => {
+    const { requests, mounted } = cold();
+    const app = await mounted;
+    await firstRead(app);
+    assert.equal(app.nodes.status.textContent, TIMEOUT_TEXT, "the timeout is shown as a timeout, with Try again while it exists");
+    assert.equal(app.nodes["reset-model"].hidden, false);
+    requests[0].resolve(response(valid));
+    await flush();
+    await flush();
+    assert.equal(requests.length, 2, "one more request");
+    assert.equal(app.nodes.status.textContent, "Model is warming up, retrying once…");
+    requests[1].resolve(response(valid));
+    await flush();
+    assert.match(app.nodes.status.textContent, /^Proposal validated/);
+    assert.equal(app.nodes["manual-form"].hidden, true, "a real model result replaced the pre-filled form");
+  });
+
+  test("a retry that times out again is shown as a timeout and is not retried again", async () => {
+    const { requests, mounted } = cold();
+    const app = await mounted;
+    await firstRead(app);
+    requests[0].resolve(response(valid));
+    await flush();
+    await flush();
+    assert.equal(requests.length, 2);
+    await sleep(30); // the retry's own deadline passes
+    assert.match(app.nodes.status.textContent, /still starting up/);
+    assert.equal(app.nodes["manual-form"].hidden, false);
+    requests[1].resolve(response(valid));
+    await sleep(30);
+    assert.equal(requests.length, 2, "never a third request");
+  });
+
+  test("no retry when the draft was touched, when the stuck call failed, or when the model was already warm", async () => {
+    const touched = cold();
+    const a = await touched.mounted;
+    await firstRead(a);
+    a.type("revision", "D");
+    touched.requests[0].resolve(response(valid));
+    await sleep(20);
+    assert.equal(touched.requests.length, 1, "typed text is never raced");
+    assert.equal(a.inputs.revision.value, "D");
+
+    const failed = cold();
+    const b = await failed.mounted;
+    await firstRead(b);
+    failed.requests[0].reject(new Error("model crashed"));
+    await sleep(20);
+    assert.equal(failed.requests.length, 1);
+    assert.equal(b.nodes["manual-form"].hidden, false);
+
+    const requests = [];
+    const warm = await mount({ generate: () => (requests.length === 0 ? (requests.push({}), response(valid)) : new Promise(resolve => requests.push({ resolve }))) });
+    await warm.load();
+    await warm.click("prepare");
+    await warm.click("interpret"); // a good first read: warm
+    await warm.click("interpret"); // the second read times out
+    await flush();
+    requests[1].resolve(response(valid));
+    await sleep(20);
+    assert.equal(requests.length, 2, "a warm model's timeout is not retried");
+  });
+
+  test("the retry stays inside the on-device route: no cloud wrapper, no second-opinion call", async () => {
+    const { requests, mounted } = cold();
+    const app = await mounted;
+    await firstRead(app);
+    requests[0].resolve(response(valid));
+    await flush();
+    await flush();
+    assert.ok(app.operations.every(operation => operation.mode === "ONLY_ON_DEVICE"));
+  });
+});
+
+describe("messages only name controls that exist in that state", () => {
+  const LABELS = { "Try again": ["reset-model", "so-retry"], "Prepare model": ["prepare"], "Interpret tokens": ["interpret"], "Check readiness": ["check"] };
+  const SAID = ["status", "model-reason", "model-busy", "so-result-message", "confirm-status", "error"];
+  const startsVisible = id => !new RegExp(`<[^>]*id="${id}"[^>]*\\shidden`).test(html);
+  const present = (app, id) => (startsVisible(id) ? true : app.nodes[id].hidden === false) && !app.nodes[id].disabled;
+  function check(app, where) {
+    for (const id of SAID) {
+      const text = app.nodes[id]?.textContent ?? "";
+      if (!text || (id === "model-busy" && app.nodes[id].hidden !== false) || (id === "so-result-message" && app.nodes["so-step-result"].hidden !== false)) continue;
+      for (const [label, ids] of Object.entries(LABELS)) {
+        if (!text.includes(label)) continue;
+        assert.ok(ids.some(control => present(app, control)), `${where}: "${text.slice(0, 90)}" names "${label}" but no such button is available`);
+      }
+    }
+  }
+
+  test("in every model state the page can be in", async () => {
+    for (const [name, options] of [
+      ["available", {}],
+      ["unavailable", { available: () => "unavailable" }],
+      ["downloadable", { available: () => "downloadable" }],
+      ["downloading", { available: () => "downloading" }],
+      ["warm-up fails", { prepare: () => { throw new Error("boom"); } }],
+    ]) {
+      const app = await mount(options);
+      await flush();
+      check(app, `${name} on load`);
+      await app.load();
+      check(app, `${name} with a label`);
+      await app.click("interpret");
+      await flush();
+      check(app, `${name} after Interpret`);
+    }
+  });
+
+  test("after a timeout: with the lock the line names Try again; once the lock is gone it names Interpret tokens", async () => {
+    const requests = [];
+    const app = await mount({ generate: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) });
+    await app.load();
+    await app.click("prepare");
+    await app.click("interpret");
+    await flush();
+    check(app, "timeout with the lock");
+    requests[0].reject(new Error("stopped")); // it ends in failure: no retry, so we can look at the released state
+    await sleep(20);
+    assert.equal(app.nodes["reset-model"].hidden, true, "the Try again button is gone");
+    assert.equal(app.nodes.status.textContent, TIMEOUT_NO_BUTTON_TEXT);
+    check(app, "timeout after the lock");
+  });
+
+  test("source strings: every control a message names is a button in the page", () => {
+    const source = readFileSync(new URL("./capture.js", import.meta.url), "utf8");
+    const quoted = [...source.matchAll(/"([^"\n]{12,})"/g)].map(match => match[1]);
+    const named = quoted.flatMap(text => Object.keys(LABELS).filter(label => text.includes(label)).map(label => [label, text]));
+    for (const [label] of named) assert.ok(html.includes(`>${label}</button>`), `"${label}" has no button in capture.html`);
+    assert.ok(named.length >= 4, "the scan found the messages");
   });
 });

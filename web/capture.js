@@ -205,6 +205,11 @@ async function checkAvailability() {
 
 // `warm`: on page load, a model that is already available is prepared right away (same prepareModel as the button), so the first read
 // does not pay for starting it. If that fails the page says so and leaves "Prepare model" as the retry.
+// The timeout line names Try again only while the Try again button is on the page (it is shown while the stuck call still holds the busy
+// lock). Once the lock is gone the button is gone, and the line says what to press instead.
+const TIMEOUT_WITH_BUTTON = "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or press Try again.";
+const TIMEOUT_NO_BUTTON = "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or click Interpret tokens again.";
+
 async function check({ warm = false } = {}) {
   await perform("Checking model…", async () => {
     await checkAvailability();
@@ -221,7 +226,11 @@ async function check({ warm = false } = {}) {
 function warmUp() {
   ui.status.textContent = "Preparing on-device model…";
   prepareModel().then(() => { if (!busy && !waitingForPrepare) ui.status.textContent = "Model ready."; }, () => {
-    if (!waitingForPrepare) ui.status.textContent = "The on-device model could not start. Press Prepare model to try again.";
+    if (!waitingForPrepare) {
+      ui.status.textContent = readiness().canPrepare
+        ? "The on-device model could not start. Press Prepare model to try again."
+        : "The on-device model could not start. Enter the fields manually.";
+    }
   });
 }
 
@@ -831,8 +840,8 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }, 
   }
   if (state !== "proposed") {
     ui.status.textContent = {
-      // Not a model result: the fields below come from the label text, and Try again is the one action.
-      timeout: "The on-device model is still starting up. Fields are pre-filled from the label text; check them, or press Try again.",
+      // Not a model result: the fields below come from the label text.
+      timeout: staleOpId !== null ? TIMEOUT_WITH_BUTTON : TIMEOUT_NO_BUTTON,
       capped: "Too many OCR tokens. Enter fields manually.",
       failed: "Interpretation failed. Enter fields manually.",
     }[state];
@@ -851,7 +860,7 @@ function renderInterpretation({ state, proposal, rawText, source, ms, reason }, 
   ui.status.textContent = `Proposal validated in ${ms} ms.${reconciled.fromOcr.length ? ` ${reconciled.fromOcr.map(name => fieldLabels[name]).join(", ")} from OCR.` : ""}`;
 }
 
-async function runInterpretation(kind, payload, render) {
+async function runInterpretation(kind, payload, render, { noRetry = false } = {}) {
   const started = startInterpretation(draft);
   const active = registry.get(kind);
   if (kind === "hybridLocalFirst" && readiness().available) await active.initializeDeviceModel();
@@ -902,6 +911,7 @@ async function runInterpretation(kind, payload, render) {
       if (error && current()) showLateFailure(error);
     }
   }
+  let retryWanted = null; // set after the timeout line is drawn: the draft version the retry must still find
   if (pending && current()) {
     staleOpId = started.opId;
     staleModelKind = kind;
@@ -912,6 +922,8 @@ async function runInterpretation(kind, payload, render) {
       staleOpId = null;
       staleModelKind = undefined;
       trace("model busy: released", { kind });
+      // The Try again button is gone now, so a line that names it must not stay.
+      if (ui.status.textContent === TIMEOUT_WITH_BUTTON) ui.status.textContent = TIMEOUT_NO_BUTTON;
       updateButtons();
       return true;
     };
@@ -921,12 +933,25 @@ async function runInterpretation(kind, payload, render) {
       const waiting = settle();
       const error = await lateFailureOf(active);
       if (waiting && error) showLateFailure(error);
+      // The call that timed out has now finished on its own, so the model is up. If this was a cold on-device read that timed out, nobody
+      // has touched the draft since, and nothing else is running, ask once more (one retry, never a loop). The retry's answer is shown
+      // as what it is: a real result if it validates, the same timeout line if it does not.
+      if (waiting && !error && kind === "localOnly") localWarm = true;
+      if (waiting && !error && retryWanted && !noRetry && !busy && draft.draftVersion === retryWanted.version && image && tokens.length) {
+        trace("cold retry", { afterMs: Math.round(performance.now() - retryWanted.at) });
+        const again = makePrivatePayload(image, tokens);
+        perform("Model is warming up, retrying once…", async () => {
+          resetSecondOpinion();
+          await runInterpretation("localOnly", again, renderInterpretation, { noRetry: true });
+        });
+      }
     }, error => {
       settle();
       showLateFailure(error);
     });
   }
   applyInterpretation(draft, started, result, response => render(response, active.configuredRoute));
+  if (cold && result.state === "timeout" && pending) retryWanted = { version: draft.draftVersion, at: performance.now() };
 }
 
 function assessmentText({ values, match }) {
@@ -954,7 +979,7 @@ function renderSecondOpinion(reference, payload, result, mode) {
       : "Second opinion failed. The local assessment is still available.";
     showSoResult({
       heading: result.state === "timeout" ? "The second opinion did not arrive in time" : "The second opinion could not be read",
-      message: `${ui.status.textContent} Press Try again, or close this window.`,
+      message: `${ui.status.textContent} Press Try again, or close this window.`, // so-retry is shown with this message
       retry: true,
     });
     return;
