@@ -98,7 +98,7 @@ describe("reviewer desk view", () => {
     const { d } = desk({ observations: [obs("op-1", { actorUid: "rev-uid-999999" })] });
     const { root } = draw(d.state);
     assert.match(root.text(), /Captured by you\./);
-    assert.match(root.text(), /You can't approve your own observation\./);
+    assert.match(root.text(), /You saved this observation; a different reviewer must approve it\./);
     assert.ok(buttons(root).filter(b => b.textContent.startsWith("Approve ")).every(b => b.disabled));
   });
 
@@ -673,5 +673,31 @@ describe("the Open in Review link in the view", () => {
     renderDesk(fakeDoc, plain, d.state, {}, urls());
     renderDesk(fakeDoc, stray, { ...d.state, focusOpId: "op-404" }, {}, urls());
     assert.equal(panel(stray), panel(plain));
+  });
+});
+
+describe("your own observation: why Approve is off, and how to try it", () => {
+  const SAVED = /You saved this observation; a different reviewer must approve it\./;
+  const own = () => desk({ uid: "tech-uid-123456" }); // the reviewer is the observation's author
+
+  test("the reason sits with the Approve buttons, which are off, and a hint says how to see the flow", () => {
+    const { d } = own();
+    const root = new FakeEl("div");
+    renderDesk(fakeDoc, root, { ...d.state, focusOpId: "op-1" }, {}, urls());
+    const text = root.text();
+    assert.match(text, SAVED);
+    assert.match(text, /To try approving: open a private window and join as reviewer there, or open an observation captured by Another user/);
+    const approveButtons = buttons(root).filter(node => /^Approve /.test(node.textContent));
+    assert.ok(approveButtons.length > 0);
+    assert.ok(approveButtons.every(node => node.disabled), "every Approve button is off");
+  });
+
+  test("another reviewer's view of the same observation has neither the reason nor the hint, and the buttons work", () => {
+    const { d } = desk();
+    const root = new FakeEl("div");
+    renderDesk(fakeDoc, root, { ...d.state, focusOpId: "op-1" }, {}, urls());
+    assert.doesNotMatch(root.text(), SAVED);
+    assert.doesNotMatch(root.text(), /To try approving/);
+    assert.ok(buttons(root).filter(node => /^Approve /.test(node.textContent)).every(node => !node.disabled));
   });
 });

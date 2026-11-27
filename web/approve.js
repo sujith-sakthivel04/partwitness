@@ -14,7 +14,7 @@ const TRANSIENT = new Set(["unavailable", "deadline-exceeded"]);
 export const APPROVE_MESSAGES = Object.freeze({
   approved: "Approved.",
   offline: "Approving needs a connection",
-  self: "You can't approve your own observation.",
+  self: "You saved this observation; a different reviewer must approve it.",
   denied: "Only reviewers can approve.",
 });
 

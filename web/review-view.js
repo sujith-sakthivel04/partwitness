@@ -142,6 +142,10 @@ function card(doc, row, state, handlers, urls) {
 
   // The reason the actions are off, always visible. Never a silently dead button.
   if (row.status === "pending" && row.disabledReason) proposals.append(el(doc, "p", row.disabledReason, "reason"));
+  // Your own capture: say how to see the approval flow anyway.
+  if (row.status === "pending" && row.own) {
+    proposals.append(el(doc, "p", "To try approving: open a private window and join as reviewer there, or open an observation captured by Another user (the seeded ones).", "small own-hint"));
+  }
 
   // Keep the stale warning beside the approval controls as well as in the observation header.
   if (row.stale && row.status === "pending") proposals.append(el(doc, "p", staleMessage(row.observation.baseRevision, state.item?.revision), "stale-warning"));

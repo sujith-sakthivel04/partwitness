@@ -253,7 +253,7 @@ describe("rows and approval", () => {
     h.start();
     h.open({ observations: [obs("mine", { actorUid: "rev", receivedAt: ts(3) }), obs("old", { baseRevision: 5, receivedAt: ts(2) }), obs("done", { receivedAt: ts(1) })], decisions: [{ id: "d", opId: "done", decidedPartId: "p01" }] });
     const [mine, old, done] = h.desk.state.rows;
-    assert.deepEqual([mine.opId, mine.own, mine.canAct, mine.disabledReason], ["mine", true, false, "You can't approve your own observation."]);
+    assert.deepEqual([mine.opId, mine.own, mine.canAct, mine.disabledReason], ["mine", true, false, "You saved this observation; a different reviewer must approve it."]);
     assert.deepEqual([old.opId, old.stale, old.canAct], ["old", true, true]);
     assert.deepEqual([done.opId, done.status, done.canAct, done.disabledReason], ["done", "decided", false, "Already decided."]);
   });
@@ -384,7 +384,7 @@ describe("rows and approval", () => {
 
   test("each approve failure shows its documented message and clears the busy flag", async () => {
     const cases = [
-      [new ApproveError("self"), "You can't approve your own observation."],
+      [new ApproveError("self"), "You saved this observation; a different reviewer must approve it."],
       [new ApproveError("stale", { baseRevision: 5, currentRevision: 7 }), "Based on version 5, current is 7. Confirm against the current version."],
       [new ApproveError("offline"), "Approving needs a connection"],
       [Object.assign(new Error("x"), { code: "permission-denied" }), "Only reviewers can approve."],

@@ -4,7 +4,7 @@ import { candidatesFor } from "./catalog.js";
 
 export const REASONS = Object.freeze({
   noItem: "Item not found.",
-  own: "You can't approve your own observation.",
+  own: "You saved this observation; a different reviewer must approve it.",
   decided: "Already decided.",
 });
 

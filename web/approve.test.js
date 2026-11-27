@@ -211,7 +211,7 @@ describe("messages", () => {
     assert.equal(approveMessage({ decisionId: "x" }), "Approved.");
     assert.equal(approveMessage(new ApproveError("revision", { currentRevision: 9 })), "Item changed to version 9. Review again?");
     assert.equal(approveMessage(new ApproveError("stale", { baseRevision: 5, currentRevision: 7 })), "Based on version 5, current is 7. Confirm against the current version.");
-    assert.equal(approveMessage(new ApproveError("self")), "You can't approve your own observation.");
+    assert.equal(approveMessage(new ApproveError("self")), "You saved this observation; a different reviewer must approve it.");
     assert.equal(approveMessage(Object.assign(new Error("x"), { code: "permission-denied" })), "Only reviewers can approve.");
     assert.equal(approveMessage(new ApproveError("offline")), "Approving needs a connection");
   });
