@@ -36,6 +36,23 @@ try {
       if (id === "more-samples") { await page.eval(`document.getElementById('status').textContent = ''`); await sleep(2500); }
     }
   }
+  // The review desk redraws its whole DOM when data changes: an open list must survive that, and a click must still choose.
+  await page.goto(`${BASE}/review.html`);
+  await page.waitFor(`document.querySelectorAll('#review-item option').length > 1`, 40000, "review items");
+  const rv = `document.getElementById('review-item').closest('.dd')`;
+  await page.click(`${rv}.querySelector('.dd-trigger')`);
+  await sleep(400);
+  await page.eval(`window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online'));`);
+  await sleep(400);
+  report("review: the open list survives a desk redraw", await page.eval(`document.querySelector('#review-item')?.closest('.dd')?.dataset.open === 'true'`));
+  const spot = await page.centre(`${rv}.querySelectorAll('[role=option]')[2]`);
+  await page.mouse("mouseMoved", spot.x, spot.y);
+  await page.mouse("mousePressed", spot.x, spot.y);
+  await page.eval(`window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online'));`);
+  await page.mouse("mouseReleased", spot.x, spot.y);
+  await sleep(500);
+  const chosen = await page.eval(`document.getElementById('review-item')?.value ?? 'none'`);
+  report("review: a click with a redraw in between still chooses the item", chosen === "item-2", chosen);
   report("no console errors", page.console.filter(line => line.startsWith("exception")).length === 0, page.console.slice(0, 3).join(" | "));
 } finally {
   await browser.close();

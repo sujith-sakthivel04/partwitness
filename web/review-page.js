@@ -51,7 +51,16 @@ const handlers = {
   sessionAction: action => (action === "signIn" ? handle.session.signIn() : handle.session.join(action)),
 };
 
-const render = state => renderDesk(document, root, state, handlers, urls);
+// The desk redraws its whole DOM on every change. While a dropdown list is open that would destroy it under the pointer, so the redraw
+// waits for the list to close (the shared dropdown announces it) and then shows the newest state.
+let waiting = null;
+const listOpen = () => Boolean(document.querySelector?.('.dd[data-open="true"]'));
+const render = state => {
+  if (listOpen()) { waiting = state; return; }
+  waiting = null;
+  renderDesk(document, root, state, handlers, urls);
+};
+document.addEventListener?.("dd-close", () => { if (waiting) render(waiting); });
 
 function syncSession() {
   if (!handle || !desk) return;

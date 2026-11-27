@@ -294,6 +294,8 @@ function enhanceSelect(select) {
     options().forEach(item => item.classList.remove("is-active"));
     if (refocus) trigger.focus();
     if (rebuildLater) rebuild();
+    // lets a page that held back a re-render while the list was open draw it now
+    wrap.dispatchEvent(new CustomEvent("dd-close", { bubbles: true }));
   }
   function choose(index) {
     const value = options()[index]?.dataset.value;
