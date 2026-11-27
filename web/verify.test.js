@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { KEY_SHAPES, SCAN_EXCLUDES, buildChecks, verify } from "../scripts/verify.mjs";
+import { KEY_SHAPES, SCAN_EXCLUDES, SDK_CONTRACT_TEST, buildChecks, verify } from "../scripts/verify.mjs";
 
 const INNER = "inner" + "HTML";
 const SDK_MODE = "PREFER" + "_";
@@ -84,6 +84,19 @@ describe("npm run verify", () => {
   test("the SDK mode names or the model factory outside the registry, or missing from it, fail", async () => {
     assert.equal(failing(await outcomes({ prefer: { status: 0, stdout: "web/model-registry.js\nweb/capture.js\n", stderr: "" } })).length, 1);
     assert.equal(failing(await outcomes({ prefer: { status: 1, stdout: "", stderr: "" } })).length, 1);
+  });
+
+  test("the SDK-names check exempts exactly one test file, by exact path, and nothing broader", async () => {
+    const { run, calls } = runner();
+    const check = buildChecks({ run, fileExists: () => true, platformNode: "node" }).find(item => item.name.endsWith("only in web/model-registry.js"));
+    assert.ok(check, "the check exists");
+    assert.equal((await check.run()).ok, true);
+    const grep = calls.find(call => call[0] === "git" && call.includes(`${SDK_MODE}|${SDK_FACTORY}`));
+    const exclusions = grep.filter(arg => String(arg).startsWith(":!"));
+    assert.deepEqual(exclusions, [":!web/package-lock.json", `:!${SDK_CONTRACT_TEST}`]);
+    assert.equal(SDK_CONTRACT_TEST, "web/test/sdk-contract/abort-route.test.js");
+    assert.ok(!/[*?[\]]/.test(SDK_CONTRACT_TEST), "an exact path: no wildcard");
+    assert.ok(SDK_CONTRACT_TEST.startsWith("web/test/") && SDK_CONTRACT_TEST.endsWith(".test.js"), "a test file in a test-only directory");
   });
 
   test("a key, UUID or local path hit fails and names the file", async () => {

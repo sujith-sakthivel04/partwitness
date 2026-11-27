@@ -20,6 +20,10 @@ export const KEY_SHAPES = [
 // Files that may name these shapes on purpose: the detector test itself, lockfiles, and prose.
 export const SCAN_EXCLUDES = [":!web/package-lock.json", ":!web/cloud-boundary.test.js", ":!web/verify.test.js", ":!*.md"];
 
+// The one test-only file, besides web/model-registry.js, that may name the SDK's modes and model factory: it exercises the real SDK
+// (see its header). An exact path, not a directory or a pattern. web/privacy.test.js enforces the same allowance from the other side.
+export const SDK_CONTRACT_TEST = "web/test/sdk-contract/abort-route.test.js";
+
 export function realRun(command, args, { cwd = root } = {}) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
@@ -53,10 +57,10 @@ export function buildChecks({ run = realRun, fileExists = existsSync, platformNo
       return result(hits.status === 1 && !hits.stdout.trim(), hits.status === 1 ? "no matches" : `found: ${tail(hits.stdout)}`);
     } },
     { name: "PREFER_ and getGenerativeModel appear only in web/model-registry.js", run: () => {
-      const hits = git("grep", "-l", "-E", "PREFER_|getGenerativeModel", "--", "web", ":!web/package-lock.json");
+      const hits = git("grep", "-l", "-E", "PREFER_|getGenerativeModel", "--", "web", ":!web/package-lock.json", `:!${SDK_CONTRACT_TEST}`);
       const files = lines(hits.stdout);
       const ok = files.length === 1 && files[0] === "web/model-registry.js";
-      return result(ok, ok ? "only web/model-registry.js" : `found in: ${files.join(", ") || "(nowhere: the registry lost them)"}`);
+      return result(ok, ok ? "only web/model-registry.js (plus the one SDK contract test)" : `found in: ${files.join(", ") || "(nowhere: the registry lost them)"}`);
     } },
     { name: "no key shapes, UUID shapes or local paths in tracked files", run: () => {
       const hits = git("grep", "-I", "-l", "-i", "-E", KEY_SHAPES.join("|"), "--", ".", ...SCAN_EXCLUDES);

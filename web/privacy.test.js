@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createModelRegistry } from "./model-registry.js";
 import { PrivatePayload, ShareablePayload, makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { route } from "./router.js";
@@ -70,6 +72,32 @@ test("registered models receive text only and exclude serial tokens", () => {
     assert.match(parts[0], /"text":"C"/);
     assert.doesNotMatch(parts[0], /SYN4471920|"text":"8"/);
   }
+});
+
+// The recursive counterpart of the test below. Exactly two files may name the SDK's modes and model factory: the registry, and the one
+// test-only SDK contract test (scripts/verify.mjs exempts that same exact path). No other file anywhere under web/ may, and no
+// production module may import or mention the contract test, so the allowance cannot leak into shipped code.
+test("the SDK names appear only in the registry and the one SDK contract test, which no production code references", () => {
+  const names = new RegExp(["Inference" + "Mode", "getGenerative" + "Model", "generate" + "Content", "PREFER" + "_"].join("|"));
+  const contract = "test/sdk-contract/abort-route.test.js";
+  const web = fileURLToPath(new URL("./", import.meta.url));
+  const files = [];
+  const walk = directory => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (["node_modules", "dist"].includes(entry.name) || entry.name.startsWith(".")) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(js|mjs|html)$/.test(entry.name)) files.push(relative(web, path).split("\\").join("/"));
+    }
+  };
+  walk(web);
+  assert.ok(files.includes(contract), "the SDK contract test exists");
+  assert.ok(contract.endsWith(".test.js") && contract.startsWith("test/"), "it is a test file in a test-only directory");
+  const naming = files.filter(file => names.test(readFileSync(join(web, file), "utf8"))).sort();
+  assert.deepEqual(naming, ["model-registry.js", contract]);
+  const production = files.filter(file => !file.endsWith(".test.js") && !file.startsWith("test/"));
+  const mentioning = production.filter(file => readFileSync(join(web, file), "utf8").includes("sdk-contract"));
+  assert.deepEqual(mentioning, [], "no production file references the contract test");
 });
 
 test("only the model registry names SDK modes or the SDK model factory", () => {
