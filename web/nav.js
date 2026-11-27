@@ -11,7 +11,7 @@ export const NAV_LINKS = Object.freeze([
 export function roleChipText(state) {
   const base = state?.kind === "error" ? state.base : state;
   switch (base?.kind) {
-    case "member": return `Role: ${base.role}`;
+    case "member": return base.role === "reviewer" ? "Reviewer" : base.role === "technician" ? "Technician" : "Joined";
     case "joining": return "Joining…";
     case "inactive": return "Access removed";
     case "closed": return "Demo closed";
@@ -34,7 +34,14 @@ export function tapeState(rows) {
   return { kind: "idle", text: "Nothing is waiting to sync" };
 }
 
-export function mountNav(doc, container, current) {
+// The other role, offered by the secondary "Switch role" button. Only a joined member of an open demo can switch.
+export function switchTarget(state) {
+  const base = state?.kind === "error" ? state.base : state;
+  if (base?.kind !== "member" || base.demoClosed) return null;
+  return base.role === "reviewer" ? "technician" : "reviewer";
+}
+
+export function mountNav(doc, container, current, { onSwitchRole, roleChip, switchButton } = {}) {
   const list = doc.createElement("ul");
   for (const link of NAV_LINKS) {
     const item = doc.createElement("li");
@@ -61,10 +68,23 @@ export function mountNav(doc, container, current) {
   tapeText.className = "tape-text";
   tapeText.textContent = tapeState([]).text;
   tape.append(bar, tapeText);
+  // The page header can host the visible role chip and the secondary "Switch role" button (the nav pill hides its own chip).
+  let target = null;
+  if (switchButton) {
+    switchButton.hidden = true;
+    switchButton.addEventListener("click", () => { if (target && onSwitchRole) onSwitchRole(target); });
+  }
   container.replaceChildren(list, chip, tape);
   let last = "idle";
   return {
-    setRole: state => { chip.textContent = roleChipText(state); },
+    setRole: state => {
+      chip.textContent = roleChipText(state);
+      if (roleChip) roleChip.textContent = roleChipText(state);
+      if (!switchButton) return;
+      target = switchTarget(state);
+      switchButton.hidden = !target;
+      if (target) switchButton.setAttribute("aria-label", `Switch to ${target}`);
+    },
     // The one motion that answers a save: when the state changes, the bar presses in from the left.
     setTape: rows => {
       const next = tapeState(rows);

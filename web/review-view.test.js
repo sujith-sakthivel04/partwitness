@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { mountNav, NAV_LINKS, roleChipText } from "./nav.js";
+import { mountNav, NAV_LINKS, roleChipText, switchTarget } from "./nav.js";
 import { createReviewDesk } from "./review-desk.js";
 import { approveMessage } from "./approve.js";
 import { renderDesk } from "./review-view.js";
@@ -419,18 +419,37 @@ describe("shared header", () => {
       assert.deepEqual(marked.map(link => link.textContent), [current === "capture" ? "Capture" : "Review"]);
       const chip = container.find(node => node.className === "chip chip-role")[0];
       nav.setRole({ kind: "member", role: "reviewer" });
-      assert.equal(chip.textContent, "Role: reviewer");
+      assert.equal(chip.textContent, "Reviewer");
     }
   });
 
+  test("the header's role chip and Switch role button follow the session and ask for the other role", () => {
+    const container = new FakeEl("nav");
+    const chip = new FakeEl("span");
+    const button = new FakeEl("button");
+    const asked = [];
+    const nav = mountNav(fakeDoc, container, "capture", { roleChip: chip, switchButton: button, onSwitchRole: role => asked.push(role) });
+    nav.setRole({ kind: "member", role: "technician" });
+    assert.equal(chip.textContent, "Technician");
+    assert.equal(button.hidden, false);
+    button.click();
+    assert.deepEqual(asked, ["reviewer"]);
+    nav.setRole({ kind: "member", role: "reviewer", demoClosed: true });
+    assert.equal(button.hidden, true, "a closed demo denies role switches, so none is offered");
+    nav.setRole({ kind: "signedOut" });
+    assert.equal(button.hidden, true);
+    assert.equal(switchTarget({ kind: "error", base: { kind: "member", role: "reviewer" } }), "technician");
+    assert.equal(switchTarget({ kind: "joining" }), null);
+  });
+
   test("the role chip covers every session state without a uid", () => {
-    assert.equal(roleChipText({ kind: "member", role: "technician" }), "Role: technician");
+    assert.equal(roleChipText({ kind: "member", role: "technician" }), "Technician");
     assert.equal(roleChipText({ kind: "signedOut" }), "Not joined");
     assert.equal(roleChipText({ kind: "noMembership" }), "Not joined");
     assert.equal(roleChipText({ kind: "inactive" }), "Access removed");
     assert.equal(roleChipText({ kind: "closed" }), "Demo closed");
     assert.equal(roleChipText({ kind: "loading" }), "Checking sign-in…");
-    assert.equal(roleChipText({ kind: "error", base: { kind: "member", role: "reviewer" } }), "Role: reviewer");
+    assert.equal(roleChipText({ kind: "error", base: { kind: "member", role: "reviewer" } }), "Reviewer");
     assert.equal(roleChipText(undefined), "Not joined");
   });
 });

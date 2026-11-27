@@ -66,6 +66,20 @@ body {
 @media (max-width: 520px) { .pill-nav a { padding: 0 0.7rem; } }
 .telemetry-capsule { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.9rem; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.1); background: rgb(255 255 255 / 0.04); font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.05em; color: rgb(212 212 216); }
 .telemetry-capsule .status { display: inline-flex; align-items: center; gap: 0.5rem; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; min-width: 0; }
+.role-cluster { display: inline-flex; align-items: center; gap: 0.35rem; }
+.role-chip { padding: 0.35rem 0.65rem; border: 1px solid rgb(255 255 255 / 0.16); border-radius: 999px; font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.03em; color: #fff; white-space: nowrap; }
+.role-switch { min-height: 1.75rem; padding: 0 0.3rem; border: 0; background: transparent; color: var(--color-muted); font: 500 0.75rem/1 var(--font-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.role-switch:hover { color: #fff; }
+@media (pointer: coarse) { .role-switch { min-height: 2.75rem; } }
+/* phones: the role chip and Switch role take a thin second row under the brand and tabs, so nothing overlaps */
+@media (max-width: 719px) {
+  #site-header { height: auto; min-height: 72px; }
+  #site-header > div { height: auto; grid-template-columns: auto minmax(0, 1fr); row-gap: 0; padding-block: 0.35rem; min-height: 72px; }
+  #site-header .header-end { grid-column: 1 / -1; justify-content: flex-end; }
+  .role-chip { font-size: 0.6875rem; padding: 0.3rem 0.5rem; }
+  .role-switch { font-size: 0.6875rem; }
+}
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; }
 .status-dot.is-ready { background: var(--color-verified); animation: dot-pulse 1600ms ease-in-out 12; }
 @media (max-width: 1099px) { .brand-tag { display: none; } }

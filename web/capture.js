@@ -17,6 +17,7 @@ import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
+import { createAutoJoin } from "./auto-join.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
 import { describeStoreError } from "./outbox/store.js";
@@ -32,7 +33,11 @@ import { groupOf } from "./plate.js";
 import { describeResolution, tokenResolution } from "./token-resolve.js";
 
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
-const nav = mountNav(document, ui["app-nav"], "capture");
+const nav = mountNav(document, ui["app-nav"], "capture", {
+  roleChip: document.getElementById?.("role-chip"),
+  switchButton: document.getElementById?.("switch-role"),
+  onSwitchRole: role => outboxHandle?.session.join(role),
+});
 const debug = new URLSearchParams(location.search).get("debug") === "1";
 ui["copy-output"].hidden = !debug;
 const registry = createModelRegistry();
@@ -63,9 +68,8 @@ let rawModelOutput;
 let manualSeeded = false;
 const OCR_TIMEOUT_MS = 20_000;        // a read that takes longer is stopped
 const RULES_CROP_LIMIT = 204_800;     // the Firestore rules refuse a bigger crop
-// "Try the demo" on the landing page links here with #demo: one explicit click there starts the demo.
-let demoRequested = location.hash === "#demo";
-if (demoRequested && typeof history !== "undefined") history.replaceState(null, "", location.pathname + location.search);
+// "Try the demo" on the landing page links here with #demo. The page now joins the demo on arrival anyway, so the hash is only tidied away.
+if (location.hash === "#demo" && typeof history !== "undefined") history.replaceState(null, "", location.pathname + location.search);
 let loadToken = 0;                    // which image the page is currently reading
 let reading = false;
 let ocrController;
@@ -905,7 +909,8 @@ ui["confirm-observation"].addEventListener("click", async () => {
   }
   const uid = outboxHandle.uid();
   if (!uid) {
-    setConfirmStatus(`${outboxHandle.session.describe().text} Nothing was saved.`);
+    const described = outboxHandle.session.describe();
+    setConfirmStatus(`${(autoJoin ? autoJoin.view(described) : described).text} Nothing was saved.`);
     return;
   }
   if (!assessment.engine) {
@@ -962,9 +967,14 @@ function download(name, text) {
 
 let renderedSession = "";
 
+// Sign in and join as a technician on arrival. The manual buttons come back only if that fails.
+let autoJoin;
+
 function renderSession() {
   const { session } = outboxHandle;
-  const { text, buttons } = session.describe();
+  autoJoin ??= createAutoJoin({ session, wanted: "technician", canAct: () => !confirming, onChange: () => renderSession() });
+  autoJoin.step();
+  const { text, buttons } = autoJoin.view(session.describe());
   const itemsError = outboxHandle.itemsError?.() ?? null;
   const json = JSON.stringify([text, buttons, session.state.kind, itemsError]);
   if (json === renderedSession) return; // keep the buttons still, so a click is never lost to a re-render
@@ -1022,10 +1032,6 @@ async function refreshOutbox() {
   }));
   nav.setTape?.(all);
   renderSession();
-  if (demoRequested && outboxHandle.session.state.kind === "signedOut") {
-    demoRequested = false;
-    outboxHandle.session.signIn();
-  }
   updateButtons();
 }
 

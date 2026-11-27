@@ -1,6 +1,7 @@
 // Wires the reviewer desk to the real Firebase SDK, the session and the DOM.
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { approve, approveMessage } from "./approve.js";
+import { createAutoJoin } from "./auto-join.js";
 import { LIST_FAILED_MESSAGE, bootFailure, installRejectionBanner } from "./boot-errors.js";
 import { mountNav } from "./nav.js";
 import { startOutbox, workspaceId } from "./outbox/runtime.js";
@@ -8,7 +9,11 @@ import { bindNetwork, createReviewDesk } from "./review-desk.js";
 import { renderDesk } from "./review-view.js";
 
 const root = document.getElementById("desk");
-const nav = mountNav(document, document.getElementById("app-nav"), "review");
+const nav = mountNav(document, document.getElementById("app-nav"), "review", {
+  roleChip: document.getElementById("role-chip"),
+  switchButton: document.getElementById("switch-role"),
+  onSwitchRole: role => handle?.session.join(role),
+});
 
 // One alert line above the desk for failures that are not part of the desk's own state. The desk re-renders into root only,
 // so this survives every render.
@@ -35,6 +40,7 @@ const urls = {
 
 let handle;
 let desk;
+let autoJoin;
 const handlers = {
   selectItem: id => desk.selectItem(id),
   retry: () => desk.retry(),
@@ -49,13 +55,16 @@ const render = state => renderDesk(document, root, state, handlers, urls);
 
 function syncSession() {
   if (!handle || !desk) return;
+  autoJoin.step();
   nav.setRole(handle.session.state);
   handle.outbox.list().then(rows => nav.setTape(rows), () => showBanner(LIST_FAILED_MESSAGE));
-  desk.sessionChanged(handle.session.state, handle.session.describe());
+  desk.sessionChanged(handle.session.state, autoJoin.view(handle.session.describe()));
 }
 
 startOutbox({ onChange: syncSession }).then(started => {
   handle = started;
+  // Sign in and join as a reviewer on arrival (a technician is switched through the same session call).
+  autoJoin = createAutoJoin({ session: handle.session, wanted: "reviewer", onChange: syncSession });
   const { db } = handle;
   const list = (path, onData, onError, withId) => onSnapshot(collection(db, path),
     snapshot => onData(snapshot.docs.map(entry => ({ [withId]: entry.id, ...entry.data() }))), onError);

@@ -121,12 +121,11 @@ async function observationIds(itemId) {
 
 async function joinAs(page, role) {
   await page.goto(`${BASE}/capture.html`);
-  await page.waitFor(`${byText("Try the demo")} || ${byText("Join as " + role)} || document.body.textContent.toLowerCase().includes('Role: ${role}'.toLowerCase())`, 30000);
-  if (await page.eval(`Boolean(${byText("Try the demo")})`)) await page.click(byText("Try the demo"));
-  if (await page.eval(`Boolean(${byText("Join as " + role)})`) || await page.waitFor(byText("Join as " + role), 15000).catch(() => false)) {
-    await page.click(byText("Join as " + role));
-  }
-  await page.waitFor(`document.body.textContent.toLowerCase().includes('Role: ${role}'.toLowerCase())`, 30000);
+  // The page signs in and joins as a technician by itself; any other role is one click on the header's Switch role.
+  const chip = `(document.getElementById('role-chip')?.textContent ?? '').toLowerCase()`;
+  await page.waitFor(`/^(technician|reviewer)$/.test(${chip})`, 30000);
+  if (await page.eval(`${chip} !== '${role}'`)) await page.eval(`document.getElementById('switch-role').click()`);
+  await page.waitFor(`${chip} === '${role}'`, 30000);
 }
 
 // Loads the clear fixture and chooses an item; Confirm is then ready.
@@ -199,7 +198,7 @@ async function B4(browser) {
   await joinAs(one, "technician");
   const two = await Page.open(browser, context);
   await two.goto(`${BASE}/capture.html`);
-  await two.waitFor(`document.body.textContent.toLowerCase().includes('Role: technician'.toLowerCase())`, 30000);
+  await two.waitFor(`(document.getElementById('role-chip')?.textContent ?? '').toLowerCase() === 'technician'`, 30000);
   await readyToConfirm(one, "item-3");
   await readyToConfirm(two, "item-3");
   const before = await observationIds("item-3");

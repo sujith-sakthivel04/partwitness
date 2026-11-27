@@ -143,10 +143,11 @@ const itemSelect = (item) => `(() => { const s = document.getElementById('item-p
 
 async function joinAs(page, role) {
   await page.goto(`${BASE}/capture.html`);
-  await page.waitFor(`${byText("Try the demo")} || ${byText("Join as " + role)} || /Role: ${role}/i.test(document.body.textContent)`, 30000);
-  if (await page.eval(`Boolean(${byText("Try the demo")})`)) await page.click(byText("Try the demo"));
-  if (await page.eval(`Boolean(${byText("Join as " + role)})`) || await page.waitFor(byText("Join as " + role), 15000).catch(() => false)) await page.click(byText("Join as " + role));
-  await page.waitFor(`/Role: ${role}/i.test(document.body.textContent)`, 30000);
+  // The page signs in and joins as a technician by itself; any other role is one click on the header's Switch role.
+  const chip = `(document.getElementById('role-chip')?.textContent ?? '').toLowerCase()`;
+  await page.waitFor(`/^(technician|reviewer)$/.test(${chip})`, 30000);
+  if (await page.eval(`${chip} !== '${role}'`)) await page.eval(`document.getElementById('switch-role').click()`);
+  await page.waitFor(`${chip} === '${role}'`, 30000);
 }
 
 async function readyToConfirm(page, item, { share = false, fixture = "Clear fixture" } = {}) {
@@ -172,7 +173,7 @@ async function scenarioA(browser) {
   for (let i = 1; i < TAB_COUNT; i++) {
     const tab = await Page.open(browser, context);
     await tab.goto(`${BASE}/capture.html`);
-    await tab.waitFor(`/Role: technician/i.test(document.body.textContent)`, 30000);
+    await tab.waitFor(`(document.getElementById('role-chip')?.textContent ?? '').toLowerCase() === 'technician'`, 30000);
     tabs.push(tab);
   }
   await Promise.all(tabs.map(tab => readyToConfirm(tab, "item-5")));

@@ -6,6 +6,7 @@ import { matchCatalog } from "./catalog.js";
 import { configuredRoute, createModelRegistry, modalities, modelEntries } from "./model-registry.js";
 import { route } from "./router.js";
 import { catalogDisagrees, engineLabel } from "./second-opinion.js";
+import { createAutoJoin } from "./auto-join.js";
 import { appCheckRejectionStatus } from "./app-check.js";
 import { fieldNames, fieldLabels } from "./label-fields.js";
 import { applyInterpretation, startInterpretation } from "./operation.js";
@@ -81,7 +82,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
   };
   runInNewContext(capture, {
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
-    manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
+    createAutoJoin, manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
     normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, lateFailureOf, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
     makeRedactedCrop: crop ?? (async () => image),
     mountNav: () => ({ setRole() {} }),
@@ -415,11 +416,11 @@ test("confirm observation refuses to save when not signed in, and says why", asy
 const panelStates = [
   [{ kind: "loading" }, "Checking sign-in…", []],
   [{ kind: "signedOut" }, "Not signed in.", [["Try the demo", false]]],
-  [{ kind: "signingIn" }, "Signing in…", [["Try the demo", true]]],
+  [{ kind: "signingIn" }, "Joining the demo as a technician…", []], // the buttons wait while the page joins on its own
   [{ kind: "noMembership" }, "Signed in. Choose a role to join the demo workspace.", [["Join as technician", false], ["Join as reviewer", false]]],
   [{ kind: "joining" }, "Joining…", [["Join as technician", true], ["Join as reviewer", true]]],
-  [{ kind: "member", role: "technician" }, "Demo session: technician, workspace demo", [["Switch to reviewer", false]]],
-  [{ kind: "member", role: "reviewer" }, "Demo session: reviewer, workspace demo", [["Switch to technician", false]]],
+  [{ kind: "member", role: "technician" }, "Demo session: technician, workspace demo", []], // switching lives in the header
+  [{ kind: "member", role: "reviewer" }, "Demo session: reviewer, workspace demo", []],
   [{ kind: "inactive", role: "technician" }, "Access removed for this session.", []],
   [{ kind: "error", message: "Too many join attempts. Try again in an hour.", base: { kind: "noMembership" } },
     "Too many join attempts. Try again in an hour.", [["Join as technician", false], ["Join as reviewer", false]]],
@@ -434,15 +435,36 @@ for (const [state, text, buttons] of panelStates) {
   });
 }
 
+// The page signs in and joins as a technician by itself (the fake session never changes state, which counts as a failure),
+// so the manual buttons are the fallback and every click is a second attempt.
 test("session panel buttons call sign-in and join", async () => {
   const signedOut = await mount({ sessionState: { kind: "signedOut" } });
   await flush();
-  signedOut.nodes["session-buttons"].children[0].handlers.click();
   assert.deepEqual(signedOut.sessionCalls, ["signIn"]);
+  signedOut.nodes["session-buttons"].children[0].handlers.click();
+  assert.deepEqual(signedOut.sessionCalls, ["signIn", "signIn"]);
   const joining = await mount({ sessionState: { kind: "noMembership" } });
   await flush();
+  assert.deepEqual(joining.sessionCalls, ["technician"]);
   joining.nodes["session-buttons"].children[1].handlers.click();
-  assert.deepEqual(joining.sessionCalls, ["reviewer"]);
+  assert.deepEqual(joining.sessionCalls, ["technician", "reviewer"]);
+});
+
+test("a reviewer who opens capture is switched to technician once; a manual switch afterwards is left alone", async () => {
+  const app = await mount({ sessionState: { kind: "member", role: "reviewer" } });
+  await flush();
+  assert.deepEqual(app.sessionCalls, ["technician"]);
+  await app.refresh();
+  await flush();
+  assert.deepEqual(app.sessionCalls, ["technician"]);
+});
+
+test("a closed demo is not joined, and the message says so", async () => {
+  const app = await mount({ sessionState: { kind: "closed" } });
+  await flush();
+  assert.deepEqual(app.sessionCalls, []);
+  assert.equal(app.nodes["session-status"].textContent, "The demo is closed.");
+  assert.deepEqual(app.nodes["session-buttons"].children, []);
 });
 
 test("confirm explains the session state when nobody is signed in", async () => {
@@ -1107,7 +1129,7 @@ describe("checklist rows A5 and E4", () => {
 });
 
 describe("Try the demo on the landing page", () => {
-  test("the link carries #demo, and capture starts the demo once, on that explicit request", async () => {
+  test("the link carries #demo, and capture starts the demo once", async () => {
     const app = await mount({ hash: "#demo", sessionState: { kind: "signedOut" } });
     await sleep(10);
     assert.deepEqual(app.sessionCalls, ["signIn"]);
@@ -1116,10 +1138,10 @@ describe("Try the demo on the landing page", () => {
     assert.deepEqual(app.sessionCalls, ["signIn"], "only once");
   });
 
-  test("without #demo nothing signs in by itself", async () => {
+  test("without #demo capture signs in by itself too, once", async () => {
     const app = await mount({ sessionState: { kind: "signedOut" } });
     await sleep(10);
-    assert.deepEqual(app.sessionCalls, []);
+    assert.deepEqual(app.sessionCalls, ["signIn"]);
   });
 
   test("#demo does nothing when a session already exists", async () => {

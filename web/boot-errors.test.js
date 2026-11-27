@@ -68,7 +68,7 @@ function mountReview({ startOutbox, listFails = false }) {
     collection() {}, doc() {}, getDoc: async () => ({ exists: () => false }), onSnapshot() {},
     approve: async () => {}, approveMessage: () => "", workspaceId: "demo",
     mountNav: () => ({ setRole() {}, setTape: rows => setTape.push(rows) }),
-    bindNetwork() {}, renderDesk() {},
+    bindNetwork() {}, renderDesk() {}, createAutoJoin: () => ({ step() {}, view: described => described }),
     createReviewDesk: () => ({ state: {}, setOnline() {}, sessionChanged() {} }),
     LIST_FAILED_MESSAGE, bootFailure, installRejectionBanner, startOutbox,
   };

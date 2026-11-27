@@ -60,8 +60,11 @@
             <div id="app-nav"></div>
           </nav>
         </div>
-        <div class="telemetry-capsule" aria-label="Live optical telemetry">
-          <span class="status" role="status" aria-label="Observation status"><span class="status-dot" id="engine-dot" aria-hidden="true"></span><span id="engine-pill-text">AWAITING CAPTURE</span></span>
+        <div class="header-end">
+          <span class="role-cluster"><span class="role-chip" id="role-chip" role="status" aria-label="Demo role">Checking sign-in…</span><button type="button" class="role-switch" id="switch-role" hidden>Switch role</button></span>
+          <div class="telemetry-capsule" aria-label="Live optical telemetry">
+            <span class="status" role="status" aria-label="Observation status"><span class="status-dot" id="engine-dot" aria-hidden="true"></span><span id="engine-pill-text">AWAITING CAPTURE</span></span>
+          </div>
         </div>
       </div>
       <span class="laser-progress" id="laser-progress" aria-hidden="true"></span>
