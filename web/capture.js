@@ -118,7 +118,10 @@ function updateButtons() {
   const modelBusy = staleOpId !== null;
   // Loading another image is always allowed while reading: it replaces the read in progress.
   for (const id of ["clear", "worn", "file", "more-samples"]) ui[id].disabled = busy && !reading;
-  ui.check.disabled = busy;
+  // While a label is being read, a visible "Reading label…" sits under the sample controls, and the buttons that act on a finished
+  // read (the model steps, the second opinion, Confirm) stay off until it ends, whether it succeeds or fails.
+  ui["reading-state"].hidden = !reading;
+  ui.check.disabled = busy || reading;
   ui.availability.textContent = state.text;
   ui.prepare.disabled = busy || reading || modelBusy || prepared || !state.canPrepare;
   ui.interpret.disabled = busy || reading || modelBusy || !prepared || !state.available || !tokens.length;
@@ -129,16 +132,16 @@ function updateButtons() {
   ui["model-reason"].textContent = reason;
   ui["model-busy"].hidden = !modelBusy;
   ui["reset-model"].hidden = !modelBusy && !cloudRun;
-  ui["reset-model"].disabled = busy && !cloudRun;
+  ui["reset-model"].disabled = (busy && !cloudRun) || reading;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
   ui["second-opinion"].hidden = !localAssessment || !sharePreviewPayload;
-  ui["second-opinion"].disabled = busy || modelBusy;
+  ui["second-opinion"].disabled = busy || modelBusy || reading;
   ui["second-opinion-confirmation"].hidden = !approval;
-  ui["confirm-second-opinion"].disabled = busy || modelBusy;
+  ui["confirm-second-opinion"].disabled = busy || modelBusy || reading;
   ui["cloud-copy-tools"].hidden = !debug || !cloudFixture;
   ui["copy-cloud-raw"].disabled = busy;
   ui["copy-cloud-tokens"].disabled = busy;
-  ui["confirm-observation"].disabled = busy || confirming || !outboxHandle || !localAssessment ||
+  ui["confirm-observation"].disabled = busy || reading || confirming || !outboxHandle || !localAssessment ||
     !ui["item-picker"].value || confirmedVersion === draft.draftVersion;
 }
 

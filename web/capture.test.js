@@ -1949,3 +1949,48 @@ describe("preparing the on-device model on arrival, and the calmer messages", ()
     assert.doesNotMatch(html, /Model busy/);
   });
 });
+
+describe("Reading label… while a sample or file is read", () => {
+  const off = app => ["check", "prepare", "interpret", "reset-model", "second-opinion", "confirm-second-opinion", "confirm-observation"]
+    .filter(id => !app.nodes[id].disabled);
+
+  test("it shows while any loader is reading, turns the dependent buttons off, and goes away on success", async () => {
+    let finish;
+    const app = await mount({ ocr: () => new Promise(resolve => { finish = resolve; }) });
+    await app.nodes.worn.handlers.click();
+    await flush();
+    assert.equal(app.nodes["reading-state"].hidden, false);
+    assert.deepEqual(off(app), [], "nothing that acts on a finished read is enabled");
+    finish(sample);
+    await flush();
+    assert.equal(app.nodes["reading-state"].hidden, true);
+  });
+
+  test("the same for a More samples pick, and it goes away when the read fails", async () => {
+    let fail;
+    const app = await mount({ ocr: () => new Promise((_, reject) => { fail = reject; }) });
+    app.nodes["more-samples"].value = MORE_SAMPLES[0].id;
+    await app.nodes["more-samples"].handlers.change();
+    await flush();
+    assert.equal(app.nodes["reading-state"].hidden, false);
+    fail(new Error("OCR failed"));
+    await flush();
+    assert.equal(app.nodes["reading-state"].hidden, true);
+    assert.equal(app.nodes["more-samples"].disabled, false, "another sample can be picked at once");
+  });
+
+  test("a newer pick replaces the read in progress, and the line stays until the newer read ends", async () => {
+    const finishers = [];
+    const app = await mount({ ocr: () => new Promise(resolve => finishers.push(resolve)) });
+    await app.nodes.worn.handlers.click();
+    await flush();
+    await app.nodes.clear.handlers.click();
+    await flush();
+    finishers[0](sample); // the abandoned read ends: it must not clear the line of the current one
+    await flush();
+    assert.equal(app.nodes["reading-state"].hidden, false);
+    finishers[1](sample);
+    await flush();
+    assert.equal(app.nodes["reading-state"].hidden, true);
+  });
+});

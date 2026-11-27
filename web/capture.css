@@ -185,7 +185,13 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border: 2px solid var(
 
 @media (max-width: 719px) { .rig-title { font-size: 1.875rem; } .slider-row { grid-template-columns: 4.5rem minmax(0, 1fr) 3rem; } }
 
+.reading-state { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0 0; font: 500 0.75rem/1.4 var(--font-mono); color: var(--color-safety); }
+.reading-state[hidden] { display: none; }
+.reading-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: reading-pulse 1s ease-in-out infinite; }
+@keyframes reading-pulse { 50% { opacity: 0.25; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .reading-dot { animation: none; }
   .dropzone, .tokens li, .image-stage img, fieldset#choices label, :where(.capture-page) button { transition: none; }
 }
 
