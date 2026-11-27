@@ -429,3 +429,11 @@ select.dd-native { position: absolute !important; width: 1px !important; height:
   .seal { opacity: 1; transform: rotate(-3deg); }
   .bg-metal { transform: none; }
 }
+
+/* ---- how the hybrid works: four short cards on the overview ---- */
+.hybrid-title { margin: 0.5rem 0 0; max-width: 28ch; font: 700 1.75rem/1.15 var(--font-display); color: #fff; }
+.hybrid-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.hybrid-steps li { padding: 1rem 1.1rem 1.1rem; }
+.hybrid-tag { display: block; font: 500 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.08em; color: var(--color-safety); }
+.hybrid-steps h3 { margin: 0.6rem 0 0.4rem; font: 600 1rem/1.3 var(--font-sans); color: #fff; }
+.hybrid-steps p { margin: 0; font: 400 0.8125rem/1.55 var(--font-sans); color: rgb(212 212 216); }

@@ -307,6 +307,33 @@
       </div>
     </section>
 
+    <section class="hybrid relative z-10 mx-auto max-w-[1600px] px-5 py-10 lg:px-8" id="hybrid" aria-labelledby="hybrid-heading">
+      <p class="eyebrow">// HOW THE HYBRID WORKS</p>
+      <h2 id="hybrid-heading" class="hybrid-title">Private on the device. Cloud only when you ask.</h2>
+      <ol class="hybrid-steps">
+        <li class="panel">
+          <span class="hybrid-tag">1 · ON THIS DEVICE</span>
+          <h3>The label is read here first</h3>
+          <p>OCR runs in the browser. Gemini Nano, through Chrome's Prompt API and Firebase AI Logic's on-device mode, picks which OCR words are the manufacturer, part number and revision. The image stays on the device.</p>
+        </li>
+        <li class="panel">
+          <span class="hybrid-tag">2 · THE MODEL ONLY POINTS</span>
+          <h3>Word numbers, nothing else</h3>
+          <p>The model returns the numbers of the OCR words it chose. Code rebuilds the fields from the OCR text, and the catalog decides whether the part is unique, ambiguous or needs review.</p>
+        </li>
+        <li class="panel">
+          <span class="hybrid-tag">3 · CLOUD, WITH CONSENT</span>
+          <h3>A second opinion you approve</h3>
+          <p>You see exactly which numbered text words would be shared (serial-like words are removed, the crop is never sent). Nothing goes to Gemini through Firebase AI Logic until you press Send.</p>
+        </li>
+        <li class="panel">
+          <span class="hybrid-tag">4 · A PERSON DECIDES</span>
+          <h3>Saved as evidence, approved by a reviewer</h3>
+          <p>Observations are immutable records. A reviewer approves the part against the original evidence, and nobody approves their own capture.</p>
+        </li>
+      </ol>
+    </section>
+
     <div class="relative z-10 mx-auto max-w-[1600px] px-5 lg:px-8">
       <details class="sample-tools border-t border-white/10">
         <summary class="flex min-h-9 cursor-pointer items-center text-sm font-medium text-zinc-300 hover:text-white">Explore other look-alike characters</summary>
