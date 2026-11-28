@@ -106,7 +106,7 @@ describe("npm run verify", () => {
   });
 
   test("a tracked .env.local, google-services.json or debug log fails", async () => {
-    for (const file of ["web/.env.local", "android/app/google-services.json", "firestore-debug.log"]) {
+    for (const file of ["web/.env.local", "config/google-services.json", "firestore-debug.log"]) {
       const list = await outcomes({ files: { status: 0, stdout: `web/capture.js\n${file}\n`, stderr: "" } });
       assert.deepEqual(failing(list), ["no .env.local, google-services.json or debug logs are tracked"], file);
     }

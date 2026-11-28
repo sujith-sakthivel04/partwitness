@@ -24,7 +24,7 @@ This page exercises the offline desktop Chrome part of the runtime gate on spec 
 
 In the [Firebase console](https://console.firebase.google.com/), open the existing development project. Go to **Project settings → General → Your apps**. Select its Web app if there is one. Otherwise choose **Add app → Web** (`</>`), give it a nickname such as `PartWitness Chrome proof`, and register it. Firebase Hosting is unnecessary for localhost.
 
-Under **SDK setup and configuration**, choose **Config** and copy the Web app's three values into `web/.env.local` as shown below. Use the Firebase Web app's `apiKey`, `projectId` and `appId`. The Android `google-services.json` and a Gemini API key are for different purposes. The SDK requires these Firebase options when constructing the model. This proof takes the SDK's local branch, so it has no cloud request that needs App Check.
+Under **SDK setup and configuration**, choose **Config** and copy the Web app's three values into `web/.env.local` as shown below. Use the Firebase Web app's `apiKey`, `projectId` and `appId`. A Gemini API key is not used by the web app. The SDK requires these Firebase options when constructing the model. This proof takes the SDK's local branch, so it has no cloud request that needs App Check.
 
 ```dotenv
 VITE_FIREBASE_API_KEY=<apiKey>

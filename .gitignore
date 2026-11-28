@@ -11,3 +11,22 @@ logs/
 .agents/
 
 .firebase/
+
+# Local-only tooling and leftovers (never part of the web submission)
+/CLAUDE.md
+/skills-lock.json
+.impeccable/
+/android/
+
+# Secrets and private material: never commit (web/.env.example holds the placeholders)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.jks
+*.keystore
+*service-account*.json
+*serviceAccount*.json
+google-services.json
+GoogleService-Info.plist

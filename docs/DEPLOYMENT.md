@@ -1,4 +1,4 @@
-# Deploy checklist
+# Deployment and hosted verification
 
 Generic on purpose: it names variables and settings, never project ids, keys or tokens. Each item is marked **verified** (checked in this repository, on the emulator stack, or read from the Firebase / Google Cloud console or the hosted site on 2026-11-28, with how) or **unverified** (not checked).
 

@@ -4,7 +4,7 @@
 //   node scripts/checklist-cdp.mjs F6 F7 G6
 //   node scripts/checklist-cdp.mjs B1 B2 B4 C7        (needs the emulators and the dev server, see below)
 //
-// Rows B1, B2, B4, C7 need, as in JUDGE-STRESS-CHECKLIST.md: Auth + Firestore emulators on 8080/9099, seeded
+// Rows B1, B2, B4, C7 need, as in docs/EVALUATION.md (stress scenarios): Auth + Firestore emulators on 8080/9099, seeded
 // (`npm run seed` with the emulator hosts set), and `VITE_USE_EMULATORS=1 npm start` in web/. BASE_URL (default
 // http://localhost:5173) is where the app is served. CHROME overrides the Chrome path. It prints one JSON line per row.
 // It never reads or prints OCR text, tokens or images: it only reads status lines and counts documents.

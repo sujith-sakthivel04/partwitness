@@ -1,4 +1,4 @@
-"""Generates the synthetic part-label bundled with the runtime proof.
+"""Generates the synthetic part label the web app uses for its model proof page (web/synthetic_part_label.png).
 All values are fictional. Run: python tools/make_label.py"""
 from PIL import Image, ImageDraw, ImageFont
 import random, pathlib
@@ -31,6 +31,6 @@ for _ in range(6):
     x0, y0 = random.randint(300, 780), random.randint(120, 360)
     d.line([x0, y0, x0 + random.randint(-90, 90), y0 + random.randint(-30, 30)], fill=(190, 190, 182), width=2)
 
-out = pathlib.Path("android/app/src/main/res/drawable-nodpi/synthetic_part_label.png")
+out = pathlib.Path("web/synthetic_part_label.png")
 img.save(out)
 print("wrote", out)
