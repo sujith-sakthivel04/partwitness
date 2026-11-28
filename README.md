@@ -24,7 +24,7 @@ Industrial parts carry labels with a manufacturer, a part number and a revision,
 |---|---|---|---|
 | Where it runs | In the browser | In Chrome, on this device | Firebase AI Logic, Gemini Developer API |
 | Needs | Nothing | Desktop Chrome with Gemini Nano | A connection, a configured model and App Check, and the person's explicit OK |
-| Gets | The image (never leaves the page) | The image and all OCR tokens (a `PrivatePayload`) | Allowlisted tokens only: no image, no serial number (a `ShareablePayload`) |
+| Gets | The image and the OCR words, inside the page | A text prompt of numbered OCR tokens that pass the filtering below (built from a `PrivatePayload`); **no image** | The same kind of text prompt from a redacted `ShareablePayload`: no image, no serial-like token |
 | Returns | Numbered words | Token indices only; code rebuilds the fields | Token indices only; code rebuilds the fields, validates them and shows them as a second opinion |
 
 Behaviour follows what the browser reports (`LanguageModel.availability`), not screen size or user agent:
@@ -34,11 +34,24 @@ Behaviour follows what the browser reports (`LanguageModel.availability`), not s
 - **Nano unavailable** (no API, as on phones, or Chrome says unavailable): the page says so, hides the model steps, keeps OCR and manual correction, and offers the consented cloud second opinion.
 - **Provenance is shown plainly:** "Read from OCR text (no model)" until the person types, then "Entered manually"; "Read on device" and "Read in cloud (redacted)" name the model route with its source. A model's original result is kept and shown separately from the person's edits.
 
+### What each model actually receives
+
+**Capture page (Interpret tokens, and the cloud second opinion).** Each call sends one text prompt: the capture lines from `contracts/prompt-v1.json`, the retry sentence only on a repair attempt, then a JSON array of `{index, text}` entries. No image bytes are sent. A `PrivatePayload` holds the image and the OCR tokens in the page (the image is for the local preview and the optional reviewer crop), but `generate()` in `web/model-registry.js` reads only its tokens. The on-device session is created for text input and output, and its reply is constrained to the `manufacturer` / `partNumber` / `revision` index schema.
+
+**Which tokens become entries.** Two steps, applied to the on-device call as well as the cloud call:
+
+1. *Privacy allowlist* (`buildShareableTokens` in `web/privacy/redact.js`). Merged tokens such as `P/N:VALUE` are first split. A token is withheld if it is serial-like (the value after an `S/N` or `SERIAL` label, or a `SYN` plus digits pattern) or not catalog-like. A token is kept if it is a field label (`P/N`, `REV`, `S/N`, `SERIAL`, with an optional `:` `=` `#` `.`), or its normalized text matches a catalog manufacturer, part number or revision by confusable-character skeleton or is within two edits of one. This is a pattern filter, so a serial number that does not look serial-like could still be kept.
+2. *Prompt entries* (`preparePromptTokens` in `web/label-fields.js`). A token is selectable only if it passed step 1 and has OCR confidence of at least 60. A field label that passed step 1 but is below 60 is included as context only (a reply that selects it is rejected). Each entry carries only its original index and text. More than 80 entries means no model request is made ("Too many OCR tokens").
+
+For the cloud call the redacted `ShareablePayload` is what the person previews, and the reviewer crop is never part of it.
+
+**Runtime proof (`/proof.html`, `web/main.js`).** A separate page that checks the Chrome on-device runtime. It uses the local model only, creates the session with image input as well as text, and sends the `runtimeProof` prompt plus one fixed bundled image (`web/synthetic_part_label.png`, fictional values) with no response constraint. It never sends a user's label image or OCR text.
+
 The model never decides anything: it returns numbered OCR token indices, code rebuilds the fields and matches them against the catalog, and a different person approves. Every call to Firebase AI Logic goes through one file, [`web/model-registry.js`](web/model-registry.js) (`getAI` with the Gemini Developer API backend, then `getGenerativeModel`; Firebase JS SDK 12.19.0), and no model instance is given tools. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Privacy
 
-Two payload types decide where data may go. The image and all OCR tokens (a `PrivatePayload`) can reach only Chrome's on-device model. A cloud request carries allowlisted text tokens only (a `ShareablePayload`: no serial number, no image), and only after the person previews exactly what would be shared and presses Send. The optional "Share crop with reviewers" image is separate: a redacted, size-capped crop stored for the human reviewer, never given to a model. Details: [docs/SECURITY-AND-PRIVACY.md](docs/SECURITY-AND-PRIVACY.md).
+Two payload types decide where data may go. A `PrivatePayload` (the image and the OCR tokens) is accepted only by the on-device wrapper, and even there the model receives only the filtered text entries described above, never the image. A cloud request carries allowlisted text tokens only (a `ShareablePayload`: no serial-like token, no image), and only after the person previews exactly what would be shared and presses Send. The optional "Share crop with reviewers" image is separate: a redacted, size-capped crop stored for the human reviewer, never given to a model. Details: [docs/SECURITY-AND-PRIVACY.md](docs/SECURITY-AND-PRIVACY.md).
 
 ## Run it
 
@@ -79,7 +92,7 @@ The web app is hosted on Firebase Hosting at https://partwitness-dev.web.app (a 
 
 ### Chrome's on-device model
 
-Gemini Nano needs desktop Chrome with the Prompt API and image input enabled (`chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`). The capture page detects this by asking the browser (`LanguageModel.availability`), not by screen size or user agent, and handles each answer: checking, unavailable, downloadable, downloading and available. While the model is downloadable or downloading, the page also pre-fills the form from the OCR text, so the consent-based cloud second opinion does not wait for a download (Prepare model stays available; Interpret tokens waits for a prepared model). Where the model cannot exist (the API is missing, as on phones, or Chrome says unavailable) the page says so plainly, hides the Prepare and Interpret steps, keeps OCR running, pre-fills the form from the OCR text (labeled "Read from OCR text (no model)", and "Entered manually" only after you type), and offers the consent-based cloud second opinion. The capture page's **Check readiness** button re-checks.
+Gemini Nano needs desktop Chrome with the Prompt API. The capture page asks Chrome for text input only (per `web/model-registry.js`); the separate runtime-proof page also asks for image input, which is what `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` enables. The capture page detects this by asking the browser (`LanguageModel.availability`), not by screen size or user agent, and handles each answer: checking, unavailable, downloadable, downloading and available. While the model is downloadable or downloading, the page also pre-fills the form from the OCR text, so the consent-based cloud second opinion does not wait for a download (Prepare model stays available; Interpret tokens waits for a prepared model). Where the model cannot exist (the API is missing, as on phones, or Chrome says unavailable) the page says so plainly, hides the Prepare and Interpret steps, keeps OCR running, pre-fills the form from the OCR text (labeled "Read from OCR text (no model)", and "Entered manually" only after you type), and offers the consent-based cloud second opinion. The capture page's **Check readiness** button re-checks.
 
 ### Emulator and seed commands (from `web/`)
 

@@ -23,7 +23,7 @@ Where the code lives: `web/capture.js` (the capture page), `web/router.js` and `
 |---|---|---|---|
 | Where it runs | In the browser | In Chrome, on this device | Firebase AI Logic, Gemini Developer API |
 | Needs | Nothing | Desktop Chrome with Gemini Nano | A connection, a configured model and App Check, and the person's explicit OK |
-| Gets | The image (never leaves the page) | The image and all OCR tokens (a `PrivatePayload`) | Allowlisted tokens only: no image, no serial number (a `ShareablePayload`) |
+| Gets | The image and the OCR words, inside the page | A text prompt of numbered OCR tokens that pass the filtering below (built from a `PrivatePayload`); **no image** | The same kind of text prompt from a redacted `ShareablePayload`: no image, no serial-like token |
 | Returns | Numbered words | Token indices only; code rebuilds the fields | Token indices only; code rebuilds the fields, validates them and shows them as a second opinion |
 
 Behaviour follows what the browser reports (`LanguageModel.availability`), not screen size or user agent:
@@ -33,6 +33,19 @@ Behaviour follows what the browser reports (`LanguageModel.availability`), not s
 - **Nano unavailable** (no API, as on phones, or Chrome says unavailable): the page says so, hides the model steps, keeps OCR and manual correction, and offers the consented cloud second opinion.
 - **Provenance is shown plainly:** "Read from OCR text (no model)" until the person types, then "Entered manually"; "Read on device" and "Read in cloud (redacted)" name the model route with its source. A model's original result is kept and shown separately from the person's edits.
 
+### What each model actually receives
+
+**Capture page (Interpret tokens, and the cloud second opinion).** Each call sends one text prompt: the capture lines from `contracts/prompt-v1.json`, the retry sentence only on a repair attempt, then a JSON array of `{index, text}` entries. No image bytes are sent. A `PrivatePayload` holds the image and the OCR tokens in the page (the image is for the local preview and the optional reviewer crop), but `generate()` in `web/model-registry.js` reads only its tokens. The on-device session is created for text input and output, and its reply is constrained to the `manufacturer` / `partNumber` / `revision` index schema.
+
+**Which tokens become entries.** Two steps, applied to the on-device call as well as the cloud call:
+
+1. *Privacy allowlist* (`buildShareableTokens` in `web/privacy/redact.js`). Merged tokens such as `P/N:VALUE` are first split. A token is withheld if it is serial-like (the value after an `S/N` or `SERIAL` label, or a `SYN` plus digits pattern) or not catalog-like. A token is kept if it is a field label (`P/N`, `REV`, `S/N`, `SERIAL`, with an optional `:` `=` `#` `.`), or its normalized text matches a catalog manufacturer, part number or revision by confusable-character skeleton or is within two edits of one. This is a pattern filter, so a serial number that does not look serial-like could still be kept.
+2. *Prompt entries* (`preparePromptTokens` in `web/label-fields.js`). A token is selectable only if it passed step 1 and has OCR confidence of at least 60. A field label that passed step 1 but is below 60 is included as context only (a reply that selects it is rejected). Each entry carries only its original index and text. More than 80 entries means no model request is made ("Too many OCR tokens").
+
+For the cloud call the redacted `ShareablePayload` is what the person previews, and the reviewer crop is never part of it.
+
+**Runtime proof (`/proof.html`, `web/main.js`).** A separate page that checks the Chrome on-device runtime. It uses the local model only, creates the session with image input as well as text, and sends the `runtimeProof` prompt plus one fixed bundled image (`web/synthetic_part_label.png`, fictional values) with no response constraint. It never sends a user's label image or OCR text.
+
 ## The problem
 
 A worn label can read `REV B` or `REV 8`. In a catalog where both exist, guessing wrong means the wrong part gets installed or reordered. OCR cannot settle that, and a language model that "just answers" is worse: it sounds sure. PartWitness is built so that the model never decides anything. It points at words OCR already found, code works out what those words mean, and a second person approves the result.
@@ -41,7 +54,7 @@ A worn label can read `REV B` or `REV 8`. In a catalog where both exist, guessin
 
 | Layer | What happens | Who decides |
 |---|---|---|
-| **Read** | Tesseract OCR runs in a browser worker and returns numbered words with boxes. The original image stays the source of truth. | Code |
+| **Read** | Tesseract OCR runs in a browser worker and returns numbered words with boxes. The original image stays the source of truth for the person and the reviewer; models receive text only. | Code |
 | **Interpret** | A model gets only the numbered words and returns **token indices**, nothing else. Code rebuilds manufacturer, part number and revision from those indices, then matches them against the catalog. | Code. The model proposes. |
 | **Decide** | A technician saves an observation. A different person (a reviewer) compares the evidence with the candidates and approves one. Approval is one revision-checked write that also records an immutable decision. | A human, enforced by `firestore.rules` |
 
@@ -62,7 +75,7 @@ These hold across the code and are covered by tests (some by `npm run verify`):
 
 1. **The model proposes; code and a person decide.** The model returns OCR token indices only. Fields are rebuilt in code from the OCR text.
 2. **Ambiguity comes from the catalog.** Look-alike characters share a skeleton key. A bucket with more than one row is AMBIGUOUS; a single row is UNIQUE only on an exact match, otherwise NEEDS_REVIEW.
-3. **Payload types decide where data may go.** A `PrivatePayload` goes only to the on-device wrapper. Cloud-capable wrappers accept a `ShareablePayload` (allowlisted tokens, no image) only. No model instance is given tools.
+3. **Payload types decide where data may go.** A `PrivatePayload` (image and OCR tokens) is accepted only by the on-device wrapper, which turns its filtered tokens into a text prompt and never sends the image. Cloud-capable wrappers accept a `ShareablePayload` (allowlisted tokens, no image) only. No model instance is given tools.
 4. **One place names the inference modes.** `PREFER_*` modes and `getGenerativeModel` appear only in `web/model-registry.js` (plus one SDK contract test).
 5. **A late model result never overwrites typed text.** Every model result is guarded by an operation id and a draft version.
 6. **Observations are immutable.** An item changes only through `approve()`: one revision-checked batch that also writes an immutable decision, enforced by `firestore.rules`.

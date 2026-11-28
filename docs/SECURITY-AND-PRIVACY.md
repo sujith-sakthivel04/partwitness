@@ -6,8 +6,10 @@ There are two kinds of payload, and the type decides where each may go (`web/rou
 
 | Payload | Contains | May go to |
 |---|---|---|
-| `PrivatePayload` | The image and all OCR tokens, including serial numbers | Only the `ONLY_ON_DEVICE` model (Chrome's built-in Gemini Nano). If Nano is not ready, the route is manual entry. |
+| `PrivatePayload` | The image and the OCR tokens (including serial-like ones), held in the page | Only the `ONLY_ON_DEVICE` wrapper (Chrome's built-in Gemini Nano). The wrapper builds a text prompt from the filtered tokens only: serial-like and non-catalog-like tokens are withheld even here, and the image is never sent to the model. If Nano is not ready, the route is manual entry. |
 | `ShareablePayload` | Allowlisted tokens only (serial numbers removed), **no image** | `PREFER_ON_DEVICE` (hybrid) or `PREFER_IN_CLOUD`. A cloud call happens only after the user previews exactly what would be shared and confirms. |
+
+**Runtime-proof page.** `/proof.html` is a separate check of Chrome's on-device runtime: it sends one fixed, bundled synthetic image (fictional values) with its prompt to the local model, and never a user's label or OCR text.
 
 **Cloud input versus reviewer evidence.** What a cloud model may receive is only the numbered, allowlisted text tokens, after the person previews them and presses Send; the image is never sent to a model. Separately, the technician may tick "Share crop with reviewers": that optional crop is redacted (only the allowed words stay visible), capped at 200 KB and stored in Firestore for the human reviewer. It is evidence for a person, not model input. OCR text and images are never logged. Without Nano, the app falls back to manual entry (pre-filled from OCR) and the optional confirmed cloud second opinion.
 

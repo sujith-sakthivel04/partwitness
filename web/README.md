@@ -1,8 +1,10 @@
 # PartWitness on Chrome
 
+Two pages use Chrome's on-device model. **Capture** (`/capture.html`) sends the model a text prompt of filtered, numbered OCR tokens and no image. The **runtime proof** (`/proof.html`, described below) is a separate check that sends one bundled synthetic image; the image-input flag in the proof setup applies to that page. Details: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
+
 ## Read a part label
 
-Use the same Chrome profile and Firebase Web config as the runtime proof below. From `web`, run `npm.cmd ci` once while online to install the pinned dependencies, then run `npm.cmd run start`. Open **http://localhost:5173/capture.html**. The original runtime proof is at **http://localhost:5173/**.
+Use the same Chrome profile and Firebase Web config as the runtime proof below. From `web`, run `npm.cmd ci` once while online to install the pinned dependencies, then run `npm.cmd run start`. Open **http://localhost:5173/capture.html**. The runtime proof is at **http://localhost:5173/proof.html**.
 
 **Manual test.** With the Chrome model already downloaded, disconnect the internet and reload the capture page. Click **Prepare model**, then **Clear fixture** and **Interpret tokens**. Confirm the numbered OCR words, the proposed indices and the reconstructed fields, and expect just Rev C. Repeat with **Worn fixture**. An OCR reading of B or 8 should produce both candidates and leave both unselected. Choose the revision only after comparing the label. Load your own PNG or JPEG crop with the file picker to repeat the flow.
 
@@ -57,7 +59,7 @@ Leave this PowerShell window running. If you edit `.env.local`, stop the server 
 
 1. Use desktop Google Chrome 139 or newer. Check for updates at `chrome://settings/help`.
 2. Enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` and relaunch Chrome. If the flag is absent, use the page's readiness check to see whether the current Chrome build already exposes image input.
-3. Open **http://localhost:5173/** in that same Chrome profile. Click **Check readiness** to refresh the Chrome status. **Prepare model** is available for `available`, `downloadable`, and `downloading`.
+3. Open **http://localhost:5173/proof.html** in that same Chrome profile. Click **Check readiness** to refresh the Chrome status. **Prepare model** is available for `available`, `downloadable`, and `downloading`.
 4. Click **Prepare model** even if Chrome already reports `available`. This runs the Firebase SDK's per-page initialization. On the first download, keep Chrome open on an unmetered connection and wait for **Ready to run**. Then click **Run inference** once.
 
 If the page shows `unavailable` or **API unavailable**, check the Chrome version, flag, profile and supported hardware. Chrome documents at least 22 GB free on the profile volume and either more than 4 GB of VRAM or at least 16 GB of RAM and four CPU cores. `chrome://on-device-internals` shows Chrome's model information. Download and inference errors appear on the page with the original exception name, code if supplied, message and cause. [Firebase hybrid Web guide](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started) · [Chrome Prompt API requirements](https://developer.chrome.com/docs/ai/prompt-api#review_the_hardware_requirements)
@@ -65,6 +67,6 @@ If the page shows `unavailable` or **API unavailable**, check the Chrome version
 ## 4. Repeat offline
 
 1. Keep the PowerShell server running. Enable Windows airplane mode or turn Wi-Fi off. Disconnect Ethernet and any tethering. Use Windows network settings for this test so Chrome can still reach localhost.
-2. Reload **http://localhost:5173/** in the same Chrome profile to clear the online result. Confirm `available`, click **Prepare model**, then click **Run inference**. Repeat **Run inference** once more.
+2. Reload **http://localhost:5173/proof.html** in the same Chrome profile to clear the online result. Confirm `available`, click **Prepare model**, then click **Run inference**. Repeat **Run inference** once more.
 3. Capture each fresh result, elapsed time and SDK source if present. SDK 12.19.0 reports `on_device` for successful local calls. The page also logs the raw source in the Console. An offline pass is fresh nonblank generated text with no error and, if the SDK exposes a source, `on_device`.
 4. Compare the text with the fixture fields `PSU-0X4F-750` and `B`. Record any field errors separately from runtime success. Compare the elapsed time with the 6 s local budget on spec p. 13.
