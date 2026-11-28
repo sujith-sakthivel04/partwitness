@@ -2,7 +2,50 @@
 
 **A part label is evidence. PartWitness reads it, shows its work, and makes a person sign off.**
 
-Built for #BuildHybridAI 2026. Licensed under the [Apache License 2.0](LICENSE).
+Built for #BuildHybridAI 2026. Licensed under the [Apache License 2.0](LICENSE) (Copyright 2026 Sujith S).
+
+**Live demo:** https://partwitness-dev.web.app (desktop Chrome recommended; see [The hosted demo](#the-hosted-demo) for what it writes and its limits).
+
+## What it does
+
+Industrial parts carry labels with a manufacturer, a part number and a revision, and worn or look-alike characters (`B`/`8`, `O`/`0`, `I`/`1`, `S`/`5`) can make two catalog parts read the same. PartWitness helps a technician record what a label says and helps a second person check it, without letting software silently pick one reading.
+
+1. **Capture** (`/capture.html`): load a label (the Clear or Worn sample fixture, another sample, or your own PNG or JPEG). OCR runs in the browser and shows numbered words. The fields (manufacturer, part number, revision) come from those words, either through the on-device model or, without one, from the OCR text. The person can always correct the fields by hand.
+2. **Catalog match:** the fields are compared with the catalog by character-skeleton keys. The page shows **UNIQUE** (exact single match), **AMBIGUOUS** (look-alike candidates, none pre-selected, the person chooses from the label) or **NEEDS_REVIEW** / no match.
+3. **Observation:** the technician picks the item the label belongs to and presses **Confirm observation**. The observation is saved on the device first and synced to Firestore; it is immutable.
+4. **Review** (`/review.html`): a *different* person, acting as reviewer, sees the item's observations (with the shared crop, if the technician ticked it), compares the evidence with the candidates and approves one. Approval is one revision-checked write that also records an immutable decision.
+5. **Optional cloud second opinion:** after a local assessment exists, the person may ask a cloud model to read the same redacted words. The answer is shown beside the local one and never replaces, saves or approves anything.
+
+## Architecture and technology
+
+| Piece | What it is |
+|---|---|
+| Web app (`web/`) | Vite 8, vanilla JavaScript ES modules (no UI framework), Tailwind CSS 4. Three pages: landing, capture, review. |
+| OCR | Tesseract.js 7 in a browser worker, with the English data from `@tesseract.js-data/eng` (copied into `web/public/ocr/` by `web/prepare-ocr.mjs` before `npm start` and `npm run build`; that folder is generated and not committed). |
+| On-device model | Chrome's built-in Gemini Nano (Prompt API), reached through Firebase AI Logic in `ONLY_ON_DEVICE` mode. |
+| Cloud model (optional) | Firebase AI Logic with the Gemini Developer API (`GoogleAIBackend`), model named by `VITE_CLOUD_MODEL`; the hosted demo is configured with `gemini-3.5-flash-lite`. |
+| Backend | Firebase JS SDK 12.19.0: anonymous Authentication, Cloud Firestore, App Check (reCAPTCHA Enterprise in production, a debug token only in local development), Firebase Hosting. |
+| Offline | An outbox in IndexedDB keeps observations until they sync. |
+| Rules | `firestore.rules` enforces who may write what (no self-approval, immutable observations and decisions, revision-checked approval). |
+| Tests | `node --test`, Firestore rules tests against the emulator, ESLint 10. |
+
+Where the code lives: `web/capture.js` (the capture page), `web/router.js` and `web/privacy/` (payload routing), `web/model-registry.js` (every Firebase AI Logic call), `web/catalog.js` (the bundled demo catalog and matcher), `web/review-*.js` (the reviewer desk), `web/outbox/` (offline outbox and sync), `contracts/` (confusable-character map and prompt).
+
+## Three ways a label can be read
+
+| | Local OCR only | On-device Gemini Nano | Cloud second opinion (optional) |
+|---|---|---|---|
+| Where it runs | In the browser | In Chrome, on this device | Firebase AI Logic, Gemini Developer API |
+| Needs | Nothing | Desktop Chrome with Gemini Nano | A connection, a configured model and App Check, and the person's explicit OK |
+| Gets | The image (never leaves the page) | The image and all OCR tokens (a `PrivatePayload`) | Allowlisted tokens only: no image, no serial number (a `ShareablePayload`) |
+| Returns | Numbered words | Token indices only; code rebuilds the fields | Token indices only; code rebuilds the fields, validates them and shows them as a second opinion |
+
+Behaviour follows what the browser reports (`LanguageModel.availability`), not screen size or user agent:
+
+- **Nano available** (supported desktop Chrome): Prepare model, then Interpret tokens reads the label on the device.
+- **Nano downloadable or downloading:** Prepare model stays available; Interpret tokens waits until a model is prepared. Meanwhile the form is pre-filled from the OCR text (labeled "Read from OCR text (no model)"), so the cloud second opinion does not wait for a download.
+- **Nano unavailable** (no API, as on phones, or Chrome says unavailable): the page says so, hides the model steps, keeps OCR and manual correction, and offers the consented cloud second opinion.
+- **Provenance is shown plainly:** "Read from OCR text (no model)" until the person types, then "Entered manually"; "Read on device" and "Read in cloud (redacted)" name the model route with its source. A model's original result is kept and shown separately from the person's edits.
 
 ## The problem
 
@@ -36,9 +79,9 @@ There are two kinds of payload, and the type decides where each may go (`web/rou
 | `PrivatePayload` | The image and all OCR tokens, including serial numbers | Only the `ONLY_ON_DEVICE` model (Chrome's built-in Gemini Nano). If Nano is not ready, the route is manual entry. |
 | `ShareablePayload` | Allowlisted tokens only (serial numbers removed), **no image** | `PREFER_ON_DEVICE` (hybrid) or `PREFER_IN_CLOUD`. A cloud call happens only after the user previews exactly what would be shared and confirms. |
 
-The reviewer can see a cropped image of the label only if the technician ticks "Share crop with reviewers". The crop is redacted and capped at 200 KB, and it is stored for the reviewer, not sent to any model. OCR text and images are never logged. Without Nano, the app falls back to manual entry (pre-filled from OCR) and the optional confirmed cloud second opinion.
+**Cloud input versus reviewer evidence.** What a cloud model may receive is only the numbered, allowlisted text tokens, after the person previews them and presses Send; the image is never sent to a model. Separately, the technician may tick "Share crop with reviewers": that optional crop is redacted (only the allowed words stay visible), capped at 200 KB and stored in Firestore for the human reviewer. It is evidence for a person, not model input. OCR text and images are never logged. Without Nano, the app falls back to manual entry (pre-filled from OCR) and the optional confirmed cloud second opinion.
 
-What it does not do: the web build reads labels by OCR only and has no barcode path. Photograph the label level; a strongly tilted label falls back to manual entry. Every number in this README was measured on synthetic labels, not on real phone photos.
+What it does not do: the web build reads labels by OCR only and has no barcode path. Photograph the label level; a strongly tilted label falls back to manual entry. The measured numbers below come from synthetic labels; the few real phone photos tried gave mixed results (see Limitations).
 
 ## The Android attempt
 
@@ -75,19 +118,49 @@ Open `http://localhost:5173/capture.html`. Without a Firebase config the app sti
 
 ### Against a real Firebase project
 
-Copy `web/.env.example` to `web/.env.local` and fill in the Web app's `apiKey`, `projectId` and `appId`. Then run `.\start.ps1 -Real` (**this writes to that project**). To use the cloud second opinion, also set `VITE_CLOUD_MODEL` and an App Check debug token; see [`web/README.md`](web/README.md). Never commit `.env.local`.
+Copy `web/.env.example` to `web/.env.local` and fill in the Web app's `apiKey`, `projectId` and `appId`. Then run `.\start.ps1 -Real` (**this writes to that project**). To use the cloud second opinion, also set `VITE_CLOUD_MODEL` (the hosted demo uses `gemini-3.5-flash-lite`) and, for local development, an App Check debug token; a production build uses the reCAPTCHA Enterprise key in `VITE_RECAPTCHA_SITE_KEY` instead, and never a debug token. See [`web/README.md`](web/README.md). Never commit `.env.local`.
+
+### The hosted demo
+
+The web app is hosted on Firebase Hosting at https://partwitness-dev.web.app (a demo project on the free plan: anonymous sign-in only, Firebase App Check with reCAPTCHA Enterprise, Content-Security-Policy in report-only mode). The demo writes real documents: every visit creates an anonymous user and a member document, and a private window does not isolate them. The cloud second opinion uses `gemini-3.5-flash-lite` through Firebase AI Logic with the Gemini Developer API, which has a small free daily quota shared by all visitors (see Limitations). Add `?debug=1` to the capture page to see privacy-safe diagnostics (timings, HTTP status of the cloud call, whether an App Check header was sent, never a token, label text or image).
 
 ### Chrome's on-device model
 
-Gemini Nano needs desktop Chrome with the Prompt API and image input enabled (`chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`). The capture page's **Check readiness** button reports what your Chrome exposes. Without it, the manual path still works end to end.
+Gemini Nano needs desktop Chrome with the Prompt API and image input enabled (`chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`). The capture page detects this by asking the browser (`LanguageModel.availability`), not by screen size or user agent, and handles each answer: checking, unavailable, downloadable, downloading and available. While the model is downloadable or downloading, the page also pre-fills the form from the OCR text, so the consent-based cloud second opinion does not wait for a download (Prepare model stays available; Interpret tokens waits for a prepared model). Where the model cannot exist (the API is missing, as on phones, or Chrome says unavailable) the page says so plainly, hides the Prepare and Interpret steps, keeps OCR running, pre-fills the form from the OCR text (labeled "Read from OCR text (no model)", and "Entered manually" only after you type), and offers the consent-based cloud second opinion. The capture page's **Check readiness** button re-checks.
+
+### Emulator and seed commands (from `web/`)
+
+```powershell
+npm run emulators      # Auth + Firestore emulators (project demo-partwitness); needs Java
+npm run seed           # seed the demo workspace into the running emulators
+npm run dev:all        # the same as .\start.ps1: emulators, seed, web app
+npm run dev:stop       # the same as .\stop.ps1
+npm start              # web app only, http://localhost:5173
+```
+
+`npm run seed:project` and `npm run reset:demo` take `--project <id> --yes` (see the header of each script in `scripts/`); with those flags they write to a **real** project using Application Default Credentials, so do not run them against a project whose data you want to keep (the hosted demo's item 5 is already decided and must not be reseeded). `reset:demo` without them targets the emulator through `FIRESTORE_EMULATOR_HOST`.
+
+### Deploy (Firebase Hosting)
+
+```powershell
+cd web
+npm run build                                          # needs web/.env.local with the production values
+cd ..
+firebase deploy --only hosting --project <your-project-id>
+```
+
+Hosting serves `web/dist` and sets the security headers in `firebase.json` (the Content-Security-Policy is report-only for now). Firestore rules are deployed separately (`firebase deploy --only firestore:rules`) and were not redeployed by the latest release. The full pre-deploy and hosted-verification list, including the App Check, API-key and Authentication console settings, is in [`DEPLOY-CHECKLIST.md`](DEPLOY-CHECKLIST.md). Environment variables (names only, values go in the git-ignored `web/.env.local`; `web/.env.example` lists them): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_CLOUD_MODEL`, `VITE_RECAPTCHA_SITE_KEY` (production), `VITE_APPCHECK_DEBUG_TOKEN` (local development only, never in a production build).
 
 ## Check the repo
 
 ```powershell
 cd web
 npm test          # starts and stops its own Firestore emulator
+npm run lint
 npm run verify    # tests, build, and repository checks; prints PASS or FAIL per line
 ```
+
+Last full run (2026-11-28, with the final code): `npm test` 1178 tests, 1177 passed, 0 failed, 1 skipped (a skip that was already there); lint clean; production build clean. Browser checks beyond the unit tests (the dropdown, the Nano states, the hosted flow) were run with scripts that are not part of `npm test`.
 
 `npm run verify` also checks that there is no `innerHTML`, that `PREFER_*` and `getGenerativeModel` appear only in `web/model-registry.js`, that no keys or local paths are tracked, and that `firestore.rules` is unchanged.
 
@@ -122,8 +195,9 @@ Nano runs (2026-11-26 onward), Chrome 158, Gemini Nano via Firebase AI Logic `ON
 
 - **Capture page tally** (local emulator, owner run, 2 synthetic fixtures, 5 runs each): Clear fixture 4 of 5 Nano proposals (run 1 was a cold-start timeout, counted as a failure); Worn fixture 5 of 5 proposals, always offering Rev B and Rev 8 with nothing pre-selected; 9 of 10 in all. In 6 of those 9 the manufacturer came from OCR. Per-run timings: not measured.
 - **Offline:** one owner-performed run with Wi-Fi off, Clear fixture: validated in 1968 ms on device, manufacturer from OCR. The network state is owner-attested, not independently verified. One run is not a reliability measure.
-- **Phone photos (3):** a level and a tilted photo of `clear.png` shown on a laptop, and one unrelated real package/barcode label. The level photo and the real label timed out with no catalog match; the tilted photo validated, but with wrong fields and no match. Extraction with glare and background text is unreliable, and the app falls back to manual entry. The web build has no barcode decoding.
-- **Cloud second opinion:** verified once against the dev project with the redacted payload (token indices only). The verdict was AMBIGUOUS with Rev B and Rev 8; two `generateContent` calls returned HTTP 200 and the app's validation accepted the final one. This is one run, not a reliability measure, and App Check enforcement was not verified.
+- **Phone photos (3):** a level and a tilted photo of `clear.png` shown on a laptop, and one unrelated real package/barcode label (original results, kept as recorded). The level photo and the real label timed out with no catalog match; the tilted photo validated, but with wrong fields and no match. In those runs the maker field was wrongly set from background OCR words ("en", "a1", "$5"). The manufacturer rule was tightened afterwards (see Limitations) and covered by regression tests built from the recorded OCR words; **The three phone photos were rechecked in a browser after that fix (2026-11-28, owner-uploaded, one run each, local stack, Nano, no cloud request), with mixed results: the level photo timed out cold, then its built-in single retry validated ACME / PSU-0X4F-750 / C with a unique catalog match; the tilted photo's model reply was rejected by validation, so the form was seeded from OCR (maker ACME, but part number and revision were OCR misreads and there was no catalog match); the package label validated as an all-Unreadable abstention with nothing invented (the manual editor now stays available after such an outcome). No noise word was used as a maker in any of them. One run each: not an accuracy measure.** Extraction with glare and background text is unreliable, and the app falls back to manual entry. The web build has no barcode decoding.
+- **Hosted end-to-end (2026-11-28, one run, a deliberate real-demo write):** the Nano-capable desktop path validated; one observation was saved on the demo's item 6 and reached Synced; "Open in Review" opened it (engine `on_device`, pending, not approvable by its own author); one seeded observation of another user on item 5 was approved by a reviewer (decision recorded). With the model API removed, the same page read the label by OCR, pre-filled the form, and offered the cloud action without sending anything until consent.
+- **Cloud second opinion:** with the redacted payload only (token indices). Earlier, on the dev project, one run gave AMBIGUOUS with Rev B and Rev 8 (two `generateContent` calls, HTTP 200, validated). On the hosted site (2026-11-28, one Worn-fixture run each, with `?debug=1`): `gemini-3.8-flash` first returned HTTP 429 (its free daily limit of 20 requests was used up) and later no response within 30 s, and the page said so without calling the Nano fallback a second opinion; `gemini-3.5-flash-lite` returned a validated `in_cloud` answer twice (HTTP 200, 2.6 s and 2.5 s, the same verdict as the local assessment). The owner also confirmed the cloud second opinion works on a real phone. These are a few runs, not a reliability measure. The cloud answer never replaces or approves the saved observation.
 
 The one part-number miss still gave the right verdict: the look-alike pair makes `VLV-1I20-9` and `VLV-1120-9` the same skeleton key, so the matcher called it AMBIGUOUS, as expected. Repeat the OCR run with `node scripts/measure.mjs` (it also writes `measure-results.json`). The model column comes from `node scripts/measure.mjs --nano-url`: open the printed address in Chrome with Gemini Nano, press Prepare model, then Run. The result is in the paragraph above.
 
@@ -156,9 +230,12 @@ Separately, the picture shared with the reviewer keeps pixels only inside the pa
 
 - **Cold-start timeouts:** the first Nano read after the page loads can exceed the 6 second model deadline and time out (one of five Clear runs did). A timed-out read falls back to manual entry.
 - **Photos are unreliable:** in the three phone photos tried, extraction with glare and background text failed or gave wrong fields, and the app fell back to manual entry. There is no barcode decoding on the web build. Real, worn labels and real phone photos are not measured.
-- **The manufacturer is not guessed:** reconciliation with the plain OCR reading and the manual-form prefill accept the first OCR word as a manufacturer only when it is plausible (a catalog maker, exactly or within a small edit distance, or a clear letters-only word of at least 3 letters). Otherwise the field stays empty for manual entry, so a person has to type it.
+- **The manufacturer is not guessed:** the first OCR word is not taken as the maker. A maker from plain OCR must be a catalog manufacturer (exactly, or within one edit for words of 4 or more letters), found on the line directly above the first P/N or REV field (then the line above that); a catalog-supported maker chosen by the model is never replaced, and a maker that is not in the catalog is left empty for a person to type. Index validation, serial exclusion and ambiguity handling are unchanged.
 - **Zero false UNIQUE is an observation, not a guarantee:** no run produced a false unique match, but the runs are on 20 and 17 synthetic labels. A person still confirms every observation, and a reviewer approves it.
-- **Chrome first:** the on-device model needs desktop Chrome with Gemini Nano. Firefox and real phone browsers are untested.
+- **Chrome first:** the on-device model needs desktop Chrome with Gemini Nano; phones do not expose it (the owner's phone: Prepare and Interpret unavailable by design, while OCR, manual editing and the cloud second opinion work). Firefox and Safari are untested.
+- **Cloud quota and one-attempt policy:** the cloud second opinion makes one request of up to 30 seconds and does not retry on its own. The project is on a free tier (`gemini-3.5-flash-lite`: 500 requests a day and 15 a minute, shared by all visitors; whether failed attempts also count was not verified). When the limit is reached the page says so and does not invite an immediate retry; Google documents that daily request quotas reset at midnight Pacific time, and the page does not state a reset time itself.
+- **Stored provenance of OCR-seeded entries:** when a person confirms a form that was pre-filled from OCR and not edited, the observation is still stored with engine `manual`, because the stored schema (and `firestore.rules`) has no separate value. The page labels it correctly on screen, but a reviewer cannot tell it from typed text in the stored record. Not fixed here (it needs a schema and rules change).
+- **App Check:** automation browsers can fail the reCAPTCHA exchange (seen as an HTTP 403 and a one-day throttle); a visitor in that state cannot get a cloud second opinion but can still read, edit and save. Firestore and Authentication are in App Check monitoring, not enforcement. The browser API key is restricted to six APIs and to the hosted origins plus `http://localhost:5173` (remove the localhost entry when local testing ends).
 - **Numbers are synthetic:** every measured number in this README is on computer-made labels, and the model's output varies from run to run.
 
 
@@ -168,4 +245,9 @@ Separately, the picture shared with the reviewer keeps pixels only inside the pa
 - `contracts/`: the confusable-character map, the prompt and shared test vectors
 - `firestore.rules`: who may write what
 - `scripts/`: seed, reset and test runners
-- `android/`: the unverified Android proof described above
+- `android/`: the unverified Android proof described above (not part of the deployed web app)
+- `DEPLOY-CHECKLIST.md`: hosted deployment steps and what was verified; the other `*-REPORT.md` / `*-REVIEW.md` files are milestone records
+
+## License
+
+Apache License 2.0, see [`LICENSE`](LICENSE). Copyright 2026 Sujith S.

@@ -1,8 +1,10 @@
-# Deploy checklist (nothing here has been deployed)
+# Deploy checklist
 
-Generic on purpose: it names variables and settings, never project ids, keys or tokens. Each item is marked **verified** (checked in this repository or on the emulator stack, with how) or **unverified** (needs the Firebase / Google Cloud console or a hosted test project).
+Generic on purpose: it names variables and settings, never project ids, keys or tokens. Each item is marked **verified** (checked in this repository, on the emulator stack, or read from the Firebase / Google Cloud console or the hosted site on 2026-11-28, with how) or **unverified** (not checked).
 
-Use a **test project** for every hosted check below, never real data.
+**Status, 2026-11-28:** Hosting is deployed to the hosted test project. Firestore rules were not redeployed by this release, and the data was not reseeded. Last full local run: 1178 tests, 1177 passed, 0 failed, 1 skipped (a pre-existing skip); lint clean; production build clean.
+
+Use a **test project** for every hosted check below, never real data. The hosted demo writes real documents (an anonymous user and a member document on every visit; saved observations; approvals), and a private or incognito window does not isolate them.
 
 ## 1. Production build and environment
 
@@ -21,17 +23,18 @@ Use a **test project** for every hosted check below, never real data.
 | Item | Status |
 |---|---|
 | Production provider is reCAPTCHA Enterprise (`VITE_RECAPTCHA_SITE_KEY`); with no key set the app uses a provider that fails closed | **verified** (`web/app-check.js`) |
-| Register the web app for App Check with reCAPTCHA Enterprise; create the site key for the hosted domain only | **unverified** (console) |
-| Enforce App Check for Firestore and for Firebase AI Logic, after a monitoring period with unenforced metrics | **unverified** (console) |
+| Register the web app for App Check with reCAPTCHA Enterprise (a score-based Website key allowing only the hosted domains, domain verification on) | **verified** (console, 2026-11-28: the web app is registered; the key registered there matches the key in the build) |
+| Enforce App Check for Firestore and for Firebase AI Logic, after a monitoring period with unenforced metrics | **partly**: Firebase AI Logic is enforced and a validated cloud answer was obtained with it (hosted run, 2026-11-28); Firestore and Authentication are in monitoring only, NOT enforced (console read). Enforce Firestore only after the verified-request share is clean |
 | Do **not** ship a debug token: none in the build, none in tracked files, none in `.env.example` values | **verified** (verify check "no key shapes, UUID shapes or local paths"; `dist/` scan) |
-| Debug tokens, if you need one for a test device, are registered in the console against that device and deleted afterwards | **unverified** (process) |
+| Debug tokens, if you need one for a test device, are registered in the console against that device and deleted afterwards | **verified** (console, 2026-11-28: no debug token listed after the owner revoked them) |
+| An automation browser can fail the reCAPTCHA exchange | **observed**: a headless Chrome run on the hosted site got an App Check HTTP 403 and the SDK throttled itself for a day (a warning in the console, handled by the page). The owner's real Chrome and phone obtained tokens. A visitor whose browser fails the check cannot get a cloud second opinion (the page says so); the local assessment, OCR and saving are unaffected |
 
 ## 3. API key restrictions (Google Cloud console > APIs & Services > Credentials)
 
-All **unverified** (console):
+Read-only check of the console, 2026-11-28 (nothing changed):
 
-- Application restriction: HTTP referrers, listing only the hosted origin(s) (and the Firebase default domains if you use them). Do not add `localhost` to the production key.
-- API restrictions: only the APIs the app calls: Identity Toolkit, Token Service (Secure Token), Cloud Firestore, Firebase Installations, Firebase App Check, Firebase AI Logic (the Gemini Developer API endpoint), and reCAPTCHA Enterprise if used.
+- Application restriction: HTTP referrers. **Done and verified (2026-11-28):** the browser key now allows only the two Firebase Hosting origins and `http://localhost:5173/*` (remove the localhost entry when local testing against this project ends). Checked from the shell with different Referer headers: the three allowed origins reach the API, any other origin or no referer gets `API_KEY_HTTP_REFERRER_BLOCKED`. The hosted page loaded with no console error and its key-bearing calls returned 200. A fresh anonymous sign-in, App Check exchange and cloud call were not re-run after the change (no new demo user or cloud request was created for this check).
+- API restrictions: **done and verified (2026-11-28)**: trimmed from 25 APIs to the six the web app calls: Identity Toolkit, Token Service, Cloud Firestore, Firebase Installations, Firebase App Check and Firebase AI Logic (the app's content-security-policy lists exactly those hosts). The Gemini API itself is not on the key. A request for a removed API (Cloud Logging) is refused with `API_KEY_SERVICE_BLOCKED`. If a feature is added that calls another Google API, add it here.
 - The web API key is public by design; the restrictions above and App Check are what protect it.
 
 ## 4. Firebase Authentication
@@ -39,8 +42,8 @@ All **unverified** (console):
 | Item | Status |
 |---|---|
 | The app uses anonymous sign-in only; Auth is initialised without the popup/redirect resolver, so no Google `api.js` or auth iframe is loaded | **verified** (production build under the CSP: hosts contacted were only the app origin and the emulators) |
-| Enable the **Anonymous** provider | **unverified** (console) |
-| Authorized domains: the hosted domain only, remove unused ones | **unverified** (console) |
+| Enable the **Anonymous** provider | **verified** (console, 2026-11-28: the only provider, enabled) |
+| Authorized domains: the hosted domain only, remove unused ones | **verified** (console, 2026-11-28: the two Firebase Hosting domains and `localhost`; remove `localhost` once local testing against this project is finished) |
 | Quota for anonymous sign-ups and the daily limits shown to users (`resource-exhausted` message) | **unverified** |
 
 ## 5. Firebase AI Logic (hybrid inference)
@@ -48,10 +51,10 @@ All **unverified** (console):
 | Item | Status |
 |---|---|
 | Local route is `ONLY_ON_DEVICE` and only receives the private payload; cloud-capable routes only receive the shareable payload (allowlisted tokens, no crop); no tools on any model | **verified** (`privacy.test.js`, `cloud-boundary.test.js`, verify check) |
-| Cloud budget: 8 s per attempt, two attempts, a timeout is final | **verified** (`resilience.test.js`, `cloud-deadline.test.js`) |
-| Enable Firebase AI Logic with the **Gemini Developer API** in the console, and use the same project as the web app | **unverified** (console) |
-| Pick the model name for `VITE_CLOUD_MODEL` from the currently supported list; test it once from the hosted test project with a synthetic label only | **unverified** |
-| Quotas: the Gemini Developer API free tier has rate limits; the app shows a calm failure with Try again, and the local assessment is never lost | **verified** (behaviour, in tests); the actual quota for your project is **unverified** |
+| Cloud budget for this release: ONE generation attempt of up to 30 s, no app retry, a timeout, cancel or Reset is final | **verified** (`resilience.test.js`, `cloud-deadline.test.js`, `capture.test.js`). The earlier 8 s x 2 policy still exists in `resilience.js`, unused by the page. With `?debug=1` an App Check token check of up to 10 s runs first (see section 11) |
+| Enable Firebase AI Logic with the **Gemini Developer API** in the console, and use the same project as the web app | **verified** (console, 2026-11-28: enabled, "at no cost"; the Gemini API is enabled in the project) |
+| Model for `VITE_CLOUD_MODEL`: **`gemini-3.5-flash-lite`**, listed as supported on the Gemini Developer API with billing not required (Firebase AI Logic documentation) | **verified**: hosted runs on 2026-11-28 returned validated `in_cloud` results (HTTP 200, about 2.5 s, twice), and the owner confirmed it works on a real phone. Not a reliability measure. The previous model, `gemini-3.8-flash`, hit its free-tier limit (20 requests a day) and then gave a no-response timeout |
+| Quotas: free tier for `gemini-3.5-flash-lite`: 500 requests a day, 15 a minute, 250,000 input tokens a minute (quota dashboard, read-only, 2026-11-28). The app names a usage-limit (HTTP 429) or service error, offers no immediate retry, never invents a reset time, and keeps the local assessment | **verified** (behaviour in tests; limits from the dashboard). Google's rate-limit page says daily request quotas reset at midnight Pacific time. Successful requests count against the daily quota (whether failed attempts also count was not verified), and the quota is shared by every visitor |
 
 ## 6. Spark (no billing) implications
 
@@ -107,15 +110,16 @@ Permissions-Policy turns off camera, microphone, geolocation, payment, USB, seri
 
 ## 9. Post-deploy smoke test (hosted test project)
 
-All **unverified** until run:
+Run on the hosted site on 2026-11-28 with the owner's Nano-capable desktop Chrome (and a headless Chrome with the model API removed for the Nano-unavailable path). Results:
 
-1. Open the hosted URL in a fresh profile: the overview loads, no console errors, response headers present (check with DevTools > Network); while the policy is report-only, no `[Report Only] Refused to` lines either.
-2. Capture: header shows **Technician** within a few seconds; load a sample, the OCR reads it; if the model is unavailable the manual form is filled from the OCR text.
-3. Choose **Demo item 1**, press **Confirm observation**: status reaches **Synced**; the document exists in the test project.
-4. Review: the header switches to **Reviewer**; the item lists; approve one of the **seeded** observations (your own capture cannot be approved by you: that is the rule).
-5. Offline: switch the browser offline, load a label, confirm: it saves on the device and syncs when back online.
-6. Second opinion (only if AI Logic is enabled): **Ask for a second opinion** shows what would be shared and sends nothing until **Send**; the result or a calm failure appears.
-7. Run Lighthouse once on the hosted URL; compare with the local scores in the audit report.
+1. **Verified**: pages return 200 and the headers are present; the Content-Security-Policy is still **report-only**, and no console error or `[Report Only] Refused to` line was captured in the real Chrome runs (the browser tooling used may not surface report-only violations, so a person with DevTools open is still worth one look).
+2. **Verified**: the header shows **Technician**; the Worn fixture read by OCR (7 tokens) and by Nano (validated, `on_device`); with no on-device API the manual form is filled from the OCR text and labeled "Read from OCR text (no model)".
+3. **Verified**: **Demo item 6** (the designated smoke-test record) was chosen with the fixed dropdown and **Confirm observation** reached **Synced**; "Open in Review" opened that observation (engine `on_device`, AMBIGUOUS, pending). One real observation now exists on item 6.
+4. **Verified**: the header switches to **Reviewer**; the seeded "another user" observation on item 5 was approved once (item version 7 to 8; a decision record was written). The Approve buttons of the saved observation of the same visitor stay disabled ("a different reviewer must approve it"). Items 1 to 4 were not touched. Do NOT reseed over these.
+5. **Not re-run on the hosted site in this release** (offline behaviour is covered by tests and was verified earlier on the emulator stack).
+6. **Verified once**: **Ask for a second opinion** showed the redacted tokens 0 to 5 (serial excluded, crop not sent) and sent nothing until **Send**; one request returned a validated `in_cloud` answer that agreed with the local assessment. It did not replace, approve or change the saved observation (still `on_device`).
+7. **Owner-verified on a real phone and on desktop** (reported by the owner, not independently observed): the Nano-unavailable explanation with the Nano-only controls hidden, OCR and manual entry still available, a cloud second opinion that returned `in_cloud` with the expected Rev B / Rev 8 ambiguity, the Item dropdown fixed on phone and desktop, and desktop Nano interpretation working. The Nano controls must stay hidden where the capability is missing.
+8. **Not run** in this release (earlier local scores are in the audit report). (Item 7 above is the owner phone check; Lighthouse was the original item 7 and is item 8 here.)
 
 ## 10. Rollback
 
@@ -123,4 +127,18 @@ All **unverified** until run:
 - CSP blocks something it should not (after the switch): rename the header key back to `Content-Security-Policy-Report-Only` in `firebase.json` and redeploy hosting; the other headers are unaffected. **Unverified.**
 - Rules: keep the previous `firestore.rules` in git; redeploy it with `firebase deploy --only firestore:rules`. **Unverified.**
 - Close the demo without a redeploy: set `config/demo.joinOpen` to `false` (joins and role switches are denied; reads continue). **Verified** in the rules tests.
-- If the cloud route misbehaves: unset `VITE_CLOUD_MODEL` and rebuild (the cloud route then refuses to start; the on-device and manual paths are unaffected), or turn off enforcement or the API in the console.
+- If the cloud route misbehaves: unset `VITE_CLOUD_MODEL` and rebuild (the cloud route then refuses to start; the on-device and manual paths are unaffected), or turn off enforcement or the API in the console. To go back to the previous model, set `VITE_CLOUD_MODEL` to its name, rebuild and redeploy Hosting (a copy of the previous build was kept privately).
+
+## 11. Known limitations (documented, NOT fixed)
+
+- **Storage provenance of OCR-seeded entries.** When the on-device model is unavailable, the manual form is pre-filled from the OCR text. The page says so ("Read from OCR text (no model)", and "Entered manually" only after a real input in the form; a restored draft is labeled as restored). But a confirmed observation of such a draft is still **stored with `engine: "manual"`**: the observation schema and `firestore.rules` allow only `barcode`, `on_device`, `in_cloud` and `manual`, and this release does not change either. A reviewer reading the stored record therefore cannot tell a typed entry from a confirmed OCR-seeded one. The fix is an additional engine value (for example `ocr`) in the schema, the rules and `buildObservation`, which needs its own decision and a rules deployment. **Unresolved.**
+- **Cloud budget and the debug check.** The cloud second opinion makes ONE generation attempt of up to 30 s with no app retry. With `?debug=1` an App Check token check of up to 10 s runs first, then the generation attempt, then the 0.75 s cleanup wait after an abort: up to about 40.8 s in all, not 30 s. Outside `?debug=1` there is no token check and no fetch observation. Cancel and Reset end a run during the token check without starting a generation.
+- **On-device answer after a cloud failure.** With a Nano-capable browser, the SDK answers from the on-device model when the cloud call fails. The page does not show that as a second opinion and says the cloud request did not work, but without `?debug=1` it cannot say why (usage limit, service error, no token). With `?debug=1` the diagnostics panel records the HTTP status and the server's error status.
+- **Free-tier quota.** 500 cloud requests a day for the whole project (15 a minute), shared by every visitor (whether failed attempts also count was not verified). A busy demo can exhaust it; raising it needs a billing decision that was not made.
+- **Manufacturer from OCR.** The first OCR word is no longer taken as the maker. A manufacturer from plain OCR (the no-model form and the correction of a model's wrong maker) must be a catalog manufacturer (exactly, or within one edit for words of 4 or more letters), found on the line directly above the first P/N or REV field (then the line above that), and a catalog-supported maker chosen by the model is never replaced. A maker that is not in the catalog is left empty for the person. Regression tests reproduce the recorded phone-photo cases from their OCR word texts. The three phone photos were rechecked in a browser after that fix (2026-11-28, owner-uploaded, one run each, local stack, Nano, no cloud request), with mixed results: the level photo timed out cold, then its built-in single retry validated ACME / PSU-0X4F-750 / C with a unique catalog match; the tilted photo's model reply was rejected by validation, so the form was seeded from OCR (maker ACME, but part number and revision were OCR misreads and there was no catalog match); the package label validated as an all-Unreadable abstention with nothing invented (the manual editor now stays available after such an outcome). No noise word was used as a maker in any of them. One run each: not an accuracy measure.
+- **API key restriction** (section 3) is applied (six APIs, three referrers) and was re-tested end to end afterwards (2026-11-28, fresh normal Chrome profile on the hosted site with `?debug=1`, on-device API absent as on a phone): anonymous sign-in settled to Technician in about 5 s; the Worn fixture was read by OCR; ONE cloud second opinion through the consent dialog gave HTTP 200 with the production App Check header present (attestation ok), a validated answer with source `in_cloud` (2.6 s), agreeing with the local assessment and offering ACME PSU-0X4F-750 Rev B and Rev 8 (AMBIGUOUS). No retry, no Confirm observation, no approval, no console error.
+- **Downloadable on-device model: fixed and verified (2026-11-28).** The cloud second opinion no longer waits for the on-device model. When Chrome reports the model as downloadable or downloading (as in a fresh profile), the page seeds the local assessment from the OCR text (labeled "Read from OCR text (no model)"), so **Ask for a second opinion** is available after OCR through the same preview and explicit consent; **Prepare model** stays available, and **Interpret tokens** stays off until the model is prepared. Verified on the hosted site in a fresh normal Chrome profile with the on-device API untouched (availability "downloadable"): sign-in to Technician in about 4 s, Worn read by OCR, ONE consented request: HTTP 200, App Check header present, validated, source `in_cloud` (2.7 s), agreeing with the local assessment and offering Rev B and Rev 8 (AMBIGUOUS). Nothing was sent before Send; no retry; no save, approval or reseed.
+- **Manual editor.** After any interpretation outcome (including a validated proposal whose fields are all Unreadable) the capture page offers "Edit or enter the fields manually". Opening it does not change the route label or the model's recorded result; only a real edit makes the fields "Entered manually".
+- **Phones.** On a real phone the cloud second opinion worked (owner-confirmed) while Prepare model and Interpret tokens are unavailable, as expected: phone browsers do not expose Chrome's on-device model. The page detects this by capability, not by screen size or user agent.
+- **Headless / automation browsers** can fail the reCAPTCHA exchange (App Check 403 and a throttle), see section 2.
+- **Content-Security-Policy is report-only**, not enforcing (section 8).
