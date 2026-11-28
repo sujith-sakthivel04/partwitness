@@ -9,6 +9,8 @@ import { applyInterpretation, startInterpretation } from "./operation.js";
 import { MANUAL_LIMITS, clampManual, manualFallback, manualFields, matchManualEntry } from "./manual-entry.js";
 import { IMAGE_MESSAGES, ImageProblem, inspectImage } from "./image-limits.js";
 import { modelReadiness } from "./readiness.js";
+import { CLOUD_FALLBACK_MESSAGE, OCR_ONLY_LABEL, RESTORED_LABEL, cloudFailureMessage, readinessReason, routeNote, unavailableReason } from "./model-explain.js";
+import { observeFetch } from "./cloud-diagnostics.js";
 import { makePrivatePayload, makeShareablePayload } from "./privacy/payloads.js";
 import { normalizeTokens } from "./privacy/redact.js";
 import { makeRedactedCrop } from "./privacy/crop.js";
@@ -42,7 +44,8 @@ const nav = mountNav(document, ui["app-nav"], "capture", {
 });
 const debug = new URLSearchParams(location.search).get("debug") === "1";
 // Owner-visible diagnostics, only with ?debug=1: timings and state names so a failure can be explained. Never label text, tokens or
-// images, and never an error message (only its name and code): every value passed here is a number, a boolean or a short state name.
+// images, and no token or header value. An error is shown by its name and code; the one exception is the cloud call's own failure
+// (cloud-diagnostics.js): the HTTP status, the server's error status and reason names, and a short message with anything key-shaped removed.
 const diagnostics = [];
 function trace(event, detail = {}) {
   if (!debug) return;
@@ -54,6 +57,7 @@ function trace(event, detail = {}) {
 }
 const errorName = error => ({ name: String(error?.name ?? "Error").slice(0, 40), ...(error?.code != null && { code: String(error.code).slice(0, 40) }) });
 ui["copy-output"].hidden = !debug;
+if (debug) observeFetch(trace);
 const registry = createModelRegistry();
 let busy = false;
 let staleOpId = null;
@@ -66,6 +70,7 @@ let cloudRun;
 // keeps the lock until it ends or the owner presses Reset.
 const CANCEL_GRACE_MS = 750;
 let availability = "checking";
+let availabilityReason = "";          // why the on-device model is unavailable: "no-api", "api-unavailable" or "error" (see model-explain.js)
 let downloadProgress;
 let model;
 let prepared = false;
@@ -86,6 +91,10 @@ let soStep = "share";
 let cloudFixture;
 let rawModelOutput;
 let manualSeeded = false;
+// Where the manual form's values came from. Seeded from OCR text and never touched: not "entered manually". A real input event in the
+// form sets manualTyped; a draft restored from storage is its own label.
+let manualTyped = false;
+let draftRestored = false;
 const OCR_TIMEOUT_MS = 20_000;        // a read that takes longer is stopped
 const RULES_CROP_LIMIT = 204_800;     // the Firestore rules refuse a bigger crop
 // "Try the demo" on the landing page links here with #demo. The page now joins the demo on arrival anyway, so the hash is only tidied away.
@@ -129,6 +138,14 @@ function setStage() {
   ui["stage-label"].textContent = `Step ${stage} of 3: ${STAGE_NAMES[stage - 1]}`;
 }
 
+// A local assessment from the OCR text (no model) exists whenever a model step cannot run right now: no model at all, offline, or a model
+// that is not downloaded yet (downloadable, downloading). It is what the cloud second opinion compares with, so the cloud action does not
+// wait for the on-device model. An available or still-checking model keeps its own flow (Interpret tokens makes the assessment).
+function ocrAssessmentWanted() {
+  const state = readiness();
+  return Boolean(state.manual) || state.name === "downloadable" || state.name === "downloading";
+}
+
 function updateButtons() {
   setStage();
   const state = readiness();
@@ -140,17 +157,29 @@ function updateButtons() {
   ui["reading-state"].hidden = !reading;
   ui.check.disabled = busy || reading;
   ui.availability.textContent = state.text;
+  // With no on-device model at all (this browser has no such API, or it says unavailable), the model-only steps are not shown: there is
+  // nothing they could do, and the note says what the page does instead. Where a model can exist (checking, downloadable, downloading,
+  // available, or offline before a download) they stay, enabled or disabled with the reason below.
+  const noModel = state.name === "unavailable";
+  ui.prepare.hidden = noModel;
+  ui.interpret.hidden = noModel;
+  ui["route-note"].textContent = routeNote(state.name);
+  // The raw model output block is only for a model that ran: with nothing to show it is not on the page.
+  ui["proposal-details"].hidden = ui.proposal.textContent === "—";
   ui.prepare.disabled = busy || reading || modelBusy || prepared || Boolean(preparing) || !state.canPrepare;
   ui.interpret.disabled = busy || reading || modelBusy || (!prepared && !preparing) || !state.available || !tokens.length;
   // Why a step is off, in one line, so a dimmed button is never a mystery.
   let reason = "";
-  if (ui.prepare.disabled && !prepared && !busy && !reading) reason = state.canPrepare ? "" : "Check readiness first.";
+  if (ui.prepare.disabled && !prepared && !busy && !reading) reason = state.canPrepare ? "" : readinessReason(state.name, availabilityReason);
   else if (ui.interpret.disabled && !busy && !reading && !modelBusy) reason = !prepared ? "Prepare the model first." : !tokens.length ? "Load a label first." : "";
   ui["model-reason"].textContent = reason;
   ui["model-busy"].hidden = !modelBusy;
   ui["reset-model"].hidden = !modelBusy && !cloudRun;
   ui["reset-model"].disabled = (busy && !cloudRun) || reading;
   ui["copy-raw"].disabled = busy || !debug || rawModelOutput === undefined;
+  // "Edit or enter the fields manually": offered whenever a label is loaded and the manual form is not already showing, so the fields can be
+  // corrected after ANY outcome, including a validated proposal with every field unreadable.
+  ui["edit-fields"].hidden = !image || reading || !ui["manual-form"].hidden;
   // "Ask for a second opinion" sits in the Catalog match card from the start. It is off, with the reason beside it, until a local
   // assessment exists, and while the page is offline or busy.
   const soReason = !localAssessment ? "Read a label first."
@@ -192,14 +221,18 @@ async function checkAvailability() {
   availability = "checking";
   downloadProgress = undefined;
   updateButtons();
+  availabilityReason = "";
   try {
-    availability = await globalThis.LanguageModel?.availability(modalities) ?? "unavailable";
+    const api = globalThis.LanguageModel;
+    availability = await api?.availability(modalities) ?? "unavailable";
+    availabilityReason = availability === "unavailable" ? unavailableReason(Boolean(api), availability) : "";
   } catch (error) {
     availability = "unavailable";
+    availabilityReason = "error";
     throw error;
   } finally {
     if (availability !== "available") prepared = false;
-    if (readiness().manual) showManualEntry("unavailable");
+    if (ocrAssessmentWanted()) showManualEntry("unavailable");
     updateButtons();
   }
 }
@@ -237,7 +270,7 @@ function warmUp() {
 
 function networkChanged() {
   updateButtons();
-  if (!busy && readiness().manual) showManualEntry("unavailable");
+  if (!busy && ocrAssessmentWanted()) showManualEntry("unavailable");
 }
 
 function resetProposal() {
@@ -454,6 +487,8 @@ async function loadLabel(getBlob) {
   resetProposal();
   resetSharePreview();
   manualSeeded = false;
+  manualTyped = false;
+  draftRestored = false;
   ui["manual-form"].reset();
   ui["manual-form"].hidden = true;
   tokens = [];
@@ -537,7 +572,7 @@ async function loadLabel(getBlob) {
   ui.status.textContent = tokens.length
     ? `OCR read ${tokens.length} tokens in ${Math.round(performance.now() - start)} ms.`
     : "OCR found no tokens. Try a clearer crop.";
-  if (readiness().manual) showManualEntry("unavailable");
+  if (ocrAssessmentWanted()) showManualEntry("unavailable");
   // Words were read but no part number came out of them: say so plainly, and show no guess (the field stays empty).
   if (tokens.length && readiness().manual && !manualValues().partNumber.trim()) {
     ui.status.textContent = `${ui.status.textContent} No part number was found. The label may be too small or blurry. Enter the fields manually.`;
@@ -660,8 +695,10 @@ function applyManualValues(message) {
     return;
   }
   const { engine, match } = matchManualEntry(values);
-  localAssessment = { values, match, tokenRefs: [], engine: "manual" };
-  ui.route.textContent = engine;
+  // The stored engine stays "manual" (the only value the observation schema has for a person-confirmed entry). What the page SAYS the
+  // values are is more exact: typed by the person, restored from a saved draft, or read from the OCR text with no model.
+  localAssessment = { values, match, tokenRefs: [], engine: "manual", provenance: manualTyped ? "typed" : draftRestored ? "restored" : "ocr" };
+  ui.route.textContent = manualTyped ? engine : draftRestored ? RESTORED_LABEL : OCR_ONLY_LABEL;
   ui.route.hidden = false;
   if (message) ui.status.textContent = message;
   renderMatch(match);
@@ -680,6 +717,7 @@ function restoreManualDraft() {
     if (!saved || !manualFields.every(name => typeof saved[name] === "string")) return;
     showManualEntry("failed");
     for (const name of manualFields) ui["manual-form"].elements.namedItem(name).value = saved[name];
+    draftRestored = !manualTyped;
     applyManualValues();
   } catch {
     // Manual entry remains available when browser storage is blocked.
@@ -697,6 +735,20 @@ function showAppCheckFailure() {
 }
 
 ui["manual-form"].addEventListener("submit", event => event.preventDefault());
+// Opening the editor changes nothing about the reading. It shows the form (the same one a failed reading shows) filled with the values now on
+// screen (the model's proposal; empty for an all-unreadable one), leaves the assessment and its "Read on device" label as they are, and does NOT
+// call anything "Entered manually". Only a real edit does that, through the input handler below, under the existing manual-entry rules. The
+// model's original result stays visible in the reading card above. manualSeeded stops a later failed read from overwriting what is typed.
+ui["edit-fields"].addEventListener("click", () => {
+  if (reading || !image) return;
+  const form = ui["manual-form"];
+  const current = localAssessment?.values;
+  for (const name of manualFields) form.elements.namedItem(name).value = current?.[name] ?? "";
+  manualSeeded = true;
+  form.hidden = false;
+  form.elements.namedItem(manualFields[0])?.focus?.();
+  updateButtons();
+});
 // A paste into a field is cut by maxlength without a word. Say so.
 ui["manual-form"].addEventListener("paste", event => {
   const field = event.target;
@@ -708,6 +760,7 @@ ui["manual-form"].addEventListener("paste", event => {
 });
 ui["manual-form"].addEventListener("input", event => {
   if (!manualFields.includes(event.target.name)) return;
+  manualTyped = true; // the first real input is the first manual provenance
   applyManualValues("Manual fields updated.");
 });
 
@@ -876,17 +929,57 @@ async function runInterpretation(kind, payload, render, { noRetry = false } = {}
   }
   let result;
   const cold = kind === "localOnly" && !localWarm;
+  const runStart = performance.now();
+  let probeMs = 0;
   trace("read start", { kind, tokens: tokens.length, cold, prepared });
+  // Debug only (?debug=1): how long getting the App Check token takes and whether it works (never the token), measured BEFORE the request,
+  // so the time spent on attestation is separate from the time spent waiting for the answer. The SDK then finds the token cached.
+  // TIME BUDGET in debug mode: up to 10 s for this check, THEN up to 30 s for the one generation attempt, then the 0.75 s cleanup wait after
+  // an abort: up to about 40.8 s in all, not 30 s. Outside ?debug=1 there is no check at all.
+  // Cancel and Reset win over it: the wait is raced against the run's abort signal, so neither is held up, and a run cancelled during the
+  // check never starts a generation attempt (the attempt loop refuses an already-aborted signal). A check that finishes after a cancel is
+  // only logged, tagged with its operation and as stale; it changes nothing on the page.
+  if (mine && debug && active.probeAppCheck) {
+    const signal = mine.controller.signal;
+    const probeStart = performance.now();
+    let onAbort;
+    const cancelled = new Promise(resolve => {
+      if (signal.aborted) resolve("cancelled");
+      else { onAbort = () => resolve("cancelled"); signal.addEventListener("abort", onAbort, { once: true }); }
+    });
+    // A diagnostic must never be able to break the real call: anything it throws is recorded and the call goes on.
+    const probing = (async () => {
+      try { return await active.probeAppCheck(); } catch (error) { return { ok: false, ...errorName(error) }; }
+    })();
+    const outcome = await Promise.race([probing, cancelled]);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+    probeMs = Math.round(performance.now() - probeStart);
+    if (outcome === "cancelled") {
+      trace("cloud: attestation check abandoned (cancelled)", { op: started.opId, ms: probeMs });
+      probing.then(late => trace("cloud: attestation finished late (stale, ignored)", { op: started.opId, stale: true, ...late }));
+    } else {
+      trace("cloud: attestation", { op: started.opId, ...outcome });
+    }
+  }
   try {
     result = await interpret(active, payload, {
       ...started,
-      ...(mine && { timeoutMs: 8000, perAttempt: true, signal: mine.controller.signal }),
+      // The cloud budget for this release: ONE generation attempt of up to 30 s and no app retry (the hosted runs showed answers can be slow
+      // or never arrive; a second attempt would only repeat the wait). A timeout, a cancel or a Reset is final. The earlier policy (8 s per
+      // attempt, two attempts) still exists in resilience.js, unused by the page, and is covered by its own tests.
+      ...(mine && { timeoutMs: 30000, perAttempt: true, singleAttempt: true, signal: mine.controller.signal }),
       // The first on-device read after the model was prepared or reset is the cold one and gets more time. Reads after a good one keep
       // the usual 6 s, and the cloud budget above is untouched.
       ...(kind === "localOnly" && !localWarm && { timeoutMs: COLD_READ_TIMEOUT_MS }),
     });
     if (kind === "localOnly" && result.state === "proposed") localWarm = true;
-    trace("read end", { kind, state: result.state, ms: result.ms, attempts: result.attempts, source: result.source ?? null, cold });
+    trace("read end", {
+      kind, state: result.state, ms: result.ms, attempts: result.attempts, source: result.source ?? null, cold,
+      ...(result.attemptMs && { attemptMs: result.attemptMs }), ...(result.reason && { reason: result.reason }),
+      ...(kind === "cloudFirst" && result.errorInfo && { error: result.errorInfo }),
+      // Separate phases of a cloud run, in whole milliseconds: the attestation check (debug only), the generation attempt, the whole run.
+      ...(mine && { op: started.opId, phaseMs: { probe: probeMs, generation: result.ms, total: Math.round(performance.now() - runStart) } }),
+    });
   } finally {
     if (mine) {
       if (cloudRun === mine) cloudRun = undefined;
@@ -972,7 +1065,22 @@ function renderSecondOpinion(reference, payload, result, mode) {
     showSoResult({ heading: "Second opinion unavailable", message: ui.status.textContent, retry: true });
     return;
   }
+  // The SDK can answer a cloud request from the on-device model when the cloud call fails (and a device has that model). That answer is
+  // the local model again, not a second opinion: it is never shown as one, and the page says the cloud request did not work.
+  if (result.state === "proposed" && result.source === "on_device") {
+    ui.status.textContent = "The cloud request did not work, so there is no second opinion. Your local assessment is unchanged.";
+    showSoResult({ heading: "The cloud model could not be reached", message: CLOUD_FALLBACK_MESSAGE, retry: false });
+    return;
+  }
   if (result.state !== "proposed") {
+    // What kind of failure it was, in words: a usage limit or service error (with its HTTP status), a timeout, an unusable answer. Never
+    // the raw error, never an invented reset time, and no Try again after a limit or service error (waiting helps, repeating does not).
+    const failure = result.state === "timeout" ? undefined : cloudFailureMessage(result.errorInfo?.httpStatus);
+    if (failure) {
+      ui.status.textContent = failure.message;
+      showSoResult({ heading: failure.heading, message: failure.message, retry: failure.retry });
+      return;
+    }
     ui.status.textContent = result.state === "timeout"
       ? (result.after === "invalid-output"
         ? "Second opinion timed out after an unusable answer. The local assessment is still available."
@@ -1156,6 +1264,8 @@ ui["confirm-observation"].addEventListener("click", async () => {
   }
 });
 ui["item-picker"].addEventListener("change", updateButtons);
+// The "Item" text is not a <label> (see capture.html), so clicking it focuses the dropdown's trigger here instead.
+ui["item-name"]?.addEventListener("click", () => ui["item-picker"].closest?.(".dd")?.querySelector?.(".dd-trigger")?.focus?.());
 
 function download(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));

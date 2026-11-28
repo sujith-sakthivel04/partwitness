@@ -34,6 +34,8 @@ import { image, modelStub, payloadFor, response, sdkMethod } from "./test/model-
 import { chipText, exportJson } from "./outbox/chips.js";
 import { buildObservation, modelIdFor } from "./outbox/observation.js";
 import { describeState } from "./session.js";
+import { CLOUD_FALLBACK_MESSAGE, OCR_ONLY_LABEL, RESTORED_LABEL, cloudFailureMessage, readinessReason, routeNote, unavailableReason } from "./model-explain.js";
+import { observeFetch } from "./cloud-diagnostics.js";
 
 const capture = readFileSync(new URL("./capture.js", import.meta.url), "utf8").replace(/^import .*;$/gm, "");
 const html = readFileSync(new URL("./capture.html", import.meta.url), "utf8");
@@ -48,7 +50,7 @@ const TIMEOUT_NO_BUTTON_TEXT = "The on-device model is still starting up. Fields
 
 async function mount({ available = () => "available", prepare = () => {}, generate = () => response(valid),
   decodeError = false, ocrError = false, timeoutMs = 5, refreshAttestation, online = true,
-  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, graceMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall, bitmapSize = { width: 880, height: 400 } } = {}) {
+  uid = "tech", getItem, sessionState = { kind: "member", role: "technician" }, savedDraft, itemsError = null, realInspect = false, ocr, watchdogMs = 5, graceMs = 5, crop, startFails = null, enqueueFails = null, storage: brokenStorage, search = "", clipboard, hash = "", pendingCall, bitmapSize = { width: 880, height: 400 }, noApi = false, observe = observeFetch, probeAttestation } = {}) {
   const fetches = [];
   const windowHandlers = {};
   const canvases = [];
@@ -89,6 +91,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     },
   };
   runInNewContext(capture, {
+    CLOUD_FALLBACK_MESSAGE, OCR_ONLY_LABEL, RESTORED_LABEL, cloudFailureMessage, readinessReason, routeNote, unavailableReason, observeFetch: observe,
     matchCatalog, configuredRoute, modalities, fieldNames, fieldLabels, applyInterpretation, startInterpretation,
     createAutoJoin, itemLabel, reviewLink, manualFallback, manualFields, matchManualEntry, modelReadiness, makePrivatePayload, makeShareablePayload,
     normalizeTokens, pendingModelCall: pendingCall ?? pendingModelCall, lateFailureOf, installRejectionBanner, MORE_SAMPLES, readWithFallback, reconcileProposal, isStorageFailure, labelImageSize, ocrImageSize, rescaleTokens, modelEntries, route, catalogDisagrees, engineLabel, appCheckRejectionStatus,
@@ -98,7 +101,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     startOutbox: async options => { if (startFails) throw startFails; refresh = options.onChange; return handle; }, workspaceId: "demo", buildObservation, modelIdFor, chipText, exportJson,
     Option: function Option(label, value) { return { label, value }; }, Blob,
     localStorage: brokenStorage ?? { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
-    createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, sdkFactory: options => {
+    createModelRegistry: () => createModelRegistry({ cloudModel: "test-model", refreshAttestation, ...(probeAttestation && { probeAttestation }), sdkFactory: options => {
       const instance = ++instances;
       return { initializeDeviceModel: progress => prepare(progress, instance), [sdkMethod]: (parts, requestOptions) => generate(parts, instance, options, requestOptions) };
     } }),
@@ -128,7 +131,7 @@ async function mount({ available = () => "available", prepare = () => {}, genera
     fetch: async url => { fetches.push(url); return { ok: true, blob: async () => image }; },
     URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
     location: { search, hash, pathname: "/capture.html", reload() { reloads += 1; } }, URLSearchParams, navigator: { onLine: online, ...(clipboard && { clipboard }) },
-    window: { addEventListener(name, handler) { windowHandlers[name] = handler; } }, LanguageModel: { availability: async () => available() },
+    window: { addEventListener(name, handler) { windowHandlers[name] = handler; } }, LanguageModel: noApi ? undefined : { availability: async () => available() },
     clearUrl: "clear", wornUrl: "worn", performance,
   });
   await flush();
@@ -246,7 +249,8 @@ test("actual second-opinion handler cannot generate before explicit confirmation
 
 // Rewritten on purpose (second-opinion App Check fix): this test used to assert that the failure opened the manual form and showed
 // appCheckRejectionStatus. A second opinion that cannot verify the device now keeps the local assessment, like every other failure.
-test("an App Check rejection of a second opinion refreshes once, retries one operation, keeps the local assessment and says so", async () => {
+
+test("an App Check rejection of a second opinion makes ONE request, no refresh and no retry, keeps the local assessment and says so", async () => {
   let refreshes = 0;
   const cloudInstances = [];
   const app = await mount({
@@ -261,8 +265,9 @@ test("an App Check rejection of a second opinion refreshes once, retries one ope
   const matchBefore = app.nodes.match.textContent;
   await app.click("second-opinion");
   await app.click("confirm-second-opinion");
-  assert.equal(refreshes, 1);
-  assert.deepEqual(cloudInstances, [2, 2]);
+  await sleep(700);
+  assert.equal(refreshes, 0, "the single-attempt policy never refreshes the attestation");
+  assert.deepEqual(cloudInstances, [2], "exactly one cloud request");
   assert.deepEqual(app.operations.map(({ opId, draftVersion }) => [opId, draftVersion]), [[1, 1], [2, 1]]);
   assert.equal(app.nodes.status.textContent, "Second opinion could not verify this device. Your local assessment is still available.");
   assert.notEqual(app.nodes.status.textContent, appCheckRejectionStatus);
@@ -518,7 +523,7 @@ test("after a model timeout the seeded manual form shows a match and Confirm nee
   assert.equal(app.nodes.status.textContent, TIMEOUT_TEXT, "seeding keeps the timeout message");
   assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["ACME", "PSU-0X4F-750", "B"]);
   assert.equal(app.nodes.match.textContent, "Needs review: 2 candidates");
-  assert.equal(app.nodes.route.textContent, "Entered manually");
+  assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL, "values read from OCR text are not 'Entered manually': nobody typed them");
   assert.equal(app.nodes["confirm-observation"].disabled, true, "no item yet");
   app.nodes["item-picker"].value = "item-1";
   await app.nodes["item-picker"].handlers.change();
@@ -783,9 +788,11 @@ describe("manual field limits", () => {
   });
 
   test("a 10,000-character OCR token seeded into the form is cut to the limits", async () => {
-    const app = await mount({ available: () => "unavailable", ocr: async () => [{ text: "ACME".repeat(2500), confidence: 99, bbox: { x0: 0, y0: 0, x1: 4, y1: 5 } }, ...sample.slice(1)] });
+    // (The maker is no longer seeded from an unsupported word, so the part number carries the oversized token.)
+    const app = await mount({ available: () => "unavailable", ocr: async () => sample.map((token, index) => (index === 2 ? { ...token, text: "PSU-".repeat(2500) } : token)) });
     await app.load();
-    assert.ok(app.inputs.manufacturer.value.length <= 60);
+    assert.ok(app.inputs.partNumber.value.length <= 40);
+    assert.ok(app.inputs.partNumber.value.length > 0, "it was seeded, then cut");
     assert.match(app.nodes.status.textContent, /cut/);
   });
 });
@@ -1701,36 +1708,33 @@ describe("the cloud second opinion: deadline abort, Reset, late answers and the 
     assert.equal(cloud.requests.length, 1, "Reset starts no new request");
   });
 
-  test("Reset during the retry pause makes no second request", async () => {
+  test("an unusable cloud answer is final: one request, no retry, a calm failure, nothing shown as a second opinion", async () => {
     let requests = 0;
     const app = await mount({ timeoutMs: 5000, generate: (_parts, _instance, options) => {
       if (!options.inCloudParams) return response(valid);
       requests++;
-      return response("not json"); // an unusable answer: the page would retry after 500 ms
+      return response("not json");
     } });
     await openOpinion(app);
     await app.click("second-opinion");
-    const confirming = app.click("confirm-second-opinion");
-    await sleep(120);
-    assert.equal(requests, 1);
-    assert.equal(app.nodes["reset-model"].hidden, false, "Reset is offered during the pause");
-    await app.click("reset-model");
-    await confirming;
-    await sleep(600);
-    assert.equal(requests, 1, "no second attempt after Reset");
-    assert.equal(status(app), resetLine);
+    await app.click("confirm-second-opinion");
+    await sleep(700);
+    assert.equal(requests, 1, "no second attempt after the pause the old policy had");
+    assert.equal(status(app), "Second opinion failed. The local assessment is still available.");
     assert.equal(app.nodes["second-opinion-result"].hidden, true);
+    assert.equal(app.nodes["reset-model"].hidden, true, "nothing is running, so there is nothing to reset");
   });
 
-  test("an unusable answer is retried once and the second answer is shown", async () => {
+  test("a good second answer is never fetched after an unusable first one: the first failure is final", async () => {
     let requests = 0;
     const app = await mount({ timeoutMs: 5000, generate: (_parts, _instance, options) => {
       if (!options.inCloudParams) return response(valid);
       return response(++requests === 1 ? "not json" : opinion);
     } });
     await startOpinion(app);
-    assert.equal(requests, 2);
-    assert.equal(app.nodes["second-opinion-result"].hidden, false);
+    await sleep(700);
+    assert.equal(requests, 1);
+    assert.equal(app.nodes["second-opinion-result"].hidden, true);
   });
 
   test("an old request's late completion cannot clear a newer operation's busy lock", async () => {
@@ -1805,13 +1809,12 @@ describe("the cloud second opinion: deadline abort, Reset, late answers and the 
 
   const rejected = () => Object.assign(new Error("App Check verification failed."), { code: "app-check/rejected" });
 
-  test("Reset while the attestation refresh is still running ends the read at once and sends no further request", async () => {
+  test("an attestation rejection never starts a refresh, even a slow one: the run ends at once and nothing waits", async () => {
     let requests = 0;
     let refreshes = 0;
-    let finishRefresh;
     const app = await mount({
       timeoutMs: 60000,
-      refreshAttestation: () => { refreshes++; return new Promise(resolve => { finishRefresh = resolve; }); },
+      refreshAttestation: () => { refreshes++; return new Promise(() => {}); },
       generate: (_parts, _instance, options) => {
         if (!options.inCloudParams) return response(valid);
         requests++;
@@ -1820,58 +1823,35 @@ describe("the cloud second opinion: deadline abort, Reset, late answers and the 
     });
     await openOpinion(app);
     await app.click("second-opinion");
-    const confirming = app.click("confirm-second-opinion");
-    await flush();
-    await flush();
-    assert.equal(refreshes, 1, "the page is waiting for the attestation refresh");
-    assert.equal(app.nodes["reset-model"].hidden, false, "Reset is offered while waiting for it");
-    await app.click("reset-model");
-    assert.equal(await Promise.race([confirming.then(() => "ended"), sleep(1000).then(() => "still waiting")]), "ended",
-      "Reset does not wait for the refresh");
-    assert.equal(status(app), resetLine);
-    finishRefresh(); // the refresh completes after Reset
-    await sleep(60);
-    assert.equal(requests, 1, "a refresh that finishes after Reset starts no request");
-    assert.equal(status(app), resetLine);
-    assert.equal(app.nodes["second-opinion-result"].hidden, true);
-  });
-
-  test("an unusable first answer then an attestation rejection: two requests, no refresh, the verification message", async () => {
-    let requests = 0;
-    let refreshes = 0;
-    const app = await mount({
-      timeoutMs: 5000,
-      refreshAttestation: async () => { refreshes++; },
-      generate: (_parts, _instance, options) => {
-        if (!options.inCloudParams) return response(valid);
-        if (++requests === 1) return response("not json");
-        throw rejected();
-      },
-    });
-    await startOpinion(app);
-    assert.equal(requests, 2, "never a third request");
+    assert.equal(await Promise.race([app.click("confirm-second-opinion").then(() => "ended"), sleep(1000).then(() => "still waiting")]), "ended");
     assert.equal(refreshes, 0);
+    assert.equal(requests, 1);
     assert.equal(status(app), "Second opinion could not verify this device. Your local assessment is still available.");
+    assert.equal(app.nodes["reset-model"].hidden, true, "nothing is running");
+    assert.equal(app.nodes["second-opinion"].disabled, false);
   });
 
-  test("an attestation rejection first: one refresh, one more request, and its unusable answer is not retried", async () => {
-    let requests = 0;
-    let refreshes = 0;
-    const app = await mount({
-      timeoutMs: 5000,
-      refreshAttestation: async () => { refreshes++; },
-      generate: (_parts, _instance, options) => {
+  test("a failed cloud request is never repeated on its own: a rejection, an unusable answer and a service error each make one request", async () => {
+    const failures = [
+      () => { throw rejected(); },
+      () => response("not json"),
+      () => { throw Object.assign(new Error("[500 ] internal"), { code: "fetch-error", customErrorData: { status: 500 } }); },
+    ];
+    for (const failure of failures) {
+      let requests = 0;
+      const app = await mount({ timeoutMs: 5000, refreshAttestation: async () => {}, generate: (_parts, _instance, options) => {
         if (!options.inCloudParams) return response(valid);
-        if (++requests === 1) throw rejected();
-        return response("not json");
-      },
-    });
-    await startOpinion(app);
-    await sleep(700);
-    assert.equal(requests, 2);
-    assert.equal(refreshes, 1);
-    assert.equal(status(app), "Second opinion failed. The local assessment is still available.");
+        requests++;
+        return failure();
+      } });
+      await openOpinion(app);
+      await app.click("second-opinion");
+      await app.click("confirm-second-opinion");
+      await sleep(700);
+      assert.equal(requests, 1);
+    }
   });
+
 });
 
 describe("the no-model manual form seeded from OCR", () => {
@@ -1951,8 +1931,16 @@ describe("preparing the on-device model on arrival, and the calmer messages", ()
     assert.equal(again.at(-1).timeoutMs, 15_000, "no good read yet: still the cold allowance");
   });
 
-  test("the cloud second opinion keeps its own 8 s budget", () => {
-    assert.match(capture, /timeoutMs: 8000, perAttempt: true/);
+  test("the cloud second opinion makes one attempt of up to 30 s, with no app retry", () => {
+    assert.match(capture, /timeoutMs: 30000, perAttempt: true, singleAttempt: true/);
+  });
+
+  test("the Item dropdown is not inside a <label> (a label forwards clicks to the hidden native select) and keeps its accessible name", () => {
+    const block = html.slice(html.indexOf('id="item-name"') - 400, html.indexOf("</div>", html.indexOf('id="item-picker"')) + 6).replace(/<!--[\s\S]*?-->/g, "");
+    assert.doesNotMatch(block, /<label/, "no <label> around the Item control");
+    assert.match(html, /<span id="item-name">Item<\/span>/);
+    assert.match(html, /<select id="item-picker" aria-label="Item">/, "the dropdown script copies aria-label to its trigger and list");
+    assert.match(capture, /ui\["item-name"\]\?\.addEventListener\("click"/, "clicking the text still focuses the trigger");
   });
 
   test("the busy text and the single action are calm, and a timeout is not shown as a model result", () => {
@@ -2420,5 +2408,415 @@ describe("Open in Review follows the save", () => {
     await app.click("confirm-observation");
     await flush();
     assert.equal(app.nodes["open-review"].attrs.href, undefined);
+  });
+});
+
+// ---- on-device model state is not OCR state; provenance is exact; a second opinion never depends on Nano ----------------------------
+describe("Nano unavailable: OCR, provenance and the cloud second opinion", () => {
+  const cloudReply = raw => ({ response: { text: () => raw, inferenceSource: "in_cloud" } });
+
+  for (const [label, options, reason] of [
+    ["the browser has no on-device AI API at all (a phone)", { noApi: true }, /does not offer Chrome's on-device AI/],
+    ["the API says unavailable for this device", { available: () => "unavailable" }, /unavailable on this device/],
+  ]) {
+    test(`${label}: OCR still runs, the state is explained, and nothing is called manual`, async () => {
+      const app = await mount(options);
+      await app.load();
+      assert.equal(app.nodes.availability.textContent, "Unavailable");
+      assert.equal(app.nodes.prepare.disabled, true, "no button for an unsupported capability");
+      assert.equal(app.nodes.interpret.disabled, true);
+      const said = app.nodes["model-reason"].textContent;
+      assert.match(said, reason);
+      assert.doesNotMatch(said, /Check readiness first/, "readiness HAS been checked: that line would contradict Unavailable");
+      assert.match(said, /OCR and manual entry still work/);
+      assert.match(app.nodes.status.textContent, /OCR read 5 tokens|OCR read \d+ tokens/, "OCR ran on its own");
+      assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL);
+      assert.notEqual(app.nodes.route.textContent, "Entered manually");
+      assert.equal(app.nodes["second-opinion"].disabled, false, "a cloud second opinion does not need a Nano interpretation");
+    });
+  }
+
+  test("only a real input in the form makes the provenance 'Entered manually'", async () => {
+    const app = await mount({ available: () => "unavailable" });
+    await app.load();
+    assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL);
+    app.type("revision", "C");
+    assert.equal(app.nodes.route.textContent, "Entered manually");
+    await app.load(); // a new label starts again from OCR
+    assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL);
+  });
+
+  test("a draft restored from storage is labeled as restored, not as typed", async () => {
+    const app = await mount({ savedDraft: { manufacturer: "ACME", partNumber: "FAN-24V-120", revision: "A" } });
+    await flush();
+    assert.equal(app.nodes.route.textContent, RESTORED_LABEL);
+  });
+
+  test("states that can be used keep their buttons: downloadable and available allow Prepare, checking and offline do not, each with its own reason", async () => {
+    const downloadable = await mount({ available: () => "downloadable" });
+    await downloadable.load();
+    assert.equal(downloadable.nodes.availability.textContent, "Downloadable");
+    assert.equal(downloadable.nodes.prepare.disabled, false);
+    assert.equal(downloadable.nodes["model-reason"].textContent, "Prepare the model first.", "the Interpret line only; nothing says the model is unavailable");
+    const offline = await mount({ available: () => "downloadable", online: false });
+    await offline.load();
+    assert.equal(offline.nodes.prepare.disabled, true);
+    assert.match(offline.nodes["model-reason"].textContent, /offline, so the on-device model cannot be downloaded/);
+  });
+
+  test("with Nano unavailable the cloud second opinion works after consent, and its answer is shown as a cloud answer", async () => {
+    const sent = [];
+    const app = await mount({ available: () => "unavailable", generate: (parts, _i, options) => { sent.push({ parts, cloud: Boolean(options.inCloudParams) }); return cloudReply(valid); } });
+    await app.load();
+    await app.preview();
+    assert.equal(sent.length, 0, "opening the dialog sends nothing");
+    await app.click("confirm-second-opinion");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].cloud, true);
+    assert.doesNotMatch(JSON.stringify(sent[0].parts), /SYN4471920/, "no serial leaves the device");
+    assert.match(app.nodes["second-opinion-engine"].textContent, /Read in cloud \(redacted\) \(source: in_cloud\)/);
+  });
+
+  test("an answer the SDK produced on the device after the cloud call failed is NOT shown as a second opinion", async () => {
+    const app = await mount({ available: () => "unavailable", generate: () => response(valid) }); // response() carries source on_device
+    await app.load();
+    await app.preview();
+    await app.click("confirm-second-opinion");
+    assert.equal(app.nodes["second-opinion-result"].hidden, true, "no cloud result block");
+    assert.match(app.nodes.status.textContent, /The cloud request did not work, so there is no second opinion/);
+    assert.doesNotMatch(app.nodes["so-result-message"].textContent, /cloud model agrees/);
+    assert.equal(app.nodes["so-retry"].hidden, true, "no Try again: a fallback means the cloud call failed, and repeating it at once does not help");
+    assert.match(app.nodes["so-result-message"].textContent, /usage limit was reached or the service had a problem.*try again later/);
+    assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL, "the local assessment is untouched");
+  });
+
+  test("cloud HTTP failures are named with their status and an accurate next step: 429 is a usage limit, 5xx a service problem; no Try again, no invented reset time", async () => {
+    for (const [status, heading, message] of [
+      [429, /usage limit was reached/, /usage limit was reached \(HTTP 429\).*Trying again straight away will not help.*later/],
+      [503, /service had a problem/, /service had a problem \(HTTP 503\).*in a little while/],
+      [400, /refused the request/, /refused the request \(HTTP 400\)/],
+    ]) {
+      const app = await mount({ available: () => "unavailable", generate: () => { throw Object.assign(new Error("Error fetching: [" + status + " ] x"), { code: "fetch-error", customErrorData: { status } }); } });
+      await app.load();
+      await app.preview();
+      await app.click("confirm-second-opinion");
+      assert.match(app.nodes["so-result-heading"].textContent, heading, String(status));
+      assert.match(app.nodes["so-result-message"].textContent, message, String(status));
+      assert.equal(app.nodes["so-retry"].hidden, true, "no Try again after a limit or service error: " + status);
+      assert.doesNotMatch(app.nodes["so-result-message"].textContent, /\b(midnight|hours?|minutes?|tomorrow|reset[s]? at)\b/i, "no invented reset time");
+      assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL, "the local assessment is untouched: " + status);
+    }
+  });
+
+  test("with no on-device model the Nano-only steps are not shown, the route note says what happens instead, and the model-output block is absent", async () => {
+    for (const options of [{ noApi: true }, { available: () => "unavailable" }]) {
+      const app = await mount(options);
+      await app.load();
+      assert.equal(app.nodes.prepare.hidden, true);
+      assert.equal(app.nodes.interpret.hidden, true);
+      assert.match(app.nodes["route-note"].textContent, /On-device AI is not available in this browser.*OCR.*cloud model for a second opinion/);
+      assert.doesNotMatch(app.nodes["route-note"].textContent, /on this device first/);
+      assert.equal(app.nodes["proposal-details"].hidden, true, "no model ran, so no 'On-device model output' block is offered");
+    }
+    for (const available of ["available", "downloadable", "downloading"]) {
+      const app = await mount({ available: () => available });
+      await app.load();
+      assert.equal(app.nodes.prepare.hidden, false, available + ": Prepare stays");
+      assert.equal(app.nodes.interpret.hidden, false, available + ": Interpret stays");
+      assert.match(app.nodes["route-note"].textContent, /on this device first/);
+    }
+  });
+});
+
+// ---- the debug diagnostics: passive outside ?debug=1, cancellable during the attestation check, phases timed apart ------------------------
+describe("cloud diagnostics (?debug=1) and their limits", () => {
+  const cloudReply = raw => ({ response: { text: () => raw, inferenceSource: "in_cloud" } });
+  const secondOpinion = async app => { await app.load(); await app.preview(); return app.click("confirm-second-opinion"); };
+
+  test("outside ?debug=1 nothing is observed, no attestation check runs, and the diagnostics panel stays empty and hidden", async () => {
+    let observed = 0;
+    let probed = 0;
+    const app = await mount({ available: () => "unavailable", generate: () => cloudReply(valid), observe: () => { observed++; }, probeAttestation: async () => { probed++; return { ok: true, ms: 1 }; } });
+    await secondOpinion(app);
+    assert.equal(observed, 0, "fetch is not wrapped");
+    assert.equal(probed, 0, "no extra token request before the call");
+    assert.equal(app.nodes["diagnostics-log"].textContent, "");
+    assert.equal(app.nodes.diagnostics.hidden, true);
+    assert.match(app.nodes["second-opinion-engine"].textContent, /in_cloud/, "the real call still ran");
+  });
+
+  test("with ?debug=1 the fetch observer is installed once and the attestation check is logged by operation, apart from generation and total", async () => {
+    let observed = 0;
+    const app = await mount({ search: "?debug=1", available: () => "unavailable", generate: () => cloudReply(valid), observe: () => { observed++; }, probeAttestation: async () => ({ ok: true, ms: 12 }) });
+    await secondOpinion(app);
+    assert.equal(observed, 1);
+    const log = app.nodes["diagnostics-log"].textContent;
+    assert.match(log, /cloud: attestation \{"op":\d+,"ok":true,"ms":12\}/);
+    const end = log.split("\n").filter(line => line.includes('"kind":"cloudFirst"') && line.includes("read end")).at(-1);
+    const phases = JSON.parse(/"phaseMs":(\{[^}]*\})/.exec(end)[1]);
+    assert.deepEqual(Object.keys(phases), ["probe", "generation", "total"]);
+    assert.ok(phases.total >= phases.generation, "the total contains the generation time");
+    assert.doesNotMatch(log, /token":|X-Firebase|SECRET/i, "no token or header text in the log");
+  });
+
+  test("a check that throws is logged and the call still goes ahead", async () => {
+    const app = await mount({ search: "?debug=1", available: () => "unavailable", generate: () => cloudReply(valid), probeAttestation: async () => { throw Object.assign(new Error("secret detail"), { code: "app-check/boom" }); } });
+    await secondOpinion(app);
+    assert.match(app.nodes["diagnostics-log"].textContent, /cloud: attestation \{"op":\d+,"ok":false,"name":"Error","code":"app-check\/boom"\}/);
+    assert.doesNotMatch(app.nodes["diagnostics-log"].textContent, /secret detail/);
+    assert.match(app.nodes["second-opinion-engine"].textContent, /in_cloud/);
+  });
+
+  test("Cancel during the attestation check ends the run at once, starts no generation, and a late check result is only a stale log line", async () => {
+    let releaseProbe;
+    let generated = 0;
+    const app = await mount({ search: "?debug=1", available: () => "unavailable", generate: () => { generated++; return cloudReply(valid); },
+      probeAttestation: () => new Promise(resolve => { releaseProbe = () => resolve({ ok: true, ms: 9999 }); }) });
+    await app.load();
+    await app.preview();
+    const sending = app.click("confirm-second-opinion");
+    await flush();
+    assert.equal(app.nodes["so-cancel-run"].disabled, false, "Cancel is available while the check runs");
+    await app.click("so-cancel-run");
+    await sending; // the run ended without waiting for the check
+    assert.equal(generated, 0, "cancelled during the check: no generation attempt");
+    assert.equal(app.nodes["so-retry"].hidden, false, "Try again is available");
+    const statusAfterCancel = app.nodes.status.textContent;
+    releaseProbe();
+    await flush();
+    const log = app.nodes["diagnostics-log"].textContent;
+    assert.match(log, /attestation check abandoned \(cancelled\)/);
+    assert.match(log, /attestation finished late \(stale, ignored\) \{"op":\d+,"stale":true,"ok":true/);
+    assert.equal(generated, 0, "a late check never starts a generation");
+    assert.equal(app.nodes.status.textContent, statusAfterCancel, "a stale check changes nothing on the page");
+  });
+
+  test("a newer operation is not touched by an older run's late check result", async () => {
+    const releases = [];
+    let generated = 0;
+    const app = await mount({ search: "?debug=1", available: () => "unavailable", generate: () => { generated++; return cloudReply(valid); },
+      probeAttestation: () => new Promise(resolve => { releases.push(() => resolve({ ok: true, ms: 5 })); }) });
+    await app.load();
+    await app.preview();
+    const first = app.click("confirm-second-opinion");
+    await flush();
+    await app.click("so-cancel-run");
+    await first;
+    // a second, newer run (not awaited: it waits for its own check)
+    const second = app.click("so-retry");
+    await flush();
+    releases[1]();           // the newer run's check finishes, and it generates
+    await second;
+    releases[0]();           // the OLDER run's check finishes later
+    await flush();
+    assert.equal(generated, 1, "exactly one generation: the newer run's");
+    const log = app.nodes["diagnostics-log"].textContent;
+    const ops = [...log.matchAll(/cloud: attestation \{"op":(\d+),"ok"/g)].map(match => Number(match[1]));
+    const stale = [...log.matchAll(/finished late \(stale, ignored\) \{"op":(\d+)/g)].map(match => Number(match[1]));
+    assert.equal(ops.length, 1, "only the newer run's check counts as its check");
+    assert.equal(stale.length, 1);
+    assert.notEqual(ops[0], stale[0], "the stale line carries the older operation's id");
+    assert.match(app.nodes["second-opinion-engine"].textContent, /in_cloud/, "the newer run's answer is shown");
+  });
+});
+
+// ---- fields can be corrected or entered after ANY reading outcome ------------------------------------------------------------------------
+describe("the manual editor after any interpretation outcome", () => {
+  const emptyProposal = '{"manufacturer":[],"partNumber":[],"revision":[]}';
+  const interpretOnce = async app => { await app.load(); await app.click("prepare"); await app.click("interpret"); };
+  const chooseItemAndConfirm = async app => {
+    app.nodes["item-picker"].value = "item-1";
+    await app.nodes["item-picker"].handlers.change();
+    await app.click("confirm-observation");
+    await flush();
+  };
+
+  // the recorded package label: OCR read only background fragments
+  const noise = ["$5", "l", "2", "LN", "|", "Fre", "Wo", "nN", "oon", "oh"].map((text, index) => ({ text, confidence: 99, bbox: { x0: index * 5, x1: index * 5 + 4, y0: 0, y1: 5 } }));
+
+  test("a validated proposal with every field unreadable still offers the editor, and opening it labels nothing 'Entered manually'", async () => {
+    const app = await mount({ generate: () => response(emptyProposal), ocr: async () => noise });
+    await interpretOnce(app);
+    assert.equal(app.nodes["manual-form"].hidden, true, "the form is hidden after a validated proposal, as before");
+    assert.equal(app.nodes["edit-fields"].hidden, false, "but there is a way to open it");
+    const chip = app.nodes.route.textContent;
+    assert.equal(chip, "Read on device (source: on_device)");
+    await app.click("edit-fields");
+    assert.equal(app.nodes["manual-form"].hidden, false);
+    assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["", "", ""], "an all-unreadable proposal opens an empty form (nothing invented)");
+    assert.equal(app.nodes.route.textContent, chip, "opening the editor does not relabel the reading");
+    assert.notEqual(app.nodes.route.textContent, "Entered manually");
+    assert.equal(app.nodes["edit-fields"].hidden, true, "no second button once the form is open");
+    assert.equal(app.nodes.proposal.textContent, emptyProposal, "the model's original (empty) result stays visible");
+    assert.equal(app.enqueued.length, 0, "nothing was saved by opening it");
+  });
+
+  test("an empty model proposal on a label OCR can read: the editor opens with the values on screen (from OCR), the reading label unchanged", async () => {
+    const app = await mount({ generate: () => response(emptyProposal) });
+    await interpretOnce(app);
+    const chip = app.nodes.route.textContent;
+    await app.click("edit-fields");
+    assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["ACME", "PSU-0X4F-750", "B"], "the OCR values shown for the fields the model left empty");
+    assert.equal(app.nodes.route.textContent, chip, "opening the editor does not relabel the reading");
+    assert.equal(app.nodes.proposal.textContent, emptyProposal);
+  });
+
+  test("entering the fields after a validated-empty proposal follows the existing manual-entry rules, then Confirm saves them as manual", async () => {
+    const app = await mount({ generate: () => response(emptyProposal), ocr: async () => noise });
+    await interpretOnce(app);
+    await app.click("edit-fields");
+    app.type("manufacturer", "ACME");
+    app.type("partNumber", "PSU-0X4F-750");
+    app.type("revision", "C");
+    assert.equal(app.nodes.route.textContent, "Entered manually", "an actual edit is what makes it manual");
+    assert.equal(app.nodes.match.textContent, "Proposed match: ACME PSU-0X4F-750 Rev C", "the catalog matcher runs on the edited values");
+    assert.equal(app.nodes.status.textContent, "Manual fields updated.");
+    assert.equal(app.nodes.proposal.textContent, emptyProposal, "the model's original result is still shown after editing");
+    assert.equal(app.nodes["confirm-observation"].disabled, true, "still needs an item and an explicit press");
+    await chooseItemAndConfirm(app);
+    assert.equal(app.enqueued.length, 1);
+    const { observation } = app.enqueued[0];
+    assert.equal(observation.engine, "manual");
+    assert.deepEqual([observation.manufacturer, observation.partNumber, observation.revision], ["ACME", "PSU-0X4F-750", "C"]);
+    assert.deepEqual(observation.tokenRefs, [], "no model token references for typed values");
+  });
+
+  test("editing an existing proposal: the editor opens filled with the model's values, which stay labeled as the model's until a real edit", async () => {
+    const app = await mount();
+    await interpretOnce(app);
+    const before = { chip: app.nodes.route.textContent, match: app.nodes.match.textContent, raw: app.nodes.proposal.textContent };
+    assert.equal(before.chip, "Read on device (source: on_device)");
+    await app.click("edit-fields");
+    assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["ACME", "PSU-0X4F-750", "B"]);
+    assert.equal(app.nodes.route.textContent, before.chip, "still the model's reading");
+    assert.equal(app.nodes.match.textContent, before.match, "the catalog verdict is unchanged by opening it");
+    app.type("revision", "C");
+    assert.equal(app.nodes.route.textContent, "Entered manually");
+    assert.equal(app.nodes.match.textContent, "Proposed match: ACME PSU-0X4F-750 Rev C");
+    assert.equal(app.inputs.manufacturer.value, "ACME", "the other fields keep the model's values");
+    assert.equal(app.nodes.proposal.textContent, before.raw, "the model's original reply is kept");
+  });
+
+  test("a typed correction never carries the model's token references or its on_device engine into the saved observation", async () => {
+    const app = await mount();
+    await interpretOnce(app);
+    await app.click("edit-fields");
+    app.type("revision", "C");
+    await chooseItemAndConfirm(app);
+    const { observation } = app.enqueued[0];
+    assert.equal(observation.engine, "manual");
+    assert.equal(observation.revision, "C");
+    assert.deepEqual(observation.tokenRefs, []);
+  });
+
+  test("opening the editor sends nothing to a model and changes no assessment; the cloud second opinion stays a separate, consented step", async () => {
+    let cloudRequests = 0;
+    const app = await mount({ generate: (_parts, _instance, options) => { if (options.inCloudParams) cloudRequests++; return response(valid); } });
+    await interpretOnce(app);
+    await app.click("edit-fields");
+    assert.equal(cloudRequests, 0);
+    await app.preview();
+    assert.equal(cloudRequests, 0, "the dialog only previews; nothing is sent until Send");
+    assert.equal(app.nodes["second-opinion"].disabled, false, "the second opinion is still available alongside the editor");
+  });
+
+  test("the button follows the label and the form: absent before a label, offered once one is read (even before any interpretation), absent while reading and when the form is already open", async () => {
+    const app = await mount();
+    assert.equal(app.nodes["edit-fields"].hidden, true, "no label yet");
+    await app.load();
+    assert.equal(app.nodes["edit-fields"].hidden, false, "label read, no interpretation yet");
+    const unavailable = await mount({ available: () => "unavailable" });
+    await unavailable.load();
+    assert.equal(unavailable.nodes["manual-form"].hidden, false, "with no model the form is already open");
+    assert.equal(unavailable.nodes["edit-fields"].hidden, true, "so no extra button");
+  });
+
+  test("a timed-out or failed reading still shows the form as before, with no extra button", async () => {
+    const app = await timeOut();
+    assert.equal(app.nodes["manual-form"].hidden, false);
+    assert.equal(app.nodes["edit-fields"].hidden, true);
+  });
+
+  test("opening the editor before interpreting does not seed OCR text or invent a provenance", async () => {
+    const app = await mount();
+    await app.load();
+    await app.click("edit-fields");
+    assert.deepEqual(Object.values(app.inputs).map(input => input.value), ["", "", ""]);
+    assert.equal(app.nodes.route.hidden, true, "no provenance chip: nothing has been read or typed");
+    app.type("partNumber", "PSU-0X4F-750");
+    assert.equal(app.nodes.route.textContent, "Entered manually");
+  });
+});
+
+// ---- the cloud second opinion does not wait for the on-device model -------------------------------------------------------------------------
+describe("cloud second opinion is independent of the Nano state", () => {
+  const cloudReply = raw => ({ response: { text: () => raw, inferenceSource: "in_cloud" } });
+  const secondOpinionNode = app => app.nodes["second-opinion"];
+
+  for (const state of ["downloadable", "downloading", "unavailable"]) {
+    test(`${state}: after OCR the second opinion is offered, previews the redacted words, sends nothing until Send, then makes exactly one cloud request`, async () => {
+      let generated = 0;
+      const app = await mount({ available: () => state, generate: () => { generated++; return cloudReply(valid); } });
+      await app.load();
+      assert.equal(secondOpinionNode(app).disabled, false, "enabled from the OCR assessment, without preparing Nano");
+      assert.equal(app.nodes["second-opinion-reason"].textContent, "");
+      assert.equal(app.nodes.route.textContent, OCR_ONLY_LABEL, "labeled as read from OCR text, not as a model result");
+      assert.equal(generated, 0, "loading and reading send nothing");
+      await app.preview();
+      assert.equal(generated, 0, "opening the preview sends nothing");
+      assert.equal(app.nodes["confirm-second-opinion"].disabled, false);
+      await app.click("confirm-second-opinion");
+      assert.equal(generated, 1, "one request, only after Send");
+      assert.match(app.nodes["second-opinion-engine"].textContent, /in_cloud/);
+    });
+  }
+
+  test("downloadable and downloading keep Prepare model; Interpret tokens waits for its own prerequisites; unavailable hides both", async () => {
+    for (const state of ["downloadable", "downloading"]) {
+      const app = await mount({ available: () => state });
+      await app.load();
+      assert.equal(app.nodes.prepare.hidden, false, state + ": Prepare stays");
+      assert.equal(app.nodes.prepare.disabled, false, state + ": Prepare is usable");
+      assert.equal(app.nodes.interpret.hidden, false);
+      assert.equal(app.nodes.interpret.disabled, true, state + ": Interpret needs a prepared, available model");
+      assert.equal(app.nodes["model-reason"].textContent, "Prepare the model first.");
+      assert.equal(secondOpinionNode(app).disabled, false, state + ": the cloud action does not depend on Prepare");
+    }
+    const none = await mount({ available: () => "unavailable" });
+    await none.load();
+    assert.equal(none.nodes.prepare.hidden, true);
+    assert.equal(none.nodes.interpret.hidden, true);
+  });
+
+  test("available: the model keeps its own flow (the assessment comes from Interpret tokens), and the cloud action then works", async () => {
+    const app = await mount({ generate: () => cloudReply(valid) });
+    await app.load();
+    assert.equal(secondOpinionNode(app).disabled, true, "no assessment before Interpret");
+    assert.equal(app.nodes["second-opinion-reason"].textContent, "Read a label first.");
+    await app.click("interpret");
+    await flush();
+    assert.equal(secondOpinionNode(app).disabled, false);
+    assert.notEqual(app.nodes.route.textContent, OCR_ONLY_LABEL, "a model read, not an OCR seed");
+  });
+
+  test("downloadable: the OCR assessment keeps manual correction, and a typed edit makes it 'Entered manually' and is what the preview uses", async () => {
+    const app = await mount({ available: () => "downloadable", generate: () => cloudReply(valid) });
+    await app.load();
+    assert.equal(app.nodes["manual-form"].hidden, false, "the seeded fields can be corrected");
+    app.type("revision", "C");
+    await flush();
+    assert.equal(app.nodes.route.textContent, "Entered manually");
+    assert.equal(secondOpinionNode(app).disabled, false);
+  });
+
+  test("offline: the cloud action is off with the offline reason in every state, and nothing is sent", async () => {
+    for (const state of ["downloadable", "unavailable"]) {
+      let generated = 0;
+      const app = await mount({ available: () => state, online: false, generate: () => { generated++; return cloudReply(valid); } });
+      await app.load();
+      assert.equal(secondOpinionNode(app).disabled, true);
+      assert.match(app.nodes["second-opinion-reason"].textContent, /offline/i);
+      assert.equal(generated, 0);
+    }
   });
 });

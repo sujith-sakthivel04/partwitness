@@ -6,19 +6,16 @@
 // Rules (the matcher is not involved and is unchanged; a person still confirms the result):
 //   - a field the model left empty, or whose value is not the text of its own tokens: use the deterministic value;
 //   - manufacturer only: a model value that disagrees with the deterministic one (neither normalised value begins with the
-//     other, so "ACME" and "ACME LABS" agree): use the deterministic value;
+//     other, so "ACME" and "ACME LABS" agree) AND is not itself a supported maker: use the deterministic value;
 //   - otherwise keep the model's value.
-// For the manufacturer, OCR may only fill or override when its first word is plausible as a maker (see plausibleManufacturer):
-// a catalog manufacturer exactly or within a small edit distance, or a clear maker shape (letters only, at least 3 of them).
-// Noise such as "a1" or "$5" never replaces a model value and never fills an empty field: the model's value stays, or the field
-// stays empty for manual entry. Part number and revision are not affected by this.
+// For the manufacturer, OCR may only fill or override with a word the CATALOG supports (see supportedManufacturer), found where a
+// maker is printed (manual-entry.js, layoutManufacturer): not "the first OCR word, whatever it is". A manufacturer the model chose
+// that the catalog supports is never replaced. Noise such as "a1", "en", "$5" or "ucp" never replaces a model value and never fills
+// an empty field: the model's value stays, or the field stays unresolved for the person. Part number and revision are not affected.
 // Every field keeps what the model said (`modelValue`), so the page can show both.
 import { fieldNames } from "./label-fields.js";
 import { manualFallback } from "./manual-entry.js";
-import { plausibleManufacturer } from "./plausible-manufacturer.js";
-
-// kept as an export of this module: existing importers and tests use it from here
-export { plausibleManufacturer };
+import { supportedManufacturer } from "./plausible-manufacturer.js";
 
 const normalize = value => String(value ?? "").toUpperCase().replace(/\s+/g, "");
 
@@ -48,8 +45,8 @@ export function reconcileProposal(proposal, tokens) {
     let value = model.value;
     let source = "model";
     let indices = model.indices;
-    const wanted = !model.value || (name === "manufacturer" && !agrees(model.value, ocr));
-    const useOcr = ocr && wanted && (name !== "manufacturer" || plausibleManufacturer(ocr));
+    const wanted = !model.value || (name === "manufacturer" && !agrees(model.value, ocr) && !supportedManufacturer(model.value));
+    const useOcr = ocr && wanted && (name !== "manufacturer" || supportedManufacturer(ocr));
     if (useOcr) {
       value = ocr;
       source = "ocr";

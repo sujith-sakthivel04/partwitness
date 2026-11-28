@@ -29,6 +29,26 @@ export function refreshAppCheckToken(app) {
   return getToken(initializePartWitnessAppCheck(app), true);
 }
 
+// Debug-only probe: asks for a token the way the SDK does (the cached one if there is one) and reports ONLY whether it worked, how long
+// it took, and the error's name and code. The token itself is never returned, kept or logged. Bounded, so a stuck attestation shows up as
+// "probe-timeout" instead of hanging the caller; the underlying request is left to finish on its own.
+export async function probeAppCheckToken(app, { timeoutMs = 10_000, now = () => performance.now() } = {}) {
+  const started = now();
+  const ms = () => Math.round(now() - started);
+  let timer;
+  try {
+    const result = await Promise.race([
+      getToken(initializePartWitnessAppCheck(app), false),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("probe timeout"), { code: "probe-timeout" })), timeoutMs); }),
+    ]);
+    return { ok: Boolean(result?.token) && !result?.error, ms: ms(), ...(result?.error && { code: String(result.error.code ?? result.error.name ?? "error").slice(0, 40) }) };
+  } catch (error) {
+    return { ok: false, ms: ms(), code: String(error?.code ?? error?.name ?? "error").slice(0, 40) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function isAppCheckRejection(error) {
   const details = error?.customErrorData ?? error?.customData;
   if (/(^|\/)api-not-enabled$/i.test(error?.code ?? "") ||

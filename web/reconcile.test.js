@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 import { readFileSync } from "node:fs";
-import { plausibleManufacturer, reconcileProposal } from "./reconcile.js";
+import { reconcileProposal } from "./reconcile.js";
+import { manualFallback } from "./manual-entry.js";
+import { supportedManufacturer } from "./plausible-manufacturer.js";
 import { normalizeTokens } from "./privacy/redact.js";
 
 const CANARY = "MODEL-CANARY-SYN4471920 free text";
@@ -110,7 +112,7 @@ describe("reconcileProposal: model text is never copied into a field", () => {
   });
 });
 
-describe("OCR only fills or overrides the manufacturer when its word is plausible as a maker", () => {
+describe("OCR only fills or overrides the manufacturer when the catalog supports its word", () => {
   // the first OCR word is noise; a real "ACME" is the second word
   const noisy = first => [[first, 0], ["ACME", 0], ["P/N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2]].map(([t, l], i) => word(t, l, i));
   const proposal = (tokens, maker) => ({
@@ -151,10 +153,34 @@ describe("OCR only fills or overrides the manufacturer when its word is plausibl
     assert.deepEqual(result.tokenRefs, [0, 2, 4]);
   });
 
-  test("model picks a wrong word and OCR's first word is a real maker: OCR still corrects it", () => {
+  test("model picks a wrong word and OCR finds a catalog maker where one is printed: OCR still corrects it", () => {
     const result = run({ ...GOOD, manufacturer: field(4) });
     assert.equal(result.values.manufacturer, "ACME");
     assert.deepEqual(result.fromOcr, ["manufacturer"]);
+  });
+
+  test("a manufacturer the model chose that the catalog supports is NEVER replaced, even by a different supported word", () => {
+    const tokens = [word("KINETIX", 0, 0), word("ACME", 0, 1), word("P/N:", 1, 2), word("PSU-0X4F-750", 1, 3), word("REV:", 2, 4), word("C", 2, 5)];
+    const result = run({ manufacturer: { indices: [1], value: "ACME" }, partNumber: { indices: [3], value: "PSU-0X4F-750" }, revision: { indices: [5], value: "C" } }, tokens);
+    assert.equal(result.values.manufacturer, "ACME");
+    assert.equal(result.fields.manufacturer.source, "model");
+    assert.deepEqual(result.fromOcr, []);
+  });
+
+  test("a model manufacturer the catalog does not support is kept (shown for review) when OCR has nothing supported to offer", () => {
+    const tokens = [word("ucp", 0, 0), word("Initech", 0, 1), word("P/N:", 1, 2), word("X-1", 1, 3), word("REV:", 2, 4), word("A", 2, 5)];
+    const result = run({ manufacturer: { indices: [1], value: "Initech" }, partNumber: { indices: [3], value: "X-1" }, revision: { indices: [5], value: "A" } }, tokens);
+    assert.equal(result.values.manufacturer, "Initech");
+    assert.equal(result.fields.manufacturer.source, "model");
+  });
+
+  test("a word that only looks like a name (3+ letters) is not supported: it neither fills nor overrides", () => {
+    for (const noise of ["ucp", "Fre", "Open", "Foo-Bar", "ZENITH"]) {
+      const noMaker = [[noise, 0], ["P/N:", 1], ["PSU-0X4F-750", 1], ["REV:", 2], ["C", 2]].map(([text, row], i) => word(text, row, i));
+      const result = run({ manufacturer: { indices: [], value: "" }, partNumber: { indices: [2], value: "PSU-0X4F-750" }, revision: { indices: [4], value: "C" } }, noMaker);
+      assert.equal(result.values.manufacturer, "", noise + ": unresolved, left for review");
+      assert.ok(!result.fromOcr.includes("manufacturer"), noise);
+    }
   });
 
   test("part number and revision behave exactly as before, whatever the OCR word looks like", () => {
@@ -167,12 +193,47 @@ describe("OCR only fills or overrides the manufacturer when its word is plausibl
   });
 });
 
-describe("plausibleManufacturer", () => {
-  test("accepts catalog makers (exactly or within a small edit distance) and clear maker shapes", () => {
-    for (const ok of ["ACME", "acme", " Acme ", "ACMEE", "ACNE", "KINETIX", "NOVATEK", "ORBITAL", "ORBITEL", "ZENITH", "Foo-Bar", "O'Neil", "ABC"]) assert.equal(plausibleManufacturer(ok), true, ok);
+describe("supportedManufacturer", () => {
+  test("accepts catalog makers exactly (any case), and 4+ letter words within a small edit distance of one", () => {
+    for (const ok of ["ACME", "acme", " Acme ", "ACMEE", "ACNE", "ACWE", "KINETIX", "NOVATEK", "ORBITAL", "ORBITEL"]) assert.equal(supportedManufacturer(ok), true, ok);
   });
-  test("rejects symbols, number fragments, single characters and empty input", () => {
-    for (const bad of ["a1", "$5", "5", "A", "AB", "12345", "$", "a1b", "--", "-ab", "ab-", "!!!", "", "   ", null, undefined, 7, {}]) assert.equal(plausibleManufacturer(bad), false, String(bad));
+  test("rejects words that merely look like names, short fragments near a maker, symbols, numbers and empty input", () => {
+    for (const bad of ["a1", "en", "$5", "5", "A", "AB", "Be", "ACE", "ACM", "CME", "ucp", "Fre", "Open", "ZENITH", "Foo-Bar", "ABC", "12345", "$", "a1b", "--", "!!!", "", "   ", null, undefined, 7, {}]) assert.equal(supportedManufacturer(bad), false, String(bad));
+  });
+});
+
+// The recorded phone-photo cases (private evidence, table (c), 2026-11-27). Only the OCR word texts are reproduced here, never the photos.
+describe("the recorded phone-photo manufacturer cases", () => {
+  const line = (text, row, i) => word(text, row, i);
+  test("tilted photo: the model's correct ACME was replaced by the first OCR word 'a1'. Now ACME stays and nothing is marked 'from OCR'", () => {
+    const tokens = [["a1", 0], ["Open with", 1], ["C S", 2], ["ACME", 3], ["PIN:", 4], ["PSU-0x4F.750", 4], ["REV:", 5], ["¢", 5], ["SIN:", 6], ["SYN4471929", 6], ["B", 7]].map(([text, row], i) => line(text, row, i));
+    const result = run({ manufacturer: { indices: [3], value: "ACME" }, partNumber: { indices: [5], value: "PSU-0x4F.750" }, revision: { indices: [10], value: "B" } }, tokens);
+    assert.equal(result.values.manufacturer, "ACME");
+    assert.equal(result.fields.manufacturer.source, "model");
+    assert.deepEqual(result.fromOcr, []);
+    assert.deepEqual(result.fields.manufacturer.indices, [3], "the model's own token reference is kept");
+  });
+
+  test("level photo: with no model reading, the first OCR word 'en' is NOT used; the catalog maker printed above P/N is found instead", () => {
+    const tokens = [["en", 0], ["Open with", 1], ["ucp", 2], ["i", 3], ["ACME", 4], ["P/N:", 5], ["PSU-0X4F-750", 5], ["REV:", 6], ["C", 6], ["S/N:", 7], ["SYN4471920", 7]].map(([text, row], i) => line(text, row, i));
+    assert.deepEqual(manualFallback("unavailable", tokens), { manufacturer: "ACME", partNumber: "PSU-0X4F-750", revision: "C" });
+  });
+
+  test("level photo, maker line lost: 'en' is not used; the manufacturer stays unresolved for review", () => {
+    const tokens = [["en", 0], ["Open with", 1], ["ucp", 2], ["P/N:", 3], ["PSU-0X4F-750", 3], ["REV:", 4], ["C", 4]].map(([text, row], i) => line(text, row, i));
+    assert.deepEqual(manualFallback("unavailable", tokens), { manufacturer: "", partNumber: "PSU-0X4F-750", revision: "C" });
+  });
+
+  test("package label: the first OCR word '$5' is not used; manufacturer, part number and revision all stay empty", () => {
+    const tokens = ["$5", "l", "2", "L N", "|", "Fre", "W o", "nN", "o o n", "o h"].map((text, i) => line(text, i, 0));
+    assert.deepEqual(manualFallback("unavailable", tokens), { manufacturer: "", partNumber: "", revision: "" });
+  });
+
+  test("the serial is still excluded and a field prefix is never taken as the maker", () => {
+    const tokens = [["S/N:", 0], ["SYN4471920", 0], ["P/N:", 1], ["PSU-0X4F-750", 1]].map(([text, row], i) => line(text, row, i));
+    const out = manualFallback("unavailable", tokens);
+    assert.equal(out.manufacturer, "");
+    assert.doesNotMatch(JSON.stringify(out), /SYN4471920/);
   });
 });
 

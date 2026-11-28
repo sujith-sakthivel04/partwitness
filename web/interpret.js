@@ -1,3 +1,4 @@
+import { summarizeError } from "./cloud-diagnostics.js";
 import { validateProposal } from "./label-fields.js";
 import { isModelWrapper, modelEntries, selectableModelIndices } from "./model-registry.js";
 import { ShareablePayload } from "./privacy/payloads.js";
@@ -17,7 +18,7 @@ export function lateFailureOf(model) {
 
 // `perAttempt` and `signal` are for the cloud second opinion (see resilience.js): each attempt gets its own deadline and is aborted at it,
 // and `signal` lets the page cancel (Reset). Left out, the behavior is the original one, which is what the Nano path uses.
-export async function interpret(model, payload, { timeoutMs, opId, draftVersion, perAttempt = false, signal } = {}) {
+export async function interpret(model, payload, { timeoutMs, opId, draftVersion, perAttempt = false, signal, singleAttempt = false } = {}) {
   if (!isModelWrapper(model)) throw new TypeError("Interpretation requires a registry wrapper.");
   const start = performance.now();
   let attempts = 0;
@@ -31,7 +32,7 @@ export async function interpret(model, payload, { timeoutMs, opId, draftVersion,
   // selectable no model request is made (same as before for a page with no usable tokens).
   const allowedIndices = selectableModelIndices(payload);
   if (!allowedIndices.size) return finish("failed");
-  const { kind, fields, raw, source, settled, failure, reason, aborted, after, attemptMs } = await runAttempts(
+  const { kind, fields, raw, source, settled, failure, reason, aborted, after, attemptMs, error } = await runAttempts(
     (repair, control) => model.generate(payload, { repair, signal: control?.signal }), {
       request(repair) {
         attempts++;
@@ -42,6 +43,7 @@ export async function interpret(model, payload, { timeoutMs, opId, draftVersion,
       timeoutMs,
       perAttempt,
       signal,
+      singleAttempt,
     });
   if (settled) {
     pendingCalls.set(model, settled);
@@ -55,6 +57,9 @@ export async function interpret(model, payload, { timeoutMs, opId, draftVersion,
   return finish(kind, source, {
     ...details,
     ...(reason === "app-check" && { reason }),
+    // The original error of a model call that failed (name, code, HTTP status, sanitized message), so the page can say what kind of
+    // failure it was. Not for an unusable answer: that error is about the model's output, which is never shown.
+    ...(error && reason !== "invalid-output" && { errorInfo: summarizeError(error) }),
     // Cloud mode only: the client request was aborted; what the earlier attempt ended with; whole-number milliseconds per attempt.
     ...(aborted && { aborted }), ...(after && { after }), ...(attemptMs && { attemptMs }),
   });

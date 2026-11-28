@@ -117,9 +117,9 @@
         </details>
 
         <div class="panel rig-card model-setup" id="engine-drawer">
-          <div class="rig-head"><span class="card-title" id="interpret-heading">OCR engine</span><output id="availability">Checking…</output></div>
+          <div class="rig-head"><span class="card-title" id="interpret-heading">On-device model (Chrome AI)</span><output id="availability">Checking…</output></div>
           <p class="readiness">Chrome multimodal model</p>
-          <p class="small route-note">Route: on this device first. A cloud second opinion is optional, shares redacted text words only, and needs your OK.</p>
+          <p id="route-note" class="small route-note">Route: on this device first. A cloud second opinion is optional, shares redacted text words only, and needs your OK.</p>
           <div class="actions steps">
             <button id="check" type="button">Check readiness</button>
             <button id="prepare" type="button" disabled>Prepare model</button>
@@ -205,7 +205,7 @@
       <section class="rig-lower" aria-label="Reading and confirmation">
         <div class="panel rig-card">
           <h2 class="card-title">OCR read</h2>
-          <details class="proposal-details"><summary>On-device model output</summary>
+          <details id="proposal-details" class="proposal-details"><summary>On-device model output</summary>
             <pre id="proposal">—</pre>
             <div id="copy-output" hidden>
               <button id="copy-raw" type="button" disabled>Copy raw model output</button>
@@ -214,6 +214,8 @@
           </details>
           <h3>Extracted fields</h3>
           <dl id="fields" class="metrics" data-pulse></dl>
+          <!-- Reveals the manual form below after any reading (a proposal, an empty one, a timeout), so the fields can always be corrected or entered. -->
+          <button id="edit-fields" type="button" class="btn-secondary" hidden>Edit or enter the fields manually</button>
           <form id="manual-form" hidden>
             <h3>Enter fields manually</h3>
             <p>Check the OCR suggestions against the label before editing.</p>
@@ -262,9 +264,12 @@
             <p id="items-error" role="alert" class="error" hidden></p>
             <p id="session-note" class="small">This demo identity lives in this browser. Clearing site data ends it.</p>
           </div>
-          <label class="file-control">Item
-            <select id="item-picker"><option value="">Choose an item…</option></select>
-          </label>
+          <!-- Not a <label>: a label forwards every click inside it (the trigger's option list included) to its first control, which is the
+               hidden native select. The name comes from aria-label, which the dropdown script copies to its trigger and list. -->
+          <div class="file-control">
+            <span id="item-name">Item</span>
+            <select id="item-picker" aria-label="Item"><option value="">Choose an item…</option></select>
+          </div>
           <label class="check"><input id="share-crop" type="checkbox"> Share crop with reviewers</label>
           <div class="actions">
             <button id="confirm-observation" type="button" disabled>Confirm observation</button>
@@ -299,7 +304,7 @@
       <div id="so-step-progress" hidden>
         <p id="so-progress-text" role="status">Asking the cloud model…</p>
         <div class="so-bar" aria-hidden="true"><span></span></div>
-        <p class="small">Each attempt waits up to 8 seconds. Your local assessment is not changed.</p>
+        <p class="small">The request waits up to 30 seconds for the answer. Your local assessment is not changed.</p>
         <div class="actions"><button id="so-cancel-run" class="btn-secondary" type="button">Cancel</button></div>
       </div>
       <div id="so-step-result" hidden>

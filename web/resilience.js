@@ -39,13 +39,16 @@ export const RETRY_PAUSE_MS = 500;
 // Even with the default reason, a call that has ALREADY fallen back to the on-device model cannot be cancelled: its `settled` promise
 // stays pending, and the caller keeps the busy lock for it.
 async function interpretPerAttempt(generate, {
-  request, validate, refreshAppCheck, onRetry = () => {}, timeoutMs = 6000, clock = globalThis, signal: external,
+  request, validate, refreshAppCheck, onRetry = () => {}, timeoutMs = 6000, clock = globalThis, signal: external, singleAttempt = false,
 }) {
   const tick = () => (clock.now ? clock.now() : (globalThis.performance?.now?.() ?? Date.now()));
   const attemptMs = [];
   let lastFailure;
   const startedAt = tick();
-  const remaining = () => 2 * timeoutMs + RETRY_PAUSE_MS - (tick() - startedAt);
+  // SINGLE ATTEMPT (singleAttempt; what the page uses for the cloud second opinion): exactly one generation attempt, so the whole ceiling is that one attempt's timeoutMs. No pause, no
+  // second attempt, no attestation refresh. Everything else (abort, cancel, late results) is unchanged. Off by default.
+  const ceiling = singleAttempt ? timeoutMs : 2 * timeoutMs + RETRY_PAUSE_MS;
+  const remaining = () => ceiling - (tick() - startedAt);
 
   async function attempt(repair, previousError) {
     if (external?.aborted) return { stopped: "cancelled" };
@@ -145,7 +148,7 @@ async function interpretPerAttempt(generate, {
 
   // Generation attempt 1.
   const first = await attempt(false);
-  if (first.stopped || first.kind === "success") return finish(first);
+  if (first.stopped || first.kind === "success" || singleAttempt) return finish(first);
   if (first.reason === "invalid-output") {
     lastFailure = first.reason;
     onRetry();
@@ -166,9 +169,9 @@ async function interpretPerAttempt(generate, {
 }
 
 export async function interpret(generate, {
-  request, validate, refreshAppCheck, onRetry = () => {}, timeoutMs = 6000, clock = globalThis, perAttempt = false, signal,
+  request, validate, refreshAppCheck, onRetry = () => {}, timeoutMs = 6000, clock = globalThis, perAttempt = false, signal, singleAttempt = false,
 }) {
-  if (perAttempt) return interpretPerAttempt(generate, { request, validate, refreshAppCheck, onRetry, timeoutMs, clock, signal });
+  if (perAttempt) return interpretPerAttempt(generate, { request, validate, refreshAppCheck, onRetry, timeoutMs, clock, signal, singleAttempt });
   let active;
   let stopped = false;
   let refreshing = false;

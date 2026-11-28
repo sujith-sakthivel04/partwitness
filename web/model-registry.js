@@ -4,7 +4,7 @@ import prompt from "../contracts/prompt-v1.json" with { type: "json" };
 import { indexSchema, interpretationPrompt, preparePromptTokens, selectableIndices } from "./label-fields.js";
 import { PrivatePayload, ShareablePayload } from "./privacy/payloads.js";
 import { buildShareableTokens } from "./privacy/redact.js";
-import { initializePartWitnessAppCheck, refreshAppCheckToken } from "./app-check.js";
+import { initializePartWitnessAppCheck, probeAppCheckToken, refreshAppCheckToken } from "./app-check.js";
 
 export const configuredRoute = "ONLY_ON_DEVICE";
 export const modalities = {
@@ -87,6 +87,7 @@ export function createModelRegistry({
   runtimeProof = false,
   sdkFactory = createSdkModel,
   refreshAttestation = () => refreshAppCheckToken(firebaseApp()),
+  probeAttestation = () => probeAppCheckToken(firebaseApp()),
   cloudModel,
 } = {}) {
   const wrappers = new Map();
@@ -126,6 +127,7 @@ export function createModelRegistry({
       };
       const wrapper = Object.freeze({
         refreshAppCheck: refreshAttestation,
+        probeAppCheck: probeAttestation,
         configuredRoute: modes[kind].toUpperCase(),
         initializeDeviceModel: progress => instance().initializeDeviceModel(progress),
         /** @param {PrivatePayload | ShareablePayload} payload */

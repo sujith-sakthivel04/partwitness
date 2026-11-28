@@ -40,9 +40,13 @@ test("a first token that is a field prefix is never the manufacturer", () => {
   for (const prefix of ["P/N", "P/N:", "PN", "PN:", "p/n:", "REV", "REV:", "rev.", "S/N", "S/N:", "SN", "SERIAL", " P/N: "]) {
     assert.equal(read([prefix, "PSU-0X4F-750"]).manufacturer, "", `"${prefix}" must not become the manufacturer`);
   }
-  // a real first word is still the manufacturer, including one that only starts like a prefix
-  for (const maker of ["ACME", "PNEUMATIX", "REVOLT", "SNAP-ON", "PARTCO"]) {
+  // a catalog maker is still the manufacturer; a word that is not one is no longer taken as a maker just because it looks like a name
+  // (including words that only start like a prefix: they are left for the person, not mistaken for a field prefix)
+  for (const maker of ["ACME", "KINETIX", "NOVATEK", "ORBITAL"]) {
     assert.equal(read([maker, "P/N:", "PSU-0X4F-750"]).manufacturer, maker);
+  }
+  for (const unknown of ["PNEUMATIX", "REVOLT", "SNAP-ON", "PARTCO"]) {
+    assert.equal(read([unknown, "P/N:", "PSU-0X4F-750"]).manufacturer, "", unknown);
   }
   assert.deepEqual(read([]), { manufacturer: "", partNumber: "", revision: "" });
   // with no maker the match is NONE: it never guesses
@@ -58,20 +62,21 @@ test("OCR's usual misreads of the slash, PIN: and SIN:, still find the part numb
   assert.equal(read([["SIN", 1], ["SYN4471920", 1]]).manufacturer, "");
   // the serial is not read into the revision when its prefix was misread
   assert.equal(read([["REV:", 2], ["C", 2], ["SIN:", 2], ["SYN4471920", 2]]).revision, "C");
-  // a real word is still a manufacturer
-  assert.equal(read([["PINNACLE", 0], ["P/N:", 1], ["X-1", 1]]).manufacturer, "PINNACLE");
+  // a word that is not a catalog maker is no longer taken as one just because it looks like a name
+  assert.equal(read([["PINNACLE", 0], ["P/N:", 1], ["X-1", 1]]).manufacturer, "");
+  assert.equal(read([["KINETIX", 0], ["P/N:", 1], ["X-1", 1]]).manufacturer, "KINETIX");
 });
 
-test("no-model prefill: a first OCR word that is not plausible as a maker leaves the manufacturer empty; part number and revision still fill", () => {
+test("no-model prefill: a first OCR word the catalog does not support leaves the manufacturer empty; part number and revision still fill", () => {
   const read = first => manualFallback("unavailable", [first, "P/N:", "PSU-0X4F-750", "REV:", "C"].map((text, i) => ({ text, lineIndex: i < 1 ? 0 : i < 3 ? 1 : 2, confidence: 99 })));
-  for (const noise of ["Be", "$5", "a1", "5", "A", "12345", "--"]) {
+  for (const noise of ["Be", "$5", "a1", "en", "5", "A", "12345", "--", "ucp", "Fre", "Foo-Bar"]) {
     assert.deepEqual(read(noise), { manufacturer: "", partNumber: "PSU-0X4F-750", revision: "C" }, noise);
   }
 });
 
-test("no-model prefill: a plausible first word still prefills the manufacturer", () => {
+test("no-model prefill: a catalog maker (or one edit from it) still prefills the manufacturer", () => {
   const read = first => manualFallback("unavailable", [first, "P/N:", "PSU-0X4F-750", "REV:", "C"].map((text, i) => ({ text, lineIndex: i < 1 ? 0 : i < 3 ? 1 : 2, confidence: 99 })));
-  for (const maker of ["ACME", "acme", "ACWE", "ZENITH", "Foo-Bar"]) assert.equal(read(maker).manufacturer, maker, maker);
+  for (const maker of ["ACME", "acme", "ACWE", "KINETIX", "NOVATEK"]) assert.equal(read(maker).manufacturer, maker, maker);
 });
 
 test("no-model prefill: the existing Clear and Worn manual flows are unchanged", async () => {

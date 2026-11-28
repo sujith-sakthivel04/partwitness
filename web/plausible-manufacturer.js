@@ -1,6 +1,8 @@
-// Is this OCR word believable as a manufacturer? Shared by the model reconciliation (reconcile.js) and the no-model manual-entry
-// prefill (manual-entry.js). A catalog manufacturer exactly, or within 1 edit (2 for a long name), or a clear maker shape: letters
-// only (a hyphen, ampersand or apostrophe inside is fine), at least 3 letters, not a number or symbol fragment.
+// Is this OCR word SUPPORTED as a manufacturer? Shared by the model reconciliation (reconcile.js) and the no-model manual-entry prefill
+// (manual-entry.js). The evidence is the catalog: the word is a catalog manufacturer exactly, or (for a word of 4 or more letters) within
+// 1 edit of one (2 for a long name), so "ACMF" still reads as ACME. A word that only LOOKS like a name ("ucp", "Fre", "Open") is not
+// supported: it was background noise in the recorded phone photos, and the page must leave the field for the person instead of guessing.
+// An exact catalog match is accepted at any length. Nothing here reads or invents text; it only says yes or no to a word the OCR read.
 import { catalog } from "./catalog.js";
 
 const normalize = value => String(value ?? "").toUpperCase().replace(/\s+/g, "");
@@ -19,10 +21,11 @@ function editDistance(a, b, limit) {
   return previous[b.length];
 }
 
-export function plausibleManufacturer(text) {
-  const word = String(text ?? "").trim();
-  const key = normalize(word);
+export function supportedManufacturer(text) {
+  const key = normalize(String(text ?? "").trim());
   if (!key) return false;
-  if (manufacturers.some(known => known === key || editDistance(known, key, key.length >= 6 ? 2 : 1) <= (key.length >= 6 ? 2 : 1))) return true;
-  return /^[A-Za-z][A-Za-z'&-]*[A-Za-z]$/.test(word) && word.replace(/[^A-Za-z]/g, "").length >= 3;
+  if (manufacturers.includes(key)) return true;
+  if (key.length < 4) return false;
+  const limit = key.length >= 6 ? 2 : 1;
+  return manufacturers.some(known => known.length >= 4 && editDistance(known, key, limit) <= limit);
 }

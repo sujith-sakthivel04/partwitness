@@ -9,10 +9,12 @@ const states = {
 
 export function modelReadiness(status, { online = true, progress } = {}) {
   const key = status === "downloadable" && !online ? "offline" : status;
-  const state = Object.hasOwn(states, key) ? states[key] : states.unavailable;
+  const known = Object.hasOwn(states, key);
+  const state = known ? states[key] : states.unavailable;
   if (key === "downloading" && Number.isFinite(progress)) {
     const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
-    return { ...state, text: `Downloading ${percent}%` };
+    return { ...state, text: `Downloading ${percent}%`, name: key };
   }
-  return state;
+  // `name` is the state's key, so the page can explain it ("unavailable" and "offline" both have canPrepare false, for different reasons).
+  return { ...state, name: known ? key : "unavailable" };
 }

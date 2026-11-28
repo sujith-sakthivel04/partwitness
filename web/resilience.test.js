@@ -522,3 +522,67 @@ test("per attempt: no outcome sequence can exceed two generation attempts or the
   }
   assert.equal(checked, 6 * 6 * 6 * 3);
 });
+
+// ---- DIAGNOSTIC single-attempt mode (hosted cloud diagnostic): one request, up to timeoutMs, no app retry ------------------------------
+const single = clock => ({ ...options(clock), perAttempt: true, singleAttempt: true, timeoutMs: 30000 });
+
+test("single attempt: a request that answers at 29.9 s is used (the 16.5 s ceiling does not apply), and one request is made", async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const work = interpret((_repair, { signal }) => new Promise((resolve, reject) => {
+    calls++;
+    signal.addEventListener("abort", () => reject(signal.reason));
+    clock.setTimeout(() => resolve(reply(validRaw)), 29900);
+  }), single(clock));
+  await clock.advance(29900);
+  const result = await work;
+  assert.equal(result.kind, "success");
+  assert.equal(calls, 1);
+  assert.deepEqual(result.attemptMs, [29900]);
+});
+
+test("single attempt: the deadline is 30 s, it aborts with the default reason, and nothing follows it", async () => {
+  const clock = fakeClock();
+  const signals = [];
+  const work = interpret((_repair, { signal }) => { signals.push(signal); return abortable(signal); }, single(clock));
+  await clock.advance(29999);
+  assert.equal(signals[0].aborted, false);
+  await clock.advance(1);
+  const result = await work;
+  assert.equal(result.kind, "timeout");
+  assert.equal(result.aborted, true);
+  assert.equal(signals[0].reason?.name, "AbortError");
+  assert.deepEqual(result.attemptMs, [30000]);
+  await clock.advance(120000);
+  assert.equal(signals.length, 1);
+});
+
+test("single attempt: an unusable answer or an App Check rejection is returned as it is, with no retry and no refresh", async () => {
+  for (const [label, thrower, kind, reason] of [
+    ["unusable answer", () => reply("invalid"), "failed", "invalid-output"],
+    ["App Check rejection", () => { throw appCheckError(); }, "failed", "app-check"],
+  ]) {
+    const clock = fakeClock();
+    let calls = 0;
+    let refreshes = 0;
+    const result = await interpret(async () => { calls++; return thrower(); }, { ...single(clock), refreshAppCheck: async () => { refreshes++; } });
+    assert.equal(result.kind, kind, label);
+    assert.equal(result.reason, reason, label);
+    await clock.advance(120000);
+    assert.equal(calls, 1, `${label}: one generation attempt`);
+    assert.equal(refreshes, 0, `${label}: no attestation refresh`);
+  }
+});
+
+test("single attempt: a cancel (Reset) still stops it at once and a late answer is never read", async () => {
+  const clock = fakeClock();
+  const reset = new AbortController();
+  let calls = 0;
+  const work = interpret((_repair, { signal }) => { calls++; return abortable(signal); }, { ...single(clock), signal: reset.signal });
+  await clock.advance(5000);
+  reset.abort();
+  const result = await work;
+  assert.equal(result.kind, "cancelled");
+  await clock.advance(120000);
+  assert.equal(calls, 1);
+});
